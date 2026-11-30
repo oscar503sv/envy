@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-11-25:** 33 de 88 tareas en `Done`: S01–S05 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S06, ENV-T021 y ENV-T032. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-11-29:** 36 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1941,15 +1941,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T019, ENV-T021 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA |
 | Entregables / archivos | tests/editing.rs |
 
 **Descripción.** tests/editing.rs: SetValue en cada estilo y multilínea con Unicode, insertar/eliminar con duplicados, lote de pegado + undo = bytes originales, redo = estado del lote, undo tras guardar => dirty, rechazos del codec.
 
 **Criterios de aceptación**
-- [ ] Todas las pruebas mínimas de TD §14.1 sobre edición están automatizadas.
-- [ ] Los fallos no imprimen valores de fixtures.
+- [x] Todas las pruebas mínimas de TD §14.1 sobre edición están automatizadas.
+- [x] Los fallos no imprimen valores de fixtures.
 
 **Pruebas:** La propia suite; ejecutada en CI.
 
@@ -1965,15 +1965,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T030, ENV-T031 |
 | Bloquea a | ENV-T075 |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | tests/file_conflicts.rs |
 
 **Descripción.** Limpio + cambio externo => recarga; modificado + cambio externo => conflicto con buffer intacto; eventos repetidos => una recarga; escritor externo por renombrado y por truncado+escritura; borrado/movimiento durante edición; guardado propio no marcado; guardado tras evento perdido => conflicto.
 
 **Criterios de aceptación**
-- [ ] Ningún test permite descartar ediciones locales o externas sin acción expresa.
-- [ ] Las pruebas son deterministas (sin dependencias de temporización frágiles).
+- [x] Ningún test permite descartar ediciones locales o externas sin acción expresa.
+- [x] Las pruebas son deterministas (sin dependencias de temporización frágiles).
 
 **Pruebas:** La propia suite; ejecutada en CI sin display.
 
@@ -1989,15 +1989,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T030, ENV-T021 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | tests/secrets_leak.rs, informe en la tarea |
 
 **Descripción.** Con fixtures que contienen el centinela, ejercita parse, edición, pegado, guardado y errores con un subscriber de tracing a nivel TRACE capturando la salida; verifica que el centinela no aparece en logs, Display/Debug de errores ni mensajes de panic; revisión de todas las llamadas a macros de tracing.
 
 **Criterios de aceptación**
-- [ ] El centinela no aparece en ninguna salida capturada.
-- [ ] Lista de llamadas a tracing revisadas adjunta como evidencia.
+- [x] El centinela no aparece en ninguna salida capturada.
+- [x] Lista de llamadas a tracing revisadas adjunta como evidencia.
 
 **Pruebas:** La propia suite; repetida con UI en T075.
 

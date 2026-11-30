@@ -1,7 +1,7 @@
 # Envy v0.1.0 — Hitos
 
 > **Estado de todas las fechas:** **estimadas** a partir de [SPRINT_PLAN.md](SPRINT_PLAN.md) (plan v2) con capacidad **confirmada** de 41 h/semana brutas (D-02 resuelta) y reserva del 20 %. **Ninguna es un compromiso aprobado.**  
-> **Progreso (2026-11-25):** **M1 cumplido**: todas sus tareas en `Done` (S01–S04) y aceptado por el usuario el 2026-11-25 (DoD §4). M2 avanza: S05 completo, quedan las tareas de S06.  
+> **Progreso (2026-11-29):** **M1 cumplido**: todas sus tareas en `Done` (S01–S04) y aceptado por el usuario el 2026-11-25 (DoD §4). **M2 cumplido**: todas sus tareas en `Done` (S05–S06), criterios de salida verificados y aceptado por el usuario el 2026-11-29 (DoD §4).  
 > Un hito se cumple cuando todos sus criterios de salida tienen evidencia y el usuario lo acepta ([DEFINITION_OF_DONE.md §4](DEFINITION_OF_DONE.md#4-definition-of-done--hito)).
 
 ## 1. Resumen
@@ -61,12 +61,12 @@ Regla: la decisión debe estar tomada al inicio del sprint de la primera tarea a
 - **Entrada:** M1 cumplido; D-12 decidida.
 - **Tareas:** ENV-T021, ENV-T026–T032, ENV-T067–T070.
 - **Salida:**
-  - [ ] Guardado condicionado: un cambio externo entre lectura y guardado produce conflicto sin escribir.
-  - [ ] Éxito solo tras verificación posterior; sin respaldos.
-  - [ ] Máquina de estados de TD §7.2 cubierta por tests; nunca se descartan cambios sin evento explícito.
-  - [ ] Monitor con coalescencia y detección de escrituras por renombrado.
-  - [ ] Matrices de guardado y conflictos en CI; auditoría de fugas del núcleo sin hallazgos.
-- **Demo:** script que modifica el archivo durante una edición simulada y muestra conflicto y rechazo de guardado.
+  - [x] Guardado condicionado: un cambio externo entre lectura y guardado produce conflicto sin escribir.
+  - [x] Éxito solo tras verificación posterior; sin respaldos.
+  - [x] Máquina de estados de TD §7.2 cubierta por tests; nunca se descartan cambios sin evento explícito.
+  - [x] Monitor con coalescencia y detección de escrituras por renombrado.
+  - [x] Matrices de guardado y conflictos en CI; auditoría de fugas del núcleo sin hallazgos.
+- **Demo:** script que modifica el archivo durante una edición simulada y muestra conflicto y rechazo de guardado. Cubierta por `tests/file_conflicts.rs` (17 casos) junto con `tests/save_safety.rs` y `tests/secrets_leak.rs`.
 
 ### M3 — Quick Edit utilizable (estimado 2027-01-29)
 
