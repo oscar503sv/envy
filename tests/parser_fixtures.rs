@@ -217,7 +217,6 @@ fn parser_agrees_with_oracle_descriptors() {
         }
     }
 
-    println!("compared: {compared:?}");
     assert!(compared.len() >= 20);
 }
 

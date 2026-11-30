@@ -1,3 +1,28 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-indexing-slicing-in-tests = true
+disallowed-macros = [
+    { path = "std::print", reason = "Keep document data and paths out of diagnostics" },
+    { path = "std::println", reason = "Keep document data and paths out of diagnostics" },
+    { path = "std::eprint", reason = "Keep document data and paths out of diagnostics" },
+    { path = "std::eprintln", reason = "Keep document data and paths out of diagnostics" },
+    { path = "std::dbg", reason = "Keep document data and paths out of diagnostics" },
+    { path = "glib::g_debug", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_info", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_message", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_warning", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_critical", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_error", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_log", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_print", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::g_printerr", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::log_structured", reason = "Keep document data and paths out of diagnostics (D-36)" },
+]
+disallowed-methods = [
+    { path = "std::io::stderr", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "std::io::stdout", reason = "Keep document data and paths out of diagnostics (D-36)" },
+    { path = "glib::log_set_default_handler", reason = "Reserve GLib diagnostics for the audit (D-36)" },
+    { path = "glib::log_set_writer_func", reason = "Reserve GLib diagnostics for the audit (D-36)" },
+    { path = "glib::set_print_handler", reason = "Reserve GLib diagnostics for the audit (D-36)" },
+    { path = "glib::set_printerr_handler", reason = "Reserve GLib diagnostics for the audit (D-36)" },
+]

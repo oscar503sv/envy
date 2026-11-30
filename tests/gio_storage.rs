@@ -593,6 +593,10 @@ fn permission_race_child() {
     clippy::unwrap_used,
     reason = "test fixture setup should fail immediately"
 )]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "reports only aggregate race counters"
+)]
 fn run_permission_race(is_limited: bool) {
     let dir = TempDir::new();
     let path = dir.path(SENTINEL);

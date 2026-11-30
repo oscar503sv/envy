@@ -12,6 +12,8 @@ unsafe_code = "deny"
 
 [lints.clippy]
 dbg_macro = "deny"
+disallowed_macros = "deny"
+disallowed_methods = "deny"
 todo = "deny"
 unimplemented = "deny"
 unwrap_used = "deny"

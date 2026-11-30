@@ -47,6 +47,10 @@ pub fn mismatch_message(fixture: &str, difference: FirstDifference) -> String {
     format!("{fixture}: round trip mismatch, {difference}")
 }
 
+#[allow(
+    clippy::disallowed_macros,
+    reason = "reports only the fixed fixture category"
+)]
 pub fn skip_or_fail(fixture: &str) {
     let required = std::env::var("ENVY_REQUIRE_FIXTURES").unwrap_or_default();
     assert!(

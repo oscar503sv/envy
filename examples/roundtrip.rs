@@ -17,6 +17,10 @@ use envy::domain::{
     parser::parse,
 };
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the example reports to the stdout the user requested"
+)]
 fn main() -> ExitCode {
     let stdout = io::stdout();
     let mut output = stdout.lock();
