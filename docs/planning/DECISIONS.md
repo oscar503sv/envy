@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-11-25):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32** y **D-34** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-11-29):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34** y **D-36** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -340,6 +340,12 @@ Resultados:
 - **Fecha límite:** S05, 2026-12-21.
 - **Evidencia (ENV-T025):** con `NONE` Gio no rompe el enlace pero escribe en el sitio tras `ftruncate` (no atómico); con `REPLACE_DESTINATION` lo rompe y pierde modo y grupo.
 - **Resolución (2026-11-22, usuario):** los enlaces duros (`nlink > 1`) se tratan como los symlinks: aviso, bloqueo del guardado normal y Guardar como (coherente con D-12.3). El trabajo cae en el pre-vuelo de ENV-T028.
+
+<a id="d-36"></a>
+#### D-36 — Alcance de la auditoría de secretos sin `tracing` — **RESUELTA**
+- **Contexto:** ENV-T070 pide capturar los logs de `tracing` a nivel TRACE, pero al llegar a S06 el núcleo no usa `tracing` ni ningún sistema de logs: no es dependencia y no hay llamadas.
+- **Opciones:** (a) auditar sin `tracing`, con las salidas que sí existen y un candado contra logs nuevos; (b) introducir `tracing` ahora e instrumentar el núcleo; (c) posponer ENV-T070 hasta T075.
+- **Resolución (2026-11-29, usuario):** (a). ENV-T070 prueba con el centinela el `Display`/`Debug` de todos los errores y tipos públicos, los mensajes de panic y los logs de GLib/GIO capturados con un escritor de logs. Añade un candado: `disallowed-macros` de Clippy contra `print!`, `eprintln!`, `dbg!` y similares en `src/`, y una prueba que falla si aparece `tracing` o `log` como dependencia sin revisar esta auditoría. `tracing` se introducirá más adelante con su propia revisión de privacidad.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 

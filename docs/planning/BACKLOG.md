@@ -1301,6 +1301,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T032 (2026-11-25):** `DocumentSession::conflict_summary()` devuelve claves redactadas con su estado (añadida, eliminada, cambiada) y el número de líneas distintas, o solo el número de líneas si algún lado tiene nodos `Raw` o la sesión está protegida. Vuelve a parsear y serializar en cada llamada (~0,5 s con 8 MiB en release): calcularlo una vez por snapshot y fuera del hilo de GTK.
 
+**Heredado de ENV-T069 (2026-11-29):** con ediciones sin guardar, un cambio externo que deja los mismos bytes (p. ej. `touch`) se observa como `MetadataOnly` sin conflicto, pero el siguiente guardado acaba en conflicto porque la versión del disco ya no coincide con la línea base. El banner debe mostrar «sin diferencias» y ofrecer sobrescribir tras revisar. Ese conflicto llega como `SessionError::Storage(StorageError::Conflict)` y no como `SessionError::Conflict`; la UI debe tratar ambos igual (o unificarlo en el servicio). Tras sustituir el archivo por un symlink, `overwrite_confirmed` y `save` devuelven `ReadOnly`, no `Symlink`: el mensaje debe guiar a Guardar como.
+
 <a id="env-t043"></a>
 #### ENV-T043 — Implementar el aviso de enlace simbólico y la selección explícita del destino
 
@@ -1939,7 +1941,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T019, ENV-T021 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA |
 | Entregables / archivos | tests/editing.rs |
 
@@ -1963,7 +1965,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T030, ENV-T031 |
 | Bloquea a | ENV-T075 |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | tests/file_conflicts.rs |
 
@@ -1987,7 +1989,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T030, ENV-T021 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S06 (2026-12-28 → 2027-01-01) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | tests/secrets_leak.rs, informe en la tarea |
 
@@ -2000,6 +2002,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** La propia suite; repetida con UI en T075.
 
 **Heredado de la revisión de seguridad de ENV-T004 (2026-11-21):** añadir un chequeo automático (lint `disallowed-macros`/`disallowed-methods` o grep en CI) contra `?value`/`%value` en `tracing`; verificar que las rutas absolutas no llegan a analítica, preferencias exportables ni informes de fallo.
+
+**Resuelto según D-36 (2026-11-29):** el núcleo no usa `tracing`; la auditoría cubre `Display`/`Debug`, pánicos y los canales de GLib (manejador, escritor estructurado, `g_print`/`g_printerr` y stdout/stderr crudos de un subproceso). Evidencia en `docs/testing/SECRETS_AUDIT.md`. El candado de Clippy (`disallowed-macros`/`disallowed-methods`) y la prueba sobre `Cargo.toml`/`Cargo.lock` cubren la nota heredada de ENV-T004. Queda abierta una incoherencia de política: la cabecera de `src/domain/error.rs` permite URI o rutas en diagnósticos locales y PRD §8.2 las prohíbe (hoy ningún error lleva rutas); resolverla con una decisión antes de introducir logs.
 
 <a id="env-t071"></a>
 #### ENV-T071 — Redactar el guion de pruebas manuales de UI y sistema
@@ -2123,6 +2127,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Suite completa + guion manual.
 
 **Verificaciones manuales de ENV-T067:** sustituir el destino tras el pre-vuelo con una pausa antes de `check_base`, comprobar UID/GID ajenos, `chattr +i`/ `+a`, directorio sticky de otro UID, ENOSPC en un montaje real, fallback nativo de `linkat` y etiqueta SELinux en Fedora nativo.
+
+**Heredado de ENV-T069 y ENV-T070 (2026-11-29):** repetir la captura de diagnósticos de `tests/secrets_leak.rs` con GTK (GTK usa `g_log_structured`), comprobar preferencias exportadas, informes de fallo y el hook de pánico del binario (ENV-T033). Vigilar en CI posibles fallos intermitentes de `tests/file_conflicts.rs` y `tests/file_monitor.rs` por eventos inotify retrasados más allá del debounce. El `Debug` expone rangos de bytes (longitud de los valores), mtime e inodos: aceptado como metadato (SECRETS_AUDIT, P-1).
 
 <a id="env-t076"></a>
 #### ENV-T076 — Ejecutar la regresión del RC y preparar la evaluación go/no-go
@@ -2297,6 +2303,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Ejecución manual en sesión GNOME real.
 
 **Heredado de ENV-T030 (2026-11-22):** validar en el Flatpak real (a) Guardar como → New, como archivo suelto y dentro de una carpeta compartida: `create_new` rechaza si no puede leer las ACL (`acl_presence == None`, probable `ENOTSUP` en el FUSE del portal), así que puede fallar siempre con `PermissionsNotPreserved`; si es así, decidir en D-19 una exención acotada al portal, nunca para el host; (b) el URI y el inodo que devuelve el diálogo de guardar al elegir el mismo archivo (alias con `ReplaceExisting`); (c) `RENAME_NOREPLACE`/`linkat` sobre el FUSE. La UI debe abrir documentos fuera del hilo de GTK (la limpieza de staging recorre la carpeta).
+
+**Heredado de ENV-T070 (2026-11-29):** `gio::File::for_uri` se crea antes de rechazar esquemas que no son `file` y carga el cliente GVfs (`libgvfsdbus.so`) sin leer de la red (P-2). Validar en Flatpak que no emite logs con la URI; endurecimiento opcional: comprobar el esquema con `glib::Uri` antes de crear el `File`.
 
 <a id="env-t083"></a>
 #### ENV-T083 — Redactar README, añadir la licencia y documentar limitaciones
