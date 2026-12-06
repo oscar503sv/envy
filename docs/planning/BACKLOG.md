@@ -1433,6 +1433,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de la QA de ENV-T038 (2026-12-06):** el estado desplegado de las filas multilínea vive en `EditorView::expanded` (por `NodeId`) y solo se poda en `apply_rows`. Al eliminar asignaciones o al deshacer una inserción, quitar los ids que ya no existen.
 
+**Heredado de la revisión de seguridad de ENV-T045 (2026-12-06):** el toast «Variable deleted» guarda la `revision()` de la sesión y solo deshace si sigue igual; un segundo borrado cierra el toast anterior, así que el primer borrado solo se recupera con el Undo global de esta tarea. Al abrir otro documento, el toast del editor anterior sigue visible (no puede tocar el documento nuevo); cerrarlo al sustituir el editor. Verificar que Ctrl+Z y Ctrl+Shift+Z a nivel de documento no chocan con los del borrador de la fila.
+
 <a id="env-t047"></a>
 #### ENV-T047 — Implementar la búsqueda de variables por clave
 
