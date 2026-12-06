@@ -332,8 +332,8 @@ mod tests {
             let dialog = window.visible_dialog().expect("conversion dialog");
             assert!(entry.text() == conversion_draft);
             assert!(!session.borrow().is_dirty() && !session.borrow().can_undo());
-            assert!(dialog.close());
-            drain_until(|| window.visible_dialog().is_none());
+            respond(&dialog, "cancel");
+            drain_until(|| !row.test_is_converting());
             assert!(entry.text() == conversion_draft);
             assert!(row.focus_field());
         }
@@ -367,18 +367,11 @@ mod tests {
         row.test_activate(&conversion_draft);
         drain_ui_events();
         let dialog = window.visible_dialog().expect("conversion dialog");
-        // Emitting "response" resolves the dialog's future like a button
-        // click would, but only the button also closes the dialog.
-        dialog
-            .downcast_ref::<adw::AlertDialog>()
-            .expect("alert dialog")
-            .emit_by_name::<()>("response", &[&"convert"]);
+        respond(&dialog, "convert");
         let converted = format!("DEBUG=\"{conversion_draft}\"\r\n# {SENTINEL}\r\n");
         drain_until(|| {
             session.borrow().document().expect("document").serialize() == converted.as_bytes()
         });
-        dialog.force_close();
-        drain_until(|| window.visible_dialog().is_none());
         assert!(session.borrow_mut().undo() == Ok(true));
         assert!(!session.borrow().can_undo());
 
@@ -393,6 +386,17 @@ mod tests {
         let row = editor.test_first_row().expect("read-only assignment row");
         assert!(!row.test_entry().is_editable());
         assert!(!row.test_entry().shows_apply_button());
+    }
+
+    /// Answers like a button click. Closing through `close()` emits the
+    /// response only after the close animation, which a headless display
+    /// running libadwaita 1.5 may never finish.
+    fn respond(dialog: &adw::Dialog, response: &str) {
+        dialog
+            .downcast_ref::<adw::AlertDialog>()
+            .expect("alert dialog")
+            .emit_by_name::<()>("response", &[&response]);
+        dialog.force_close();
     }
 
     /// Dialog close animations run on the frame clock, so on a slow headless

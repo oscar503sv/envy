@@ -299,6 +299,15 @@ impl EditorRow {
     }
 
     #[cfg(test)]
+    pub(super) fn test_is_converting(&self) -> bool {
+        self.imp()
+            .value
+            .borrow()
+            .as_ref()
+            .is_some_and(|bound| bound.is_converting.get())
+    }
+
+    #[cfg(test)]
     pub(super) fn test_entry(&self) -> &adw::EntryRow {
         &self.imp().entry_row
     }
