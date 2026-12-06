@@ -22,8 +22,8 @@ pub(crate) fn resource_for(file: &gio::File) -> Result<ResourceRef, SessionError
     Ok(ResourceRef::from_uri(file.uri()))
 }
 
-pub(crate) async fn open(file: &gio::File) -> Result<DocumentSession, SessionError> {
-    let resource = resource_for(file)?;
+/// Opens a resource whose canonical identity the caller already resolved.
+pub(crate) async fn open_resource(resource: ResourceRef) -> Result<DocumentSession, SessionError> {
     // Storage preflight and staging cleanup can block on the filesystem.
     gio::spawn_blocking(move || DocumentSession::open(Arc::new(GioStorage), resource))
         .await
