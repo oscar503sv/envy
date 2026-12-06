@@ -287,6 +287,11 @@ mod tests {
         let source = format!("DEBUG=true\r\n# {SENTINEL}\r\n");
         let (storage, session) = open(source.as_bytes());
         let session = Rc::new(RefCell::new(session));
+        // Dialogs would otherwise close on the frame clock, which a headless
+        // or unfocused test window may never advance.
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_enable_animations(false);
+        }
         window.show_document(Rc::clone(&session));
         window.present();
 
@@ -328,7 +333,7 @@ mod tests {
             assert!(entry.text() == conversion_draft);
             assert!(!session.borrow().is_dirty() && !session.borrow().can_undo());
             assert!(dialog.close());
-            drain_ui_events();
+            drain_until(|| window.visible_dialog().is_none());
             assert!(entry.text() == conversion_draft);
             assert!(row.focus_field());
         }
@@ -362,13 +367,18 @@ mod tests {
         row.test_activate(&conversion_draft);
         drain_ui_events();
         let dialog = window.visible_dialog().expect("conversion dialog");
+        // Emitting "response" resolves the dialog's future like a button
+        // click would, but only the button also closes the dialog.
         dialog
-            .downcast::<adw::AlertDialog>()
+            .downcast_ref::<adw::AlertDialog>()
             .expect("alert dialog")
             .emit_by_name::<()>("response", &[&"convert"]);
-        drain_ui_events();
         let converted = format!("DEBUG=\"{conversion_draft}\"\r\n# {SENTINEL}\r\n");
-        assert!(session.borrow().document().expect("document").serialize() == converted.as_bytes());
+        drain_until(|| {
+            session.borrow().document().expect("document").serialize() == converted.as_bytes()
+        });
+        dialog.force_close();
+        drain_until(|| window.visible_dialog().is_none());
         assert!(session.borrow_mut().undo() == Ok(true));
         assert!(!session.borrow().can_undo());
 
@@ -383,6 +393,21 @@ mod tests {
         let row = editor.test_first_row().expect("read-only assignment row");
         assert!(!row.test_entry().is_editable());
         assert!(!row.test_entry().shows_apply_button());
+    }
+
+    /// Dialog close animations run on the frame clock, so on a slow headless
+    /// display one pass over pending events is not enough.
+    fn drain_until(mut is_done: impl FnMut() -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            drain_ui_events();
+            if is_done() {
+                drain_ui_events();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("UI condition not reached before the deadline");
     }
 
     fn drain_ui_events() {
