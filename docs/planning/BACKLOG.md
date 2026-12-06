@@ -1057,7 +1057,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T001, ENV-T002, ENV-T004 |
 | Bloquea a | ENV-T005, ENV-T034, ENV-T036, ENV-T056, ENV-T077, ENV-T078 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/main.rs, src/application.rs, src/ui/window.rs, resources/resources.gresource.xml, resources/ui/window.ui |
 
@@ -1096,6 +1096,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Rutas inválidas muestran un diálogo legible y no crean archivos.
 
 **Pruebas:** Pruebas manuales scriptadas en terminal; tests unitarios de resolución de rutas.
+
+**Heredado de QA de ENV-T033 (2026-12-05):** la ventana aún no tiene acciones ni atajos; al añadir las primeras `GAction`, incluir `window.close` (Ctrl+W) y `app.quit` (Ctrl+Q) con sus accels. Si `resources_register_include!` falla, el binario sale con `FAILURE` sin diagnóstico (inalcanzable en la práctica); si se añade un mensaje, que sea fijo. El test del panic hook intercambia el hook global: si el binario gana más tests, aislarlo (subproceso) para no perder la salida de otro test que entre en pánico en esa ventana.
 
 <a id="env-t035"></a>
 #### ENV-T035 — Implementar el registro de sesiones y ventanas por documento

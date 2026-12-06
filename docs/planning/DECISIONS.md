@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-11-29):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34** y **D-36** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-05):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28** y **D-33** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -56,7 +56,8 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **Fecha límite:** S08 (ENV-T042), 2027-01-11.
 
 <a id="d-15"></a>
-#### D-15 — Modelo de múltiples documentos abiertos
+#### D-15 — Modelo de múltiples documentos abiertos — **RESUELTA**
+- **Resolución (2026-12-05, usuario):** opción (a), una ventana por documento; abrir otro archivo nunca reemplaza una sesión existente. Sin pestañas en v0.1.
 - **Contexto:** PRD US-01: si hay otro archivo con cambios, "abre el nuevo documento en una sesión/vista independiente **o** pide una decisión apropiada". TD §9: una instancia primaria; no se reemplazan sesiones.
 - **Opciones:** (a) una ventana por documento en Quick Edit; la ventana Workspace mantiene varias sesiones en memoria; (b) pestañas (`AdwTabView`) en una ventana; (c) preguntar al usuario.
 - **Recomendación:** (a): la más simple con `GApplication::open` y sin pérdida. (b) añade alcance de UI no pedido.
@@ -95,7 +96,8 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **RESUELTA (2026-11-22):** opción (a). Tras Guardar como, la sesión pasa a editar el archivo nuevo; el original queda intacto y su conflicto se cierra para esa sesión. La creación del archivo nuevo se añade al puerto `DocumentStorage` como `create_new`, que comparte el `lstat` y el pre-vuelo de ENV-T028 (D-12.3) y se prueba con `FakeStorage`.
 
 <a id="d-28"></a>
-#### D-28 — Diálogo de preferencias
+#### D-28 — Diálogo de preferencias — **RESUELTA**
+- **Resolución (2026-12-05, usuario):** sin diálogo de preferencias en v0.1. Si se necesita alguno, entra por el PRD.
 - **Contexto:** TD §10.2 lista `AdwPreferencesDialog` ("configuración mínima"); el PRD no define ninguna preferencia en §5.
 - **Recomendación:** no incluir diálogo de preferencias en v0.1 (no está en el alcance del PRD). Si el usuario lo quiere, se añade vía PRD.
 - **Fecha límite:** S07, 2027-01-04.
@@ -140,7 +142,8 @@ Resultados:
 - **Observaciones:** (1) el build del spike usó red (`--share=network`); Flathub exige fuentes Cargo offline, que ENV-T077 resolverá con `flatpak-cargo-generator`. (2) Bajo `flatpak-builder --run` GTK avisa de que no encuentra el bus de accesibilidad; es propio de ese modo de ejecución y debe comprobarse con `flatpak run` en ENV-T054/ENV-T073. (3) No se probó compilar con Rust 1.92 (requeriría instalar otro toolchain).
 
 <a id="d-07"></a>
-#### D-07 — App ID, propietario e identidad del proyecto
+#### D-07 — App ID, propietario e identidad del proyecto — **RESUELTA**
+- **Resolución (2026-12-05, usuario):** app ID `io.github.oscar503sv.Envy` (propietario del repositorio en GitHub). Se usa desde ENV-T033 en GApplication, GResource, desktop, metainfo, icono y manifiesto Flatpak.
 - **Contexto:** PRD §13: `io.github.<owner>.Envy` es provisional; hay que verificar el nombre en tiendas/repositorios.
 - **Impacto:** el app ID aparece en GApplication, GResource, desktop, metainfo, gschema, icono y manifiesto. Cambiarlo tarde implica renombrados en muchos archivos y en la ruta de configuración del sandbox.
 - **Fecha límite recomendada:** S07 (ENV-T033), 2027-01-04; **obligatoria:** S12 (ENV-T077), 2027-02-08 (ENV-T078 en S13).
@@ -329,7 +332,8 @@ Resultados:
 - **Estado:** propuesto (aplicado en el plan v2).
 
 <a id="d-33"></a>
-#### D-33 — Presentación de archivos con UTF-8 no válido
+#### D-33 — Presentación de archivos con UTF-8 no válido — **RESUELTA**
+- **Resolución (2026-12-05, usuario):** página de estado explicativa sin mostrar contenido; el archivo no se modifica.
 - **Contexto:** PRD US-02: se rechaza la edición estructurada indicando la razón.
 - **Recomendación:** página de estado explicativa sin mostrar contenido (evita una visualización con pérdida); el archivo no se toca.
 - **Fecha límite:** S07 (ENV-T041), 2027-01-04.
