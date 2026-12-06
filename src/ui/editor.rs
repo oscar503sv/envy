@@ -1,6 +1,6 @@
 //! Quick Edit editor page: one recycled row per document node.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use envy::domain::{
@@ -17,6 +17,7 @@ use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, TemplateChild};
 
 use super::assignment_row::{EditorRow, RowItem};
+use super::document_status::DocumentStatus;
 use crate::i18n::gettext;
 
 /// The decoded content of one assignment row.
@@ -176,11 +177,16 @@ mod imp {
         #[template_child]
         pub(super) counter_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub(super) status_icon: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub(super) status_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub(super) scrolled: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub(super) list_view: TemplateChild<gtk::ListView>,
         pub(super) store: RefCell<Option<gio::ListStore>>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
+        pub(super) is_read_only: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -249,19 +255,57 @@ impl EditorView {
         let view: Self = glib::Object::new();
         *view.imp().session.borrow_mut() = Some(Rc::clone(&session));
 
-        let row_models = {
-            let session = session.borrow();
-            session.document().map(rows)
-        };
-
-        match row_models {
-            Some(row_models) => {
-                view.apply_rows(&row_models);
-                view.show_page("editor");
-            }
-            None => view.show_page("protected"),
+        let session = session.borrow();
+        if let Some(document) = session.document() {
+            view.apply_rows(&rows(document));
         }
+        view.refresh_status(&session);
         view
+    }
+
+    pub(super) fn refresh_status(&self, session: &DocumentSession) {
+        let is_protected = session.is_protected();
+        let is_read_only = session.is_read_only() || is_protected;
+        self.imp().is_read_only.set(is_read_only);
+
+        let (label, icon) = match DocumentStatus::from_session(session) {
+            DocumentStatus::Unchanged => (gettext("Unchanged"), "object-select-symbolic"),
+            DocumentStatus::Modified => (gettext("Modified"), "document-edit-symbolic"),
+            DocumentStatus::Conflict if is_protected => (
+                gettext("Conflict. Structured editing requires valid UTF-8."),
+                "dialog-warning-symbolic",
+            ),
+            DocumentStatus::Conflict if is_read_only => (
+                gettext("Conflict. This file is read-only."),
+                "dialog-warning-symbolic",
+            ),
+            DocumentStatus::Conflict => (gettext("Conflict"), "dialog-warning-symbolic"),
+            DocumentStatus::ReadOnly if is_protected => (
+                gettext("Read-only. Structured editing requires valid UTF-8."),
+                "changes-prevent-symbolic",
+            ),
+            DocumentStatus::ReadOnly => (
+                gettext("Read-only. This file cannot be edited."),
+                "changes-prevent-symbolic",
+            ),
+            DocumentStatus::Unavailable => (
+                gettext("File unavailable. Editing is disabled."),
+                "dialog-error-symbolic",
+            ),
+        };
+        self.imp().status_label.set_text(label);
+        self.imp().status_icon.set_icon_name(Some(icon));
+        self.show_page(if is_protected { "protected" } else { "editor" });
+    }
+
+    #[allow(dead_code, reason = "editing actions will check this restriction")]
+    pub(crate) fn is_read_only(&self) -> bool {
+        self.imp().is_read_only.get()
+    }
+
+    #[cfg(test)]
+    pub(super) fn status_text(&self) -> glib::GString {
+        self.imp().status_label.text()
     }
 
     /// Rebuilds the rows in place, keeping the scroll offset and selection.
