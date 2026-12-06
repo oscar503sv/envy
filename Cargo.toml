@@ -27,7 +27,7 @@ test-support = []
 [dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_5"] }
 gio = { version = "0.22", features = ["v2_66"] }
-gtk = { version = "0.11", package = "gtk4" }
+gtk = { version = "0.11", package = "gtk4", features = ["v4_10"] }
 libc = "0.2"
 sha2 = { version = "0.11", default-features = false }
 thiserror = "2"

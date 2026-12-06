@@ -2,6 +2,14 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.5"/>
+  <menu id="document_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Save As…</attribute>
+        <attribute name="action">win.save-as</attribute>
+      </item>
+    </section>
+  </menu>
   <template class="EnvyWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Envy</property>
     <property name="default-width">720</property>
@@ -11,7 +19,31 @@
         <property name="child">
           <object class="AdwToolbarView">
             <child type="top">
-              <object class="AdwHeaderBar"/>
+              <object class="AdwHeaderBar">
+                <child type="start">
+                  <object class="GtkButton">
+                    <property name="label" translatable="yes">Save</property>
+                    <property name="action-name">win.save</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton">
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Document actions</property>
+                    <property name="menu-model">document_menu</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child type="top">
+              <object class="GtkLabel" id="save_status">
+                <property name="visible">False</property>
+                <property name="wrap">True</property>
+                <property name="margin-top">6</property>
+                <property name="margin-bottom">6</property>
+                <property name="margin-start">12</property>
+                <property name="margin-end">12</property>
+              </object>
             </child>
             <child type="top">
               <object class="AdwBanner" id="banner">

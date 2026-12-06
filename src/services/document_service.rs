@@ -1,4 +1,4 @@
-//! Per-resource editing and synchronous save orchestration.
+//! Per-resource editing and phased save orchestration.
 
 use std::{fmt, sync::Arc};
 
@@ -29,6 +29,8 @@ pub enum SessionError {
     InvalidDocument,
     #[error("a save is in progress")]
     Saving,
+    #[error("the save did not finish")]
+    SaveInterrupted,
     #[error("the disk version must be reviewed before overwriting")]
     Conflict,
     #[error("the disk version could not be recovered after writing")]
@@ -83,15 +85,282 @@ pub struct DocumentSession {
     is_saving: bool,
     needs_baseline_recovery: bool,
     permission_warning: Option<PostWriteFailure>,
+    has_unverified_permissions: bool,
     last_observation_error: Option<StorageError>,
 }
 
-struct SaveGuard<'a>(&'a mut bool);
+type Observation = (Result<ReadSnapshot, StorageError>, StorageCapabilities);
 
-impl Drop for SaveGuard<'_> {
-    fn drop(&mut self) {
-        *self.0 = false;
+#[must_use]
+pub struct SaveJob {
+    storage: Arc<dyn DocumentStorage>,
+    resource: ResourceRef,
+    operation: SaveOperation,
+}
+
+enum SaveOperation {
+    Save {
+        baseline: DiskVersion,
+        is_conflicted: bool,
+        has_external_content_change: bool,
+        needs_baseline_recovery: bool,
+        bytes: Option<Result<Vec<u8>, SessionError>>,
+    },
+    Replace {
+        expected: DiskVersion,
+        bytes: Vec<u8>,
+    },
+    SaveAs {
+        destination: ResourceRef,
+        target: SaveAsTarget,
+        baseline: DiskVersion,
+        bytes: Vec<u8>,
+    },
+}
+
+#[must_use]
+pub struct SaveReport {
+    preflight: Option<StorageCapabilities>,
+    preflight_observation: Option<Observation>,
+    result: SaveResult,
+}
+
+enum SaveResult {
+    Rejected(SessionError),
+    Clean {
+        observation: Observation,
+        reread: Option<Result<ReadSnapshot, StorageError>>,
+        reload_capabilities: Option<StorageCapabilities>,
+    },
+    Saved {
+        destination: ResourceRef,
+        version: DiskVersion,
+        capabilities: StorageCapabilities,
+    },
+    WrittenWithWarning {
+        destination: ResourceRef,
+        reason: PostWriteFailure,
+        recovery: Observation,
+        baseline_recovered: bool,
+    },
+    Conflict(Observation),
+    Failed(StorageError, StorageCapabilities),
+}
+
+impl SaveJob {
+    pub fn run(self) -> SaveReport {
+        let mut preflight = None;
+        let mut preflight_observation = None;
+        let result = match &self.operation {
+            SaveOperation::Save {
+                baseline,
+                is_conflicted,
+                has_external_content_change,
+                needs_baseline_recovery,
+                bytes,
+            } => {
+                let mut capabilities = self.storage.capabilities(&self.resource);
+                preflight = Some(capabilities);
+                let mut is_conflicted = *is_conflicted;
+                let mut rejection = None;
+                if !capabilities.is_writable {
+                    // Preflight cannot distinguish a missing file from a read-only one.
+                    let observation = self.observe(&self.resource);
+                    capabilities = observation.1;
+                    match &observation.0 {
+                        Err(StorageError::NotFound) => rejection = Some(StorageError::NotFound),
+                        Err(StorageError::ReadOnly | StorageError::PermissionDenied) => {
+                            capabilities.is_writable = false;
+                        }
+                        Ok(snapshot)
+                            if snapshot.version == *baseline && !*needs_baseline_recovery =>
+                        {
+                            is_conflicted = false;
+                        }
+                        Ok(snapshot) => {
+                            is_conflicted |= *needs_baseline_recovery
+                                || (bytes.is_some() && snapshot.version.hash != baseline.hash);
+                        }
+                        Err(_) => {}
+                    }
+                    preflight_observation = Some(observation);
+                } else if bytes.is_some() {
+                    is_conflicted |= *has_external_content_change;
+                }
+                if let Some(error) = rejection {
+                    SaveResult::Rejected(error.into())
+                } else if !capabilities.is_writable {
+                    SaveResult::Rejected(StorageError::ReadOnly.into())
+                } else if *needs_baseline_recovery {
+                    SaveResult::Rejected(SessionError::BaselineUnavailable)
+                } else if let Some(bytes) = bytes {
+                    if is_conflicted {
+                        SaveResult::Rejected(SessionError::Conflict)
+                    } else {
+                        self.replace(baseline, capabilities, bytes)
+                    }
+                } else {
+                    self.check_clean(baseline, is_conflicted)
+                }
+            }
+            SaveOperation::Replace { expected, bytes } => self.replace_file(expected, bytes),
+            SaveOperation::SaveAs {
+                destination,
+                target,
+                baseline,
+                bytes,
+            } => match self.write_copy(destination, *target, baseline, bytes) {
+                Ok(Ok(version)) => self.saved(destination, version),
+                Ok(Err(StorageError::PostWriteVerificationFailed { reason })) => {
+                    self.recover(destination, bytes, reason)
+                }
+                Ok(Err(error)) => SaveResult::Rejected(error.into()),
+                Err(error) => SaveResult::Rejected(error),
+            },
+        };
+        SaveReport {
+            preflight,
+            preflight_observation,
+            result,
+        }
     }
+
+    fn observe(&self, resource: &ResourceRef) -> Observation {
+        let snapshot = self.storage.read(resource);
+        (snapshot, self.storage.capabilities(resource))
+    }
+
+    fn check_clean(&self, baseline: &DiskVersion, is_conflicted: bool) -> SaveResult {
+        let observation = self.observe(&self.resource);
+        let reread = if !is_conflicted
+            && observation
+                .0
+                .as_ref()
+                .is_ok_and(|snapshot| snapshot.version.hash != baseline.hash)
+        {
+            Some(self.storage.read(&self.resource))
+        } else {
+            None
+        };
+        let reload_capabilities = reread.as_ref().and_then(|result| {
+            result
+                .as_ref()
+                .ok()
+                .map(|_| self.storage.capabilities(&self.resource))
+        });
+        SaveResult::Clean {
+            observation,
+            reread,
+            reload_capabilities,
+        }
+    }
+
+    fn replace(
+        &self,
+        expected: &DiskVersion,
+        capabilities: StorageCapabilities,
+        bytes: &Result<Vec<u8>, SessionError>,
+    ) -> SaveResult {
+        match replacement_requirement(capabilities).and(bytes.as_deref().map_err(|error| *error)) {
+            Ok(bytes) => self.replace_file(expected, bytes),
+            Err(error) => SaveResult::Rejected(error),
+        }
+    }
+
+    fn replace_file(&self, expected: &DiskVersion, bytes: &[u8]) -> SaveResult {
+        match self
+            .storage
+            .replace_if_unchanged(&self.resource, expected, bytes)
+        {
+            Ok(version) => self.saved(&self.resource, version),
+            Err(StorageError::PostWriteVerificationFailed { reason }) => {
+                self.recover(&self.resource, bytes, reason)
+            }
+            Err(StorageError::Conflict) => SaveResult::Conflict(self.observe(&self.resource)),
+            Err(
+                reason @ (StorageError::ConditionalReplaceUnsupported
+                | StorageError::AtomicReplaceUnsupported
+                | StorageError::PermissionsNotPreserved),
+            ) => SaveResult::Rejected(SessionError::SaveAsRequired { reason }),
+            Err(error) => SaveResult::Failed(error, self.storage.capabilities(&self.resource)),
+        }
+    }
+
+    fn write_copy(
+        &self,
+        destination: &ResourceRef,
+        target: SaveAsTarget,
+        baseline: &DiskVersion,
+        bytes: &[u8],
+    ) -> Result<Result<DiskVersion, StorageError>, SessionError> {
+        if target == SaveAsTarget::New {
+            return Ok(self.storage.create_new(destination, bytes));
+        }
+        let version = self.storage.read(destination)?.version;
+        let inode = |version: &DiskVersion| {
+            version
+                .identity
+                .as_ref()
+                .and_then(|identity| identity.device_and_inode)
+        };
+        // An unknown identity could alias the original and bypass its conflict detection.
+        let Some(destination_inode) = inode(&version) else {
+            return Err(SessionError::InvalidSaveAs);
+        };
+        if inode(baseline) == Some(destination_inode)
+            || self
+                .storage
+                .read(&self.resource)
+                .ok()
+                .is_some_and(|snapshot| inode(&snapshot.version) == Some(destination_inode))
+        {
+            return Err(SessionError::InvalidSaveAs);
+        }
+        Ok(self
+            .storage
+            .replace_if_unchanged(destination, &version, bytes))
+    }
+
+    fn saved(&self, destination: &ResourceRef, version: DiskVersion) -> SaveResult {
+        SaveResult::Saved {
+            destination: destination.clone(),
+            version,
+            capabilities: self.storage.capabilities(destination),
+        }
+    }
+
+    fn recover(
+        &self,
+        destination: &ResourceRef,
+        bytes: &[u8],
+        reason: PostWriteFailure,
+    ) -> SaveResult {
+        let recovery = self.observe(destination);
+        let baseline_recovered = reason != PostWriteFailure::Identity
+            && recovery
+                .0
+                .as_ref()
+                .is_ok_and(|snapshot| snapshot.bytes.expose() == bytes);
+        SaveResult::WrittenWithWarning {
+            destination: destination.clone(),
+            reason,
+            recovery,
+            baseline_recovered,
+        }
+    }
+}
+
+fn replacement_requirement(capabilities: StorageCapabilities) -> Result<(), SessionError> {
+    let reason = if !capabilities.supports_conditional_replace {
+        StorageError::ConditionalReplaceUnsupported
+    } else if !capabilities.supports_atomic_replace {
+        StorageError::AtomicReplaceUnsupported
+    } else if !capabilities.can_preserve_permissions {
+        StorageError::PermissionsNotPreserved
+    } else {
+        return Ok(());
+    };
+    Err(SessionError::SaveAsRequired { reason })
 }
 
 enum SessionContent {
@@ -135,6 +404,7 @@ impl DocumentSession {
             is_saving: false,
             needs_baseline_recovery: false,
             permission_warning: None,
+            has_unverified_permissions: false,
             last_observation_error: None,
         })
     }
@@ -218,10 +488,16 @@ impl DocumentSession {
         self.permission_warning
     }
 
+    pub fn has_unverified_permissions(&self) -> bool {
+        self.has_unverified_permissions
+    }
+
     /// Record that the user saw the warning. Reloading the file leaves the
     /// warning pending because the permissions or identity may still differ.
     pub fn acknowledge_post_write_warning(&mut self) {
-        self.permission_warning = None;
+        if !self.is_saving {
+            self.permission_warning = None;
+        }
     }
 
     pub fn last_observation_error(&self) -> Option<StorageError> {
@@ -323,7 +599,15 @@ impl DocumentSession {
         &mut self,
         result: Result<ReadSnapshot, StorageError>,
     ) -> Result<ExternalChange, StorageError> {
-        self.capabilities = self.storage.capabilities(&self.resource);
+        let capabilities = self.storage.capabilities(&self.resource);
+        self.apply_observation((result, capabilities))
+    }
+
+    fn apply_observation(
+        &mut self,
+        (result, capabilities): Observation,
+    ) -> Result<ExternalChange, StorageError> {
+        self.capabilities = capabilities;
         self.last_observation_error = result.as_ref().err().copied();
         let snapshot = match result {
             Ok(snapshot) => snapshot,
@@ -402,13 +686,14 @@ impl DocumentSession {
 
     fn install_reload(&mut self, snapshot: ReadSnapshot) -> Result<(), SessionError> {
         self.content = Self::load_content(snapshot.bytes)?;
-        self.accept_version(snapshot.version);
+        let capabilities = self.storage.capabilities(&self.resource);
+        self.accept_version(snapshot.version, capabilities);
         Ok(())
     }
 
-    fn accept_version(&mut self, version: DiskVersion) {
+    fn accept_version(&mut self, version: DiskVersion, capabilities: StorageCapabilities) {
         self.baseline = version;
-        self.capabilities = self.storage.capabilities(&self.resource);
+        self.capabilities = capabilities;
         self.external = None;
         self.is_conflicted = false;
         self.is_missing = false;
@@ -416,7 +701,7 @@ impl DocumentSession {
         self.last_observation_error = None;
     }
 
-    fn ensure_save_allowed(&mut self) -> Result<(), SessionError> {
+    fn ensure_save_allowed(&self) -> Result<(), SessionError> {
         self.ensure_idle()?;
         if self.permission_warning.is_some() {
             return Err(SessionError::PostWriteWarningUnacknowledged);
@@ -424,6 +709,11 @@ impl DocumentSession {
         if self.is_missing {
             return Err(StorageError::NotFound.into());
         }
+        Ok(())
+    }
+
+    fn ensure_overwrite_allowed(&mut self) -> Result<(), SessionError> {
+        self.ensure_save_allowed()?;
         self.capabilities = self.storage.capabilities(&self.resource);
         // Capabilities cannot tell a deleted file from a read-only one, and
         // Missing leads the user to Save As instead of a permission fix.
@@ -441,21 +731,53 @@ impl DocumentSession {
     /// Saving a clean session may reload it and replace its edit history,
     /// including undo and redo for already-saved edits.
     pub fn save(&mut self) -> Result<SaveOutcome, SessionError> {
+        let job = self.prepare_save()?;
+        self.run_save(job)
+    }
+
+    pub fn prepare_save(&mut self) -> Result<SaveJob, SessionError> {
         self.ensure_save_allowed()?;
-        if self.needs_baseline_recovery {
-            return Err(SessionError::BaselineUnavailable);
+        let is_conflicted = self.is_conflicted;
+        let has_external_content_change = self
+            .external
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.version.hash != self.baseline.hash);
+        let needs_baseline_recovery = self.needs_baseline_recovery;
+        let bytes = self.is_dirty().then(|| self.serialize_for_save());
+        Ok(self.begin_save(SaveOperation::Save {
+            baseline: self.baseline.clone(),
+            is_conflicted,
+            has_external_content_change,
+            needs_baseline_recovery,
+            bytes,
+        }))
+    }
+
+    fn begin_save(&mut self, operation: SaveOperation) -> SaveJob {
+        self.is_saving = true;
+        SaveJob {
+            storage: Arc::clone(&self.storage),
+            resource: self.resource.clone(),
+            operation,
         }
-        if !self.is_dirty() {
-            return match self.refresh_external()? {
-                ExternalChange::Missing => Err(StorageError::NotFound.into()),
-                _ if self.reload_if_clean()? => Ok(SaveOutcome::Reloaded),
-                _ => Ok(SaveOutcome::Unchanged),
-            };
+    }
+
+    fn serialize_for_save(&self) -> Result<Vec<u8>, SessionError> {
+        let document = self.document().ok_or(SessionError::Protected)?;
+        document
+            .check_invariants()
+            .map_err(|_| SessionError::InvalidDocument)?;
+        Ok(document.serialize())
+    }
+
+    fn run_save(&mut self, job: SaveJob) -> Result<SaveOutcome, SessionError> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.run())) {
+            Ok(report) => self.finish_save(Some(report)),
+            Err(payload) => {
+                let _ = self.finish_save(None);
+                std::panic::resume_unwind(payload);
+            }
         }
-        if self.is_conflicted() {
-            return Err(SessionError::Conflict);
-        }
-        self.persist(&self.baseline.clone())
     }
 
     /// Caller confirms overwrite of the reviewed version. Revalidate that
@@ -464,7 +786,7 @@ impl DocumentSession {
         &mut self,
         reviewed: &DiskVersion,
     ) -> Result<SaveOutcome, SessionError> {
-        self.ensure_save_allowed()?;
+        self.ensure_overwrite_allowed()?;
         if !self.is_conflicted()
             || self
                 .external
@@ -481,57 +803,107 @@ impl DocumentSession {
             self.record_observation(Ok(current))?;
             return Err(SessionError::Conflict);
         }
-        self.persist(&current.version)
+        replacement_requirement(self.capabilities)?;
+        let bytes = self.serialize_for_save()?;
+        let job = self.begin_save(SaveOperation::Replace {
+            expected: current.version,
+            bytes,
+        });
+        self.run_save(job)
     }
 
-    fn persist(&mut self, expected: &DiskVersion) -> Result<SaveOutcome, SessionError> {
-        let capabilities = self.capabilities;
-        let reason = if !capabilities.supports_conditional_replace {
-            Some(StorageError::ConditionalReplaceUnsupported)
-        } else if !capabilities.supports_atomic_replace {
-            Some(StorageError::AtomicReplaceUnsupported)
-        } else if !capabilities.can_preserve_permissions {
-            Some(StorageError::PermissionsNotPreserved)
-        } else {
-            None
-        };
-        if let Some(reason) = reason {
-            return Err(SessionError::SaveAsRequired { reason });
+    /// Complete the job prepared by this session. Pass None when the worker
+    /// terminates without a report. The session stays busy until completion.
+    pub fn finish_save(&mut self, report: Option<SaveReport>) -> Result<SaveOutcome, SessionError> {
+        self.is_saving = false;
+        let report = report.ok_or(SessionError::SaveInterrupted)?;
+        if let Some(capabilities) = report.preflight {
+            self.capabilities = capabilities;
         }
-        let document = self.document().ok_or(SessionError::Protected)?;
-        document
-            .check_invariants()
-            .map_err(|_| SessionError::InvalidDocument)?;
-        let bytes = document.serialize();
-        let result = {
-            self.is_saving = true;
-            let _saving = SaveGuard(&mut self.is_saving);
-            // The port owns fresh preflight and write error precedence.
-            self.storage
-                .replace_if_unchanged(&self.resource, expected, &bytes)
-        };
-        match result {
-            Ok(version) => {
-                self.accept_version(version);
-                if let SessionContent::Editable(history) = &mut self.content {
-                    history.mark_saved();
+        if let Some(observation) = report.preflight_observation {
+            let _ = self.apply_observation(observation);
+        }
+        match report.result {
+            SaveResult::Rejected(error) => Err(error),
+            SaveResult::Clean {
+                observation,
+                reread,
+                reload_capabilities,
+            } => {
+                if self.apply_observation(observation)? == ExternalChange::Missing {
+                    return Err(StorageError::NotFound.into());
                 }
+                let Some(reread) = reread else {
+                    return Ok(SaveOutcome::Unchanged);
+                };
+                let snapshot = reread.map_err(|error| self.record_storage_error(error))?;
+                if let Some(capabilities) = reload_capabilities {
+                    if snapshot.version.hash == self.baseline.hash {
+                        self.apply_observation((Ok(snapshot), capabilities))?;
+                    } else {
+                        self.content = Self::load_content(snapshot.bytes)?;
+                        self.accept_version(snapshot.version, capabilities);
+                        return Ok(SaveOutcome::Reloaded);
+                    }
+                }
+                Ok(SaveOutcome::Unchanged)
+            }
+            SaveResult::Saved {
+                destination,
+                version,
+                capabilities,
+            } => {
+                self.resource = destination;
+                self.permission_warning = None;
+                self.has_unverified_permissions = false;
+                self.accept_version(version, capabilities);
+                self.editable_history()?.mark_saved();
                 Ok(SaveOutcome::Saved)
             }
-            Err(StorageError::PostWriteVerificationFailed { reason }) => {
-                Ok(self.recover_written_version(&bytes, reason))
+            SaveResult::WrittenWithWarning {
+                destination,
+                reason,
+                recovery,
+                baseline_recovered,
+            } => {
+                if self.resource != destination {
+                    self.resource = destination;
+                    self.permission_warning = None;
+                    self.is_missing = false;
+                    self.last_observation_error = None;
+                }
+                if reason != PostWriteFailure::Content {
+                    self.permission_warning = Some(reason);
+                    self.has_unverified_permissions = true;
+                }
+                self.needs_baseline_recovery = true;
+                self.is_conflicted = true;
+                self.external = None;
+                let (snapshot, capabilities) = recovery;
+                let recovery_error = match snapshot {
+                    Ok(snapshot) if baseline_recovered => {
+                        self.accept_version(snapshot.version, capabilities);
+                        None
+                    }
+                    result => match self.apply_observation((result, capabilities)) {
+                        Ok(_) => self.last_observation_error,
+                        Err(error) => Some(error),
+                    },
+                };
+                // Keep history and the dirty checkpoint until a verified save.
+                Ok(SaveOutcome::WrittenWithWarning {
+                    reason,
+                    baseline_recovered,
+                    recovery_error,
+                })
             }
-            Err(StorageError::Conflict) => {
-                self.is_conflicted = self.refresh_external().is_ok() && self.external.is_some();
+            SaveResult::Conflict(observation) => {
+                self.is_conflicted =
+                    self.apply_observation(observation).is_ok() && self.external.is_some();
                 Err(StorageError::Conflict.into())
             }
-            Err(
-                reason @ (StorageError::ConditionalReplaceUnsupported
-                | StorageError::AtomicReplaceUnsupported
-                | StorageError::PermissionsNotPreserved),
-            ) => Err(SessionError::SaveAsRequired { reason }),
-            Err(error) => {
-                self.capabilities = self.storage.capabilities(&self.resource);
+            SaveResult::Failed(error, capabilities) => {
+                self.capabilities = capabilities;
                 Err(self.record_storage_error(error).into())
             }
         }
@@ -555,101 +927,36 @@ impl DocumentSession {
         error
     }
 
-    fn recover_written_version(&mut self, bytes: &[u8], reason: PostWriteFailure) -> SaveOutcome {
-        if reason != PostWriteFailure::Content {
-            self.permission_warning = Some(reason);
-        }
-        self.needs_baseline_recovery = true;
-        self.is_conflicted = true;
-        self.external = None;
-        let (baseline_recovered, recovery_error) = match self.storage.read(&self.resource) {
-            Ok(snapshot)
-                if reason != PostWriteFailure::Identity && snapshot.bytes.expose() == bytes =>
-            {
-                self.accept_version(snapshot.version);
-                (true, None)
-            }
-            result => match self.record_observation(result) {
-                Ok(_) => (false, self.last_observation_error),
-                Err(error) => (false, Some(error)),
-            },
-        };
-        // Keep history and the dirty checkpoint until a verified save.
-        SaveOutcome::WrittenWithWarning {
-            reason,
-            baseline_recovered,
-            recovery_error,
-        }
-    }
-
     pub fn save_as(
         &mut self,
         destination: ResourceRef,
         target: SaveAsTarget,
     ) -> Result<SaveOutcome, SessionError> {
+        let job = self.prepare_save_as(destination, target)?;
+        self.run_save(job)
+    }
+
+    pub fn prepare_save_as(
+        &mut self,
+        destination: ResourceRef,
+        target: SaveAsTarget,
+    ) -> Result<SaveJob, SessionError> {
         self.ensure_idle()?;
-        let document = self.document().ok_or(SessionError::Protected)?;
-        document
-            .check_invariants()
-            .map_err(|_| SessionError::InvalidDocument)?;
+        let bytes = self.serialize_for_save()?;
         if destination == self.resource {
             return Err(SessionError::InvalidSaveAs);
         }
-        let bytes = document.serialize();
-        let result = {
-            self.is_saving = true;
-            let _saving = SaveGuard(&mut self.is_saving);
-            match target {
-                SaveAsTarget::New => self.storage.create_new(&destination, &bytes),
-                SaveAsTarget::ReplaceExisting => {
-                    let version = self.storage.read(&destination)?.version;
-                    let inode = |version: &DiskVersion| {
-                        version
-                            .identity
-                            .as_ref()
-                            .and_then(|identity| identity.device_and_inode)
-                    };
-                    // Without a known identity the destination could alias the
-                    // original and bypass its conflict detection.
-                    let Some(destination_inode) = inode(&version) else {
-                        return Err(SessionError::InvalidSaveAs);
-                    };
-                    if inode(&self.baseline) == Some(destination_inode)
-                        || self
-                            .storage
-                            .read(&self.resource)
-                            .ok()
-                            .is_some_and(|snapshot| {
-                                inode(&snapshot.version) == Some(destination_inode)
-                            })
-                    {
-                        return Err(SessionError::InvalidSaveAs);
-                    }
-                    self.storage
-                        .replace_if_unchanged(&destination, &version, &bytes)
-                }
-            }
-        };
-        match result {
-            Ok(version) => {
-                self.resource = destination;
-                self.permission_warning = None;
-                self.accept_version(version);
-                self.editable_history()?.mark_saved();
-                Ok(SaveOutcome::Saved)
-            }
-            Err(StorageError::PostWriteVerificationFailed { reason }) => {
-                self.resource = destination;
-                self.permission_warning = None;
-                self.is_missing = false;
-                self.last_observation_error = None;
-                self.capabilities = self.storage.capabilities(&self.resource);
-                Ok(self.recover_written_version(&bytes, reason))
-            }
-            Err(error) => Err(error.into()),
-        }
+        Ok(self.begin_save(SaveOperation::SaveAs {
+            destination,
+            target,
+            baseline: self.baseline.clone(),
+            bytes,
+        }))
     }
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod save_phases;

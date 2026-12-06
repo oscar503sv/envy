@@ -76,6 +76,21 @@ impl<H> SessionRegistry<H> {
         self.entries.insert(resource, Entry::Open(handle));
     }
 
+    /// Moves an open handle to a destination reserved by the caller.
+    /// Both keys are checked before either is changed.
+    pub fn rekey_reserved(&mut self, old: &ResourceRef, new: ResourceRef) -> bool {
+        if !matches!(self.entries.get(&new), Some(Entry::Opening))
+            || !matches!(self.entries.get(old), Some(Entry::Open(_)))
+        {
+            return false;
+        }
+        if let Some(entry) = self.entries.remove(old) {
+            self.entries.insert(new, entry);
+            return true;
+        }
+        false
+    }
+
     /// Releases a reservation after a failed open. A registered handle is left
     /// untouched so a late failure cannot detach a live window.
     pub fn cancel_open(&mut self, resource: &ResourceRef) {
@@ -224,6 +239,30 @@ mod tests {
 
         assert!(registry.lookup(&first).is_some_and(|handle| *handle == 1));
         assert!(registry.lookup(&second).is_some_and(|handle| *handle == 2));
+    }
+
+    #[test]
+    fn rekey_keeps_the_original_until_a_reserved_destination_can_be_adopted() {
+        let mut registry = Registry::new();
+        let original = resource("original");
+        let occupied = resource("occupied");
+        let destination = resource("destination");
+        registry.register(original.clone(), 1);
+        registry.register(occupied.clone(), 2);
+
+        assert!(!registry.rekey_reserved(&original, occupied.clone()));
+        assert!(registry.lookup(&original) == Some(&1) && registry.lookup(&occupied) == Some(&2));
+        assert!(matches!(
+            registry.begin_open(&destination),
+            OpenStatus::Reserved
+        ));
+        assert!(matches!(
+            registry.begin_open(&destination),
+            OpenStatus::AlreadyOpening
+        ));
+        assert!(registry.rekey_reserved(&original, destination.clone()));
+        registry.cancel_open(&destination);
+        assert!(registry.lookup(&original).is_none() && registry.lookup(&destination) == Some(&1));
     }
 
     #[test]

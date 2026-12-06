@@ -8,7 +8,7 @@ use crate::{cli, i18n::gettext, ui::window::Window};
 
 const APP_ID: &str = "io.github.oscar503sv.Envy";
 
-type WindowRegistry = SessionRegistry<glib::WeakRef<Window>>;
+pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<glib::WeakRef<Window>>>>;
 
 pub(crate) fn new() -> adw::Application {
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
@@ -17,15 +17,23 @@ pub(crate) fn new() -> adw::Application {
     let quit = gio::SimpleAction::new("quit", None);
     let weak_app = app.downgrade();
     quit.connect_activate(move |_, _| {
-        if let Some(app) = weak_app.upgrade() {
+        if let Some(app) = weak_app.upgrade()
+            && !app.windows().iter().any(|window| {
+                window
+                    .downcast_ref::<Window>()
+                    .is_some_and(Window::is_save_active)
+            })
+        {
             app.quit();
         }
     });
     app.add_action(&quit);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("win.save", &["<Control>s"]);
+    app.set_accels_for_action("win.save-as", &["<Control><Shift>s"]);
 
-    let sessions: Rc<RefCell<WindowRegistry>> = Rc::new(RefCell::new(WindowRegistry::new()));
+    let sessions: WindowRegistry = Rc::default();
 
     app.connect_activate(|app| {
         present_window(app);
@@ -47,11 +55,7 @@ pub(crate) fn new() -> adw::Application {
     app
 }
 
-async fn open_file(
-    app: &adw::Application,
-    sessions: &Rc<RefCell<WindowRegistry>>,
-    file: &gio::File,
-) {
+async fn open_file(app: &adw::Application, sessions: &WindowRegistry, file: &gio::File) {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
@@ -81,14 +85,8 @@ async fn open_file(
     match cli::open_resource(resource.clone()).await {
         Ok(session) => {
             let window = Window::new(app);
-            if let Some(path) = file.path() {
-                window.set_title(Some(&glib::filename_display_basename(path)));
-            }
-            sessions
-                .borrow_mut()
-                .register(resource.clone(), window.downgrade());
-            let registry = Rc::clone(sessions);
-            window.connect_destroy(move |_| registry.borrow_mut().remove(&resource));
+            sessions.borrow_mut().register(resource, window.downgrade());
+            window.attach_registry(Rc::clone(sessions));
             window.show_document(Rc::new(RefCell::new(session)));
             window.present();
         }

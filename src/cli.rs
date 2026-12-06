@@ -62,6 +62,47 @@ pub(crate) fn open_error_message(error: SessionError) -> &'static str {
     }
 }
 
+pub(crate) fn save_error_message(error: SessionError) -> &'static str {
+    match error {
+        SessionError::Storage(StorageError::NotFound) => gettext("The file could not be found."),
+        SessionError::Storage(StorageError::ReadOnly) => {
+            gettext("The file is read-only. Choose Save As to save a copy.")
+        }
+        SessionError::Storage(
+            StorageError::PermissionDenied
+            | StorageError::Io {
+                kind: ErrorKind::PermissionDenied,
+            },
+        ) => gettext("You do not have permission to save this file."),
+        SessionError::Storage(StorageError::Symlink | StorageError::NotRegularFile) => {
+            gettext("Choose a regular file that is not a symbolic link.")
+        }
+        SessionError::Storage(StorageError::AlreadyExists) => {
+            gettext("The destination already exists.")
+        }
+        SessionError::Storage(StorageError::Io {
+            kind: ErrorKind::Unsupported,
+        }) => gettext("Envy can only save local files."),
+        SessionError::Conflict | SessionError::Storage(StorageError::Conflict) => {
+            gettext("The file changed on disk. Review it before saving.")
+        }
+        SessionError::SaveAsRequired { .. } => {
+            gettext("Envy could not safely replace this file. Choose Save As to save a copy.")
+        }
+        SessionError::InvalidSaveAs => gettext("Choose a different file for Save As."),
+        SessionError::PostWriteWarningUnacknowledged => {
+            gettext("Acknowledge the verification warning before saving.")
+        }
+        SessionError::BaselineUnavailable => {
+            gettext("Envy could not verify the file on disk. Choose Save As to save a copy.")
+        }
+        SessionError::SaveInterrupted => {
+            gettext("Saving was interrupted. Check the file before trying again.")
+        }
+        _ => gettext("Envy could not save the file."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
