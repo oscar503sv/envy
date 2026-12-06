@@ -1617,6 +1617,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T038 (2026-12-06):** el editor multilínea convierte en LF cualquier CR que el usuario escriba o pegue (`normalize_draft`), coherente con la normalización del pegado de SYNTAX §2 regla 5. Por eso un CR decodificado no se puede introducir desde la UI, y los valores con un `\r` escapado se muestran en solo lectura. Pendiente de probar a mano en GNOME: Enter con teclado real, orden de Tab (texto → Apply → fila siguiente), pegar CRLF desde el portapapeles, el toast de descarte, el anuncio del estado desplegado con Orca y el desplazamiento con la rueda dentro de la altura máxima. En CI, libadwaita 1.5 bajo xvfb nunca termina de cerrar un diálogo y deja su ventana sin foco: las pruebas de GTK usan una ventana nueva después de un diálogo.
 
+**Heredado de QA y seguridad de ENV-T042 (2026-12-06):** si el archivo se sustituye por un symlink, la lectura falla, `external` queda vacío y el banner de conflicto desaparece; las ediciones siguen a salvo y el estado guía a Guardar como, pero falta un indicador visible del conflicto. Con el aviso de permisos activo, una petición Recargar, Continuar o Descartar se descarta sin aviso. Las URI que no son `file:` no tienen monitor ni sondeo al enfocar, así que no detectan cambios externos. Pendiente de probar a mano: ediciones externas con un editor y con un script, `touch`, `chmod`, borrar y recrear, symlink y Flatpak (solo temporizador).
+
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
 
@@ -2146,6 +2148,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Medición manual y script de generación de archivos sintéticos (sin secretos reales).
 
 **Heredado de QA de ENV-T047 (2026-12-06):** con la búsqueda activa, cada pulsación restaura la selección recorriendo el modelo filtrado (`filtered_position`, lineal): 20k filas ≈ 22 ms y 200k ≈ 330 ms por pulsación en debug. Medirlo en la línea base y optimizar si hace falta (por ejemplo, tope de filas del hallazgo de seguridad de T034/T036).
+
+**Heredado de la revisión de seguridad de ENV-T042 (2026-12-06):** la lectura y el hash de una observación ya corren en un worker, pero `install_reload` sigue parseando hasta 8 MiB en el hilo de GTK (`load_content`) y después se reconstruyen todas las filas; medirlo con el archivo de 8 MiB.
 
 <a id="env-t075"></a>
 #### ENV-T075 — Endurecer en nativo con regresión completa y corrección de defectos

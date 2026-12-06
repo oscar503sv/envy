@@ -364,6 +364,8 @@ Resultados:
 - **Contexto:** PRD §7.3 pide recargar solo y avisar con «Recargado»; D-13 pide conservar el historial hasta que el usuario acepte recargar (ENV-T042).
 - **Resolución (2026-12-06, usuario):** según el historial. Sin historial (no hay nada que deshacer ni rehacer desde que se abrió o recargó): recarga automática y toast «Recargado». Con historial: banner «El archivo cambió en disco» con el botón Recargar; al aceptar empieza un historial nuevo.
 
+- **Aclaración (2026-12-06, revisión de ENV-T042):** la recarga automática solo se aplica a eventos del monitor; el sondeo (foco o temporizador del portal) muestra el banner, por D-19.6. Un borrador sin confirmar cuenta como historial: con un borrador abierto tampoco se recarga sola.
+
 <a id="d-38"></a>
 #### D-38 — Cambio externo solo de metadatos con cambios sin guardar — **RESUELTA**
 - **Contexto:** con ediciones sin guardar, un `touch` o `chmod` deja el contenido idéntico pero cambia la versión del disco, y el siguiente guardado acaba en conflicto. D-14 no ofrece sobrescribir.
