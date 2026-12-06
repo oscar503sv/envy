@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 46 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 47 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040, ENV-T042 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1296,16 +1296,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T040, ENV-T031, ENV-T032 |
 | Bloquea a | ENV-T053, ENV-T082 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/conflict_view.rs, src/ui/window.rs |
 
 **Descripción.** AdwBanner persistente con Recargar y descartar mis cambios (con confirmación), Guardar como… y Revisar conflicto (diálogo con el resumen de T032, sin valores). Banner de archivo no disponible con Guardar como. Recarga automática con toast Recargado cuando no hay cambios. Sobrescritura no ofrecida salvo aprobación de D-14.
 
 **Criterios de aceptación**
-- [ ] Con cambios locales y modificación externa, el banner persiste hasta resolver y no se pierde nada.
-- [ ] Recargar y descartar exige confirmación explícita.
-- [ ] Revisar conflicto no muestra valores por defecto.
+- [x] Con cambios locales y modificación externa, el banner persiste hasta resolver y no se pierde nada.
+- [x] Recargar y descartar exige confirmación explícita.
+- [x] Revisar conflicto no muestra valores por defecto.
 
 **Pruebas:** Prueba manual con edición externa concurrente (editor de texto y script).
 
