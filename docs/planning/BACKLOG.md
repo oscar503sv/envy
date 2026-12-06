@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 47 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040, ENV-T042 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 48 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040, ENV-T042, ENV-T045 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1387,15 +1387,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T017, ENV-T018 |
 | Bloquea a | ENV-T046, ENV-T065, ENV-T072 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/editor.rs, src/ui/assignment_row.rs |
 
 **Descripción.** Ctrl+N abre un diálogo con validación del nombre de clave y error anunciado accesiblemente; la acción eliminar de cada fila elimina solo esa ocurrencia; ambas acciones son deshacibles.
 
 **Criterios de aceptación**
-- [ ] Un nombre inválido muestra un error asociado al campo y anunciado.
-- [ ] Eliminar una clave duplicada elimina solo la fila elegida.
+- [x] Un nombre inválido muestra un error asociado al campo y anunciado.
+- [x] Eliminar una clave duplicada elimina solo la fila elegida.
 
 **Pruebas:** Prueba manual; test GTK del diálogo si hay display.
 
