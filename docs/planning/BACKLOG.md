@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-05:** 37 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-05:** 39 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033, ENV-T034 y ENV-T036. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1084,16 +1084,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033, ENV-T027 |
 | Bloquea a | ENV-T035, ENV-T043, ENV-T052, ENV-T081 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/cli.rs, src/application.rs |
 
 **Descripción.** `envy`, `envy <ruta relativa>`, `envy <ruta absoluta>` y `--help` mediante GApplication; resolución de rutas relativas contra el directorio del invocador incluso si la instancia primaria ya existe; errores legibles para inexistente, inaccesible, no regular o directorio; jamás crea archivos.
 
 **Criterios de aceptación**
-- [ ] envy .env abre el archivo del directorio actual del terminal invocador.
-- [ ] envy sin argumentos muestra bienvenida (Workspace se añade en T061).
-- [ ] Rutas inválidas muestran un diálogo legible y no crean archivos.
+- [x] envy .env abre el archivo del directorio actual del terminal invocador.
+- [x] envy sin argumentos muestra bienvenida (Workspace se añade en T061).
+- [x] Rutas inválidas muestran un diálogo legible y no crean archivos.
 
 **Pruebas:** Pruebas manuales scriptadas en terminal; tests unitarios de resolución de rutas.
 
@@ -1135,16 +1135,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033, ENV-T029 |
 | Bloquea a | ENV-T037, ENV-T039, ENV-T040, ENV-T041, ENV-T045, ENV-T047, ENV-T048, ENV-T049, ENV-T060, ENV-T066 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/editor.rs, src/ui/assignment_row.rs, resources/ui/editor.ui, resources/ui/assignment_row.ui |
 
 **Descripción.** Lista de filas construida desde la sesión: fila de asignación (clave + control de valor), filas de comentario, vacía y Raw de solo lectura, seleccionables, con etiqueta Sin modificar / Sintaxis no editable; IDs de fila = IDs de nodo; refresco tras cambios; contador de variables.
 
 **Criterios de aceptación**
-- [ ] Todos los fixtures se muestran con el tipo de fila correcto, incluidos duplicados.
-- [ ] Las filas Raw y de comentario no ofrecen edición estructurada.
-- [ ] El refresco conserva la posición de desplazamiento y el foco razonablemente.
+- [x] Todos los fixtures se muestran con el tipo de fila correcto, incluidos duplicados.
+- [x] Las filas Raw y de comentario no ofrecen edición estructurada.
+- [x] El refresco conserva la posición de desplazamiento y el foco razonablemente (desplazamiento y selección sí; el foco dentro de la fila queda para ENV-T037).
 
 **Pruebas:** Prueba manual con todos los fixtures; test GTK de construcción de filas si hay display.
 
