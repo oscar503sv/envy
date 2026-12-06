@@ -25,7 +25,9 @@ indexing_slicing = "deny"
 test-support = []
 
 [dependencies]
+adw = { version = "0.9", package = "libadwaita", features = ["v1_5"] }
 gio = { version = "0.22", features = ["v2_66"] }
+gtk = { version = "0.11", package = "gtk4" }
 libc = "0.2"
 sha2 = { version = "0.11", default-features = false }
 thiserror = "2"
@@ -33,3 +35,6 @@ thiserror = "2"
 [dev-dependencies]
 envy = { path = ".", features = ["test-support"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+[build-dependencies]
+glib-build-tools = "0.22"

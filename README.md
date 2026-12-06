@@ -62,20 +62,22 @@ Not available yet. v0.1.0 will be distributed as a Flatpak, with a submission to
 
 ## Building from source
 
-Envy is in early development: the crate compiles, but there is no application window yet.
+Envy is in early development: the application opens an empty main window; viewing and editing files arrive with the Quick Edit tasks.
 
 Stack:
 
 - Rust 1.95 or newer, edition 2024 (`rust-toolchain.toml` pins the toolchain for `rustup`)
-- GTK 4 and libadwaita 1.5 or newer (from the UI milestone on)
+- GTK 4 and libadwaita 1.5 or newer
 - Gio for file access and monitoring; saving uses descriptor-based writes through `libc` (atomic rename with post-write verification)
 - Cargo with `build.rs` as the build system
 - Flatpak with the GNOME 51 runtime
 
-GitHub Actions runs the core checks on Linux with the GLib development files but without GTK. Locally you need the GLib/Gio development files (`libglib2.0-dev` on Debian/Ubuntu, `glib2-devel` on Fedora); the ACL tests use `setfacl` from the `acl` package and are skipped when it is missing, unless `ENVY_REQUIRE_FIXTURES=acl` (as in CI) turns the skip into a failure. The supply-chain check requires cargo-deny.
+Install the development packages for GLib/Gio, GTK 4 and libadwaita 1.5 or newer. On Fedora, install `glib2-devel gtk4-devel libadwaita-devel`. On Debian/Ubuntu, install `libglib2.0-dev libgtk-4-dev libadwaita-1-dev`. Build and launch Envy with `cargo run --locked`.
+
+The ACL tests use `setfacl` from the `acl` package and skip the ACL fixtures when it is missing. Set `ENVY_REQUIRE_FIXTURES=acl` to require them, as CI does. The supply-chain check requires cargo-deny.
 
 ```sh
-cargo build
+cargo build --locked
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets

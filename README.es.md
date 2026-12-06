@@ -62,20 +62,22 @@ Todavía no está disponible. v0.1.0 se distribuirá como Flatpak y se enviará 
 
 ## Compilar desde el código fuente
 
-Envy está en una fase temprana: el crate compila, pero todavía no hay ventana de aplicación.
+Envy está en una fase temprana: la aplicación abre una ventana principal vacía; ver y editar archivos llega con las tareas de Quick Edit.
 
 Stack:
 
 - Rust 1.95 o superior, edición 2024 (`rust-toolchain.toml` fija el toolchain para `rustup`)
-- GTK 4 y libadwaita 1.5 o superior (a partir del hito de interfaz)
+- GTK 4 y libadwaita 1.5 o superior
 - Gio para el acceso y la monitorización de archivos; el guardado usa escritura por descriptores con `libc` (rename atómico con verificación posterior)
 - Cargo con `build.rs` como sistema de build
 - Flatpak con el runtime GNOME 51
 
-GitHub Actions ejecuta las comprobaciones del núcleo en Linux con los archivos de desarrollo de GLib, pero sin GTK. En local necesitas los archivos de desarrollo de GLib/Gio (`libglib2.0-dev` en Debian/Ubuntu, `glib2-devel` en Fedora). Las pruebas de ACL usan `setfacl` del paquete `acl` y se omiten si falta, salvo que `ENVY_REQUIRE_FIXTURES=acl` (como en CI) convierta la omisión en fallo. Usa los comandos siguientes para ejecutar las mismas comprobaciones en local. La comprobación de dependencias requiere cargo-deny.
+Instala los paquetes de desarrollo de GLib/Gio, GTK 4 y libadwaita 1.5 o posterior. En Fedora, instala `glib2-devel gtk4-devel libadwaita-devel`. En Debian/Ubuntu, instala `libglib2.0-dev libgtk-4-dev libadwaita-1-dev`. Compila y ejecuta Envy con `cargo run --locked`.
+
+Las pruebas de ACL usan `setfacl` del paquete `acl` y omiten esas comprobaciones si falta. Usa `ENVY_REQUIRE_FIXTURES=acl` para exigirlas, como en CI. La comprobación de dependencias requiere cargo-deny.
 
 ```sh
-cargo build
+cargo build --locked
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
