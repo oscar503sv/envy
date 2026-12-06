@@ -1160,7 +1160,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T039, ENV-T016, ENV-T014 |
 | Bloquea a | ENV-T038, ENV-T046 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/editor.rs |
 
@@ -1202,6 +1202,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] La fila no expande toda la ventana con valores largos.
 
 **Pruebas:** Prueba manual con quoted-multiline.env.
+
+**Heredado de ENV-T037 (2026-12-06):** la edición de una línea vive en `EditorRow` (`BoundValue` con el `NodeId` y el valor confirmado, `draft`, `discard_draft`, `handle_key`) y en `src/ui/value_edit.rs` (confirmar, diálogo de conversión, toasts); reutilizarlos para el editor multilínea en lugar de duplicarlos. Tras un `SetValue`, `EditorView::refresh(document, id)` sustituye el `RowItem` y la fila se vuelve a enlazar en **otro** widget: no retener referencias a `EditorRow` a través de una confirmación; buscarla de nuevo por `NodeId` (`realized_row`). Las filas multilínea siguen sin edición y muestran «N lines» (CRLF cuenta como un salto).
 
 <a id="env-t039"></a>
 #### ENV-T039 — Spike: política única de undo y granularidad de confirmación de edición
@@ -1319,6 +1321,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de QA y seguridad de ENV-T040 (2026-12-06):** un evento del monitor que llega mientras se guarda recibe `Err(Saving)` y se pierde; tras `finish_save` hay que volver a observar el disco (`refresh_external()`) o encolar el evento, porque en nativo no hay sondeo (D-19) y un cambio externo justo después de publicar pasaría inadvertido. `SaveOutcome::Reloaded` no muestra el toast «Recargado» (PRD §7.3); añadirlo junto con la recarga confirmable de D-13. Al confirmar «Reemplazar» en Guardar como, la versión del destino se lee en el worker después de la confirmación: si cambió con el diálogo abierto se sobrescribe contenido que el usuario no vio; valorar pasar la versión esperada en `SaveAsTarget::ReplaceExisting` y devolver conflicto. Guardar como sobre un archivo abierto en otra ventana por otro camino (enlace duro o carpeta enlazada) no se detecta; el siguiente guardado de esa ventana da conflicto.
 
+**Heredado de la revisión de seguridad y la QA de ENV-T037 (2026-12-06):** `EditorView::refresh` ahora solo actualiza la fila editada; ya no hay refresco completo. Cada parse numera los nodos desde 0, así que cualquier sustitución del contenido de la sesión (recargar, fusionar, `SaveOutcome::Reloaded`) debe reconstruir todas las filas (`apply_rows`) o recrear la vista. Si no, una fila conserva un `NodeId` que en el documento nuevo apunta a otra variable, y una confirmación escribiría el valor en la clave equivocada. Como defensa adicional, valorar una generación del documento en la sesión y comprobarla antes de `apply`. Con un borrador abierto, la reconstrucción lo descarta sin aviso (pasa también al cambiar a solo lectura): decidir si se anuncia con el mismo toast que la pérdida de foco. Un diálogo de conversión abierto sobrevive a un cambio de documento; su respuesta se ignora, pero el diálogo debería cerrarse.
+
 <a id="env-t043"></a>
 #### ENV-T043 — Implementar el aviso de enlace simbólico y la selección explícita del destino
 
@@ -1422,6 +1426,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de ENV-T039 (2026-12-06):** según D-13, `win.undo` y `win.redo` con Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y, habilitadas con `can_undo/can_redo` y suspendidas mientras haya un diálogo modal abierto.
 
 **Heredado de QA de ENV-T047 (2026-12-06):** el atajo Ctrl+F de la búsqueda tiene ámbito global en la ventana y también se dispararía con un diálogo modal abierto; suspenderlo junto con las acciones de historial.
+
+**Heredado de ENV-T037 (2026-12-06):** Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y con un borrador los consume el controlador de teclas en captura de `EditorView` (`EditorRow::handle_key`): el primer Ctrl+Z revierte el borrador y, sin borrador, el evento se propaga. `win.undo`/`win.redo` deben respetar ese orden. Después de deshacer o rehacer hay que refrescar las filas afectadas, porque la UI no lo hace hoy y mostraría valores viejos. Ojo con el `NodeId` de un `InsertAssignment` deshecho. El bloqueo de solo lectura solo existe en la UI (`EditorView::is_read_only`); `DocumentSession::apply` acepta ediciones en memoria en una sesión de solo lectura. Decidir si el servicio debe rechazarlas (`SessionError::ReadOnly`). La rama «ventana activa: salir de la fila descarta el borrador y muestra un toast» solo se ejercita en un escritorio real; en CI (xvfb sin gestor de ventanas) la ventana nunca se activa.
 
 <a id="env-t047"></a>
 #### ENV-T047 — Implementar la búsqueda de variables por clave
