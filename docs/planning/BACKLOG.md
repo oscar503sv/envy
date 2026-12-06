@@ -1241,7 +1241,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T030 |
 | Bloquea a | ENV-T042, ENV-T044 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/ui/editor.rs |
 
@@ -1317,6 +1317,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T039 (2026-12-06):** según D-13, la recarga con la sesión limpia deja de ser automática: el historial se conserva hasta que el usuario acepta recargar, y al aceptar empieza uno nuevo. Ajustar `reload_if_clean` y su uso tras guardar con el disco cambiado (nota del QA de ENV-T029).
 
+**Heredado de QA y seguridad de ENV-T040 (2026-12-06):** un evento del monitor que llega mientras se guarda recibe `Err(Saving)` y se pierde; tras `finish_save` hay que volver a observar el disco (`refresh_external()`) o encolar el evento, porque en nativo no hay sondeo (D-19) y un cambio externo justo después de publicar pasaría inadvertido. `SaveOutcome::Reloaded` no muestra el toast «Recargado» (PRD §7.3); añadirlo junto con la recarga confirmable de D-13. Al confirmar «Reemplazar» en Guardar como, la versión del destino se lee en el worker después de la confirmación: si cambió con el diálogo abierto se sobrescribe contenido que el usuario no vio; valorar pasar la versión esperada en `SaveAsTarget::ReplaceExisting` y devolver conflicto. Guardar como sobre un archivo abierto en otra ventana por otro camino (enlace duro o carpeta enlazada) no se detecta; el siguiente guardado de esa ventana da conflicto.
+
 <a id="env-t043"></a>
 #### ENV-T043 — Implementar el aviso de enlace simbólico y la selección explícita del destino
 
@@ -1364,6 +1366,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Un guardado fallido durante el cierre mantiene la ventana abierta.
 
 **Pruebas:** Prueba manual de cierre con Ctrl+W, botón de cierre y salida de aplicación.
+
+**Heredado de QA de ENV-T040 (2026-12-06):** mientras se guarda, cerrar la ventana y Ctrl+Q se ignoran sin aviso (solo queda la etiqueta «Saving…»); al implementar la protección de cierre, explicar por qué no se cierra. El guardado no tiene tiempo límite: un sistema de archivos bloqueado (FUSE, red) dejaría la ventana sin poder cerrarse; definir una política para ese caso.
 
 <a id="env-t045"></a>
 #### ENV-T045 — Implementar agregar y eliminar asignaciones en la UI
@@ -1417,6 +1421,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T039 (2026-12-06):** según D-13, `win.undo` y `win.redo` con Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y, habilitadas con `can_undo/can_redo` y suspendidas mientras haya un diálogo modal abierto.
 
+**Heredado de QA de ENV-T047 (2026-12-06):** el atajo Ctrl+F de la búsqueda tiene ámbito global en la ventana y también se dispararía con un diálogo modal abierto; suspenderlo junto con las acciones de historial.
+
 <a id="env-t047"></a>
 #### ENV-T047 — Implementar la búsqueda de variables por clave
 
@@ -1429,7 +1435,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036 |
 | Bloquea a | ENV-T053, ENV-T072 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/editor.rs |
 
@@ -1594,6 +1600,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Suite automática completa + guion manual parcial.
 
 ### E6 — Workspace
+
+**Heredado de QA de ENV-T040 (2026-12-06):** Guardar como sobre un archivo existente pide confirmación dos veces: la del selector de GTK/portal y la de Envy (que usa creación exclusiva y pregunta al fallar). Es seguro; decidir en la integración si se deja una sola.
 
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
@@ -2123,6 +2131,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Pruebas:** Medición manual y script de generación de archivos sintéticos (sin secretos reales).
 
+**Heredado de QA de ENV-T047 (2026-12-06):** con la búsqueda activa, cada pulsación restaura la selección recorriendo el modelo filtrado (`filtered_position`, lineal): 20k filas ≈ 22 ms y 200k ≈ 330 ms por pulsación en debug. Medirlo en la línea base y optimizar si hace falta (por ejemplo, tope de filas del hallazgo de seguridad de T034/T036).
+
 <a id="env-t075"></a>
 #### ENV-T075 — Endurecer en nativo con regresión completa y corrección de defectos
 
@@ -2155,6 +2165,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de seguridad de ENV-T034/T036 (2026-12-05):** un archivo de 8 MiB hecho solo de saltos de línea produce unos 8 millones de filas `Blank` y la app llega a ~2,5 GB de memoria (medido); falta decidir un tope de nodos (por ejemplo, página protegida por encima de N filas) o un modelo de lista perezoso. El texto de cada fila ya se corta a 2048 caracteres (`MAX_ROW_TEXT_CHARS`) y los `Raw` guardan solo su primera línea. Abrir un documento borra los `.envy-<16 hex>.tmp` propios caducados de su carpeta (`remove_stale_staging`); documentarlo o moverlo al primer guardado.
 
 **Heredado de QA de ENV-T034 (2026-12-05):** los atajos Ctrl+W (`window.close`) y Ctrl+Q (`app.quit`) solo se verificaron por código y activando `app.quit` por D-Bus; falta pulsar las teclas de verdad (manualmente o en CI con entrada virtual). Lo mismo para Esc en el `AdwAlertDialog` de error de apertura.
+
+**Heredado de QA de ENV-T040/T047 (2026-12-06):** el binario solo puede inicializar GTK una vez por proceso de pruebas, así que todas las pruebas de widgets viven hoy en un único test de `src/ui/window.rs` (ENV-T047 tuvo que retirar la suya). Al añadir más pruebas de UI, crear un arnés común (inicialización compartida en un solo hilo o un binario de pruebas de UI aparte).
 
 <a id="env-t076"></a>
 #### ENV-T076 — Ejecutar la regresión del RC y preparar la evaluación go/no-go
@@ -2335,6 +2347,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de ENV-T030 (2026-11-22):** validar en el Flatpak real (a) Guardar como → New, como archivo suelto y dentro de una carpeta compartida: `create_new` rechaza si no puede leer las ACL (`acl_presence == None`, probable `ENOTSUP` en el FUSE del portal), así que puede fallar siempre con `PermissionsNotPreserved`; si es así, decidir en D-19 una exención acotada al portal, nunca para el host; (b) el URI y el inodo que devuelve el diálogo de guardar al elegir el mismo archivo (alias con `ReplaceExisting`); (c) `RENAME_NOREPLACE`/`linkat` sobre el FUSE. La UI debe abrir documentos fuera del hilo de GTK (la limpieza de staging recorre la carpeta).
 
 **Heredado de ENV-T070 (2026-11-29):** `gio::File::for_uri` se crea antes de rechazar esquemas que no son `file` y carga el cliente GVfs (`libgvfsdbus.so`) sin leer de la red (P-2). Validar en Flatpak que no emite logs con la URI; endurecimiento opcional: comprobar el esquema con `glib::Uri` antes de crear el `File`.
+
+**Heredado de seguridad de ENV-T040 (2026-12-06):** en Flatpak, `GtkFileDialog` puede devolver una ruta del portal (`/run/user/<uid>/doc/...`) con otro dispositivo e inodo que el archivo original abierto por la ruta del host; la comprobación anti-alias de Guardar como («Reemplazar» sobre el propio original) podría no detectarlo. Verificarlo y, si ocurre, resolver la ruta del host o rechazar el reemplazo cuando la identidad venga del portal.
 
 <a id="env-t083"></a>
 #### ENV-T083 — Redactar README, añadir la licencia y documentar limitaciones

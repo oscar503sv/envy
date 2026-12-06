@@ -49,7 +49,8 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **Fecha límite:** S10 (ENV-T055), 2027-01-25; afecta a ENV-T078 (S13).
 
 <a id="d-14"></a>
-#### D-14 — ¿Se ofrece "Sobrescribir disco" en un conflicto?
+#### D-14 — ¿Se ofrece "Sobrescribir disco" en un conflicto? — **RESUELTA**
+- **Resolución (2026-12-06, usuario):** opción (a). En v0.1 un conflicto ofrece solo Recargar y descartar, Guardar como y Revisar; no hay «Sobrescribir disco» en la UI. `DocumentSession::overwrite_confirmed` existe en el servicio pero no se expone.
 - **Contexto:** PRD US-05 dice "la opción de sobrescribir el disco, **si se ofrece**, requiere confirmación… y una nueva comprobación"; TD §7.2 no la incluye.
 - **Opciones:** (a) no ofrecerla en v0.1 (solo Recargar y descartar, Guardar como, Revisar); (b) ofrecerla con doble confirmación y nueva comprobación (+4–6 h estimadas, más pruebas).
 - **Recomendación:** (a). Reduce superficie de pérdida de datos; Guardar como cubre el caso.
