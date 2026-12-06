@@ -27,7 +27,7 @@
                       <object class="AdwStatusPage">
                         <property name="icon-name">text-x-generic-symbolic</property>
                         <property name="title" translatable="yes">No .env file open</property>
-                        <property name="description" translatable="yes">Open a .env file to view its environment variables.</property>
+                        <property name="description" translatable="yes">Open a .env file from the terminal: envy path/to/.env</property>
                       </object>
                     </property>
                   </object>

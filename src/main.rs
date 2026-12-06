@@ -1,6 +1,7 @@
 //! Envy binary: hosts the GTK UI.
 
 mod application;
+mod cli;
 mod i18n;
 mod ui;
 
@@ -45,12 +46,27 @@ fn format_panic_location(location: Option<&Location<'_>>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, OnceLock};
+    use std::{
+        process::Command,
+        sync::{Arc, OnceLock},
+    };
 
     use super::*;
 
     #[test]
     fn panic_line_omits_payload() {
+        const CHILD_FLAG: &str = "ENVY_TEST_PANIC_HOOK_CHILD";
+        if std::env::var_os(CHILD_FLAG).is_none() {
+            let executable = std::env::current_exe().expect("test executable");
+            let output = Command::new(executable)
+                .args(["--exact", "tests::panic_line_omits_payload"])
+                .env(CHILD_FLAG, "1")
+                .output()
+                .expect("isolated panic hook test");
+            assert!(output.status.success());
+            return;
+        }
+
         const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
 
         let line = Arc::new(OnceLock::new());
