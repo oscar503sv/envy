@@ -18,6 +18,7 @@ use gtk::{CompositeTemplate, TemplateChild};
 
 use super::assignment_row::{EditorRow, RowItem};
 use super::document_status::DocumentStatus;
+use super::key_search::{KeyQuery, match_summary};
 use crate::i18n::gettext;
 
 /// The decoded content of one assignment row.
@@ -184,7 +185,16 @@ mod imp {
         pub(super) scrolled: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub(super) list_view: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub(super) search_bar: TemplateChild<gtk::SearchBar>,
+        #[template_child]
+        pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub(super) search_counter: TemplateChild<gtk::Label>,
         pub(super) store: RefCell<Option<gio::ListStore>>,
+        pub(super) filter: RefCell<Option<gtk::CustomFilter>>,
+        pub(super) filter_model: RefCell<Option<gtk::FilterListModel>>,
+        pub(super) query: RefCell<Option<Rc<RefCell<KeyQuery>>>>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) is_read_only: Cell<bool>,
     }
@@ -209,7 +219,22 @@ mod imp {
             self.parent_constructed();
 
             let store = gio::ListStore::new::<RowItem>();
-            let selection = gtk::SingleSelection::new(Some(store.clone()));
+            let query = Rc::new(RefCell::new(KeyQuery::default()));
+            *self.query.borrow_mut() = Some(Rc::clone(&query));
+
+            // Filtering only reads the rows already in memory: no query ever
+            // reaches storage, so there is nothing to debounce.
+            let filter = gtk::CustomFilter::new(move |object| {
+                let Some(item) = object.downcast_ref::<RowItem>() else {
+                    return false;
+                };
+                let mut is_match = false;
+                item.with_model(|model| is_match = query.borrow().matches(model));
+                is_match
+            });
+            let filter_model = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
+
+            let selection = gtk::SingleSelection::new(Some(filter_model.clone()));
             selection.set_autoselect(false);
             selection.set_can_unselect(true);
             self.list_view.set_model(Some(&selection));
@@ -234,7 +259,69 @@ mod imp {
                 item.with_model(|model| row.bind_model(model));
             });
             self.list_view.set_factory(Some(&factory));
+
             *self.store.borrow_mut() = Some(store);
+            *self.filter.borrow_mut() = Some(filter);
+            *self.filter_model.borrow_mut() = Some(filter_model.clone());
+
+            let weak = self.obj().downgrade();
+            filter_model.connect_items_changed(move |_, _, _, _| {
+                if let Some(view) = weak.upgrade() {
+                    view.update_search_counter();
+                }
+            });
+
+            // GtkSearchEntry's "search-changed" is delayed for I/O-backed
+            // searches; filtering in memory is cheap and should feel immediate.
+            let weak = self.obj().downgrade();
+            self.search_entry.connect_changed(move |entry| {
+                if let Some(view) = weak.upgrade() {
+                    view.apply_search_query(&entry.text());
+                }
+            });
+
+            let weak = self.obj().downgrade();
+            self.search_bar
+                .connect_search_mode_enabled_notify(move |bar| {
+                    if bar.is_search_mode() {
+                        return;
+                    }
+                    if let Some(view) = weak.upgrade() {
+                        view.imp().search_entry.set_text("");
+                    }
+                });
+
+            // GtkSearchBar's own Escape capture only works when its child is a
+            // GtkSearchEntry; the counter shares that bar, so close explicitly.
+            let weak = self.obj().downgrade();
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            keys.connect_key_pressed(move |_, keyval, _, _| {
+                let Some(view) = weak.upgrade() else {
+                    return glib::Propagation::Proceed;
+                };
+                if keyval != gtk::gdk::Key::Escape || !view.imp().search_bar.is_search_mode() {
+                    return glib::Propagation::Proceed;
+                }
+                view.imp().search_bar.set_search_mode(false);
+                glib::Propagation::Stop
+            });
+            self.obj().add_controller(keys);
+
+            let weak = self.obj().downgrade();
+            let action = gtk::CallbackAction::new(move |_, _| {
+                if let Some(view) = weak.upgrade() {
+                    view.open_search();
+                }
+                glib::Propagation::Stop
+            });
+            let controller = gtk::ShortcutController::new();
+            // Global so Ctrl+F works regardless of which row has focus.
+            controller.set_scope(gtk::ShortcutScope::Global);
+            let trigger =
+                gtk::KeyvalTrigger::new(gtk::gdk::Key::f, gtk::gdk::ModifierType::CONTROL_MASK);
+            controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
+            self.obj().add_controller(controller);
         }
     }
 
@@ -245,7 +332,7 @@ mod imp {
 glib::wrapper! {
     pub struct EditorView(ObjectSubclass<imp::EditorView>)
         @extends gtk::Box, gtk::Widget,
-        @implements gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl EditorView {
@@ -322,22 +409,76 @@ impl EditorView {
         let row_models = rows(document);
         self.apply_rows(&row_models);
 
-        if let Some(id) = selected
-            && let Some(position) = row_models.iter().position(|row| row.id == id)
-            && let Some(selection) = self
-                .imp()
-                .list_view
-                .model()
-                .and_downcast::<gtk::SingleSelection>()
-        {
-            selection.set_selected(u32::try_from(position).unwrap_or(gtk::INVALID_LIST_POSITION));
-        }
+        self.select_visible(selected);
 
         glib::idle_add_local_once(move || adjustment.set_value(previous_scroll));
 
         if had_focus {
             self.imp().list_view.grab_focus();
         }
+    }
+
+    /// Shows the search bar and puts the caret in the query field.
+    fn open_search(&self) {
+        if self.imp().stack.visible_child_name().as_deref() != Some("editor") {
+            return;
+        }
+        self.imp().search_bar.set_search_mode(true);
+        // The entry is only mapped once the bar reveals; grabbing focus
+        // before that is redirected elsewhere by GTK.
+        let entry = self.imp().search_entry.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(entry) = entry.upgrade() {
+                entry.grab_focus();
+                entry.select_region(0, -1);
+            }
+        });
+    }
+
+    #[cfg(test)]
+    pub(super) fn search_shortcut_count(&self) -> u32 {
+        self.observe_controllers()
+            .iter::<glib::Object>()
+            .flatten()
+            .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
+            .map(|controller| controller.n_items())
+            .sum()
+    }
+
+    fn apply_search_query(&self, text: &str) {
+        let selected = self.selected_id();
+        if let Some(query) = self.imp().query.borrow().as_ref() {
+            *query.borrow_mut() = KeyQuery::new(text);
+        }
+        if let Some(filter) = self.imp().filter.borrow().as_ref() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        self.select_visible(selected);
+        self.update_search_counter();
+    }
+
+    fn update_search_counter(&self) {
+        let is_searching = self
+            .imp()
+            .query
+            .borrow()
+            .as_ref()
+            .is_some_and(|query| query.borrow().is_active());
+        if !is_searching {
+            self.imp().search_counter.set_visible(false);
+            self.imp().search_counter.set_text("");
+            return;
+        }
+
+        let matches = self
+            .imp()
+            .filter_model
+            .borrow()
+            .as_ref()
+            .map_or(0, |model| model.n_items());
+        let summary = match_summary(matches as usize);
+        self.imp().search_counter.set_text(&summary);
+        self.imp().search_counter.set_visible(true);
     }
 
     fn apply_rows(&self, row_models: &[RowModel]) {
@@ -356,7 +497,38 @@ impl EditorView {
         self.imp().stack.set_visible_child_name(name);
     }
 
-    #[allow(dead_code, reason = "refreshes restore selection by node id")]
+    /// Position of a node id inside the filtered model, which is what the list
+    /// view and the selection index use.
+    fn filtered_position(&self, id: NodeId) -> Option<u32> {
+        let filter_model = self.imp().filter_model.borrow();
+        let model = filter_model.as_ref()?;
+        (0..model.n_items()).find(|&position| {
+            model
+                .item(position)
+                .and_downcast::<RowItem>()
+                .and_then(|item| item.id())
+                == Some(id)
+        })
+    }
+
+    /// Restores a selection by identity. A row the active query hides, or one
+    /// the document removed, clears the selection instead of leaving it on
+    /// whichever row now occupies the old index.
+    fn select_visible(&self, id: Option<NodeId>) {
+        let Some(selection) = self
+            .imp()
+            .list_view
+            .model()
+            .and_downcast::<gtk::SingleSelection>()
+        else {
+            return;
+        };
+        let position = id
+            .and_then(|id| self.filtered_position(id))
+            .unwrap_or(gtk::INVALID_LIST_POSITION);
+        selection.set_selected(position);
+    }
+
     fn selected_id(&self) -> Option<NodeId> {
         let selection = self
             .imp()
@@ -369,11 +541,12 @@ impl EditorView {
             return None;
         }
         self.imp()
-            .store
+            .filter_model
             .borrow()
             .as_ref()?
-            .item(position)
-            .and_downcast::<RowItem>()?
+            .item(position)?
+            .downcast::<RowItem>()
+            .ok()?
             .id()
     }
 }

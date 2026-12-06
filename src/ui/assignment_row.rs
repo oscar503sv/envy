@@ -50,7 +50,7 @@ mod imp {
 glib::wrapper! {
     pub struct EditorRow(ObjectSubclass<imp::EditorRow>)
         @extends gtk::Box, gtk::Widget,
-        @implements gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl EditorRow {
