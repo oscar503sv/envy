@@ -1,6 +1,7 @@
 //! Quick Edit editor page: one recycled row per document node.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use envy::domain::{
@@ -197,6 +198,7 @@ mod imp {
         pub(super) query: RefCell<Option<Rc<RefCell<KeyQuery>>>>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) is_read_only: Cell<bool>,
+        pub(super) expanded: RefCell<HashSet<NodeId>>,
     }
 
     #[glib::object_subclass]
@@ -258,7 +260,7 @@ mod imp {
                     return;
                 };
                 if let Some(view) = weak.upgrade() {
-                    item.with_model(|model| row.bind_model(model, view.is_read_only()));
+                    item.with_model(|model| row.bind_model(model, &view));
                 }
             });
             factory.connect_unbind(|_, list_item| {
@@ -564,7 +566,27 @@ impl EditorView {
         self.imp().search_counter.set_visible(true);
     }
 
+    pub(super) fn is_expanded(&self, id: NodeId) -> bool {
+        self.imp().expanded.borrow().contains(&id)
+    }
+
+    pub(super) fn set_expanded(&self, id: NodeId, is_expanded: bool) {
+        let mut expanded = self.imp().expanded.borrow_mut();
+        if is_expanded {
+            expanded.insert(id);
+        } else {
+            expanded.remove(&id);
+        }
+    }
+
     fn apply_rows(&self, row_models: &[RowModel]) {
+        if !self.imp().expanded.borrow().is_empty() {
+            let ids: HashSet<_> = row_models.iter().map(|row| row.id).collect();
+            self.imp()
+                .expanded
+                .borrow_mut()
+                .retain(|id| ids.contains(id));
+        }
         let count = row_models.iter().filter(|row| row.is_assignment()).count();
         self.imp()
             .counter_label

@@ -278,6 +278,10 @@ mod tests {
         assert!(pages.visible_child_name().as_deref() == Some("protected"));
         assert!(storage.replace_calls() == 0);
         check_inline_value_editing(&window);
+        // libadwaita 1.5 under xvfb never finishes closing a dialog, and a
+        // closing dialog keeps the rest of its window unfocusable.
+        let window: Window = glib::Object::new();
+        check_multiline_value_editing(&window);
     }
 
     fn check_inline_value_editing(window: &Window) {
@@ -386,6 +390,135 @@ mod tests {
         let row = editor.test_first_row().expect("read-only assignment row");
         assert!(!row.test_entry().is_editable());
         assert!(!row.test_entry().shows_apply_button());
+    }
+
+    fn check_multiline_value_editing(window: &Window) {
+        use gtk::gdk::{Key, ModifierType};
+
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+        let (storage, session) = open(b"NOTE=\"first\nsecond\"\nAFTER=1\n");
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        window.present();
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        let row = editor.test_first_row().expect("multiline assignment");
+        let multiline = row.multiline().expect("multiline editor");
+        assert!(!multiline.test_toggle().is_active());
+        multiline.test_toggle().set_active(true);
+        drain_until(|| row.focus_field());
+        assert!(multiline.test_text_view().is_editable());
+        assert!(!multiline.test_text_view().buffer().enables_undo());
+        let scrolled = multiline
+            .test_text_view()
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+            .expect("value scroller");
+        assert!((1..=240).contains(&scrolled.max_content_height()));
+        assert!(scrolled.propagates_natural_height());
+
+        assert!(!multiline.test_apply().is_sensitive());
+        multiline.set_text("first\r\nsecond");
+        assert!(!multiline.test_apply().is_sensitive());
+        let draft = format!("{SENTINEL}\r\nsecond\rthird");
+        multiline.set_text(&draft);
+        assert!(multiline.test_apply().is_sensitive());
+        assert!(multiline.test_apply().grab_focus());
+        assert!(multiline.test_apply().is_sensitive());
+        multiline.test_apply().emit_clicked();
+        let normalized = format!("{SENTINEL}\nsecond\nthird");
+        let expected = format!("NOTE=\"{normalized}\"\nAFTER=1\n");
+        assert!(session.borrow().document().expect("document").serialize() == expected.as_bytes());
+        assert!(editor.status_text() == gettext("Modified"));
+
+        let row = editor
+            .test_first_row()
+            .expect("refreshed multiline assignment");
+        let multiline = row.multiline().expect("multiline editor");
+        assert!(multiline.test_toggle().is_active());
+        assert!(multiline.text() == normalized);
+        let focus = gtk::prelude::RootExt::focus(window).expect("focused widget");
+        assert!(
+            focus == *multiline.test_text_view() || focus.is_ancestor(multiline.test_text_view())
+        );
+        multiline.set_text(SENTINEL);
+        assert!(row.handle_key(Key::Escape, ModifierType::empty()) == glib::Propagation::Stop);
+        assert!(multiline.text() == normalized);
+        assert!(!multiline.test_apply().is_sensitive());
+
+        let scrolled = multiline
+            .test_text_view()
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+            .expect("refreshed value scroller");
+        let long_draft = format!("{SENTINEL}\n{}", "row\n".repeat(100));
+        multiline.set_text(&long_draft);
+        drain_until(|| {
+            let adjustment = scrolled.vadjustment();
+            adjustment.page_size() > 0.0 && adjustment.upper() > adjustment.page_size()
+        });
+        assert!((1..=240).contains(&scrolled.height()));
+        let control = ModifierType::CONTROL_MASK;
+        assert!(
+            row.handle_key(Key::z, control | ModifierType::SHIFT_MASK) == glib::Propagation::Stop
+        );
+        assert!(row.handle_key(Key::y, control) == glib::Propagation::Stop);
+        assert!(multiline.text() == long_draft);
+        assert!(row.handle_key(Key::z, control) == glib::Propagation::Stop);
+        assert!(multiline.text() == normalized);
+        assert!(row.handle_key(Key::z, control) == glib::Propagation::Proceed);
+
+        multiline.set_text(SENTINEL);
+        gtk::prelude::RootExt::set_focus(window, None::<&gtk::Widget>);
+        if window.is_active() {
+            assert!(multiline.text() == normalized);
+        } else {
+            assert!(multiline.text() == SENTINEL);
+            assert!(row.discard_draft());
+        }
+        assert!(session.borrow_mut().undo() == Ok(true));
+        assert!(!session.borrow().can_undo());
+
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        storage
+            .configure(session.borrow().resource(), settings)
+            .expect("set read-only");
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.refresh_status();
+        let row = editor
+            .test_first_row()
+            .expect("read-only multiline assignment");
+        let multiline = row.multiline().expect("multiline editor");
+        assert!(multiline.test_toggle().is_active());
+        assert!(!multiline.test_text_view().is_editable());
+        assert!(!multiline.test_text_view().is_cursor_visible());
+        assert!(!multiline.test_apply().is_visible());
+
+        let source = format!("NOTE='{SENTINEL}\nsecond'\nAFTER=1\n");
+        let (_, session) = open(source.as_bytes());
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        let row = editor
+            .test_first_row()
+            .expect("single-quoted multiline assignment");
+        let multiline = row.multiline().expect("multiline editor");
+        multiline.test_toggle().set_active(true);
+        assert!(row.focus_field());
+        let draft = format!("{SENTINEL}\nsecond's");
+        multiline.set_text(&draft);
+        assert!(row.handle_key(Key::Return, ModifierType::CONTROL_MASK) == glib::Propagation::Stop);
+        drain_ui_events();
+        let dialog = window.visible_dialog().expect("conversion dialog");
+        assert!(multiline.text() == draft);
+        assert!(!session.borrow().can_undo());
+        respond(&dialog, "convert");
+        let expected = format!("NOTE=\"{draft}\"\nAFTER=1\n");
+        drain_until(|| {
+            session.borrow().document().expect("document").serialize() == expected.as_bytes()
+        });
+        assert!(session.borrow_mut().undo() == Ok(true));
+        assert!(!session.borrow().can_undo());
     }
 
     /// Answers like a button click. Closing through `close()` emits the

@@ -26,7 +26,7 @@ impl EditorView {
         &self,
         row: &EditorRow,
         bound: &Rc<BoundValue>,
-        text: Redacted<glib::GString>,
+        text: Redacted<String>,
     ) {
         self.apply_value(row, bound, text, ConversionPolicy::Reject);
     }
@@ -35,7 +35,7 @@ impl EditorView {
         &self,
         row: &EditorRow,
         bound: &Rc<BoundValue>,
-        text: Redacted<glib::GString>,
+        text: Redacted<String>,
         policy: ConversionPolicy,
     ) {
         let Some(session) = self.session() else {
@@ -83,7 +83,7 @@ impl EditorView {
         &self,
         row: &EditorRow,
         bound: &Rc<BoundValue>,
-        text: Redacted<glib::GString>,
+        text: Redacted<String>,
         reason: ConversionReason,
     ) {
         let Some(window) = self.edit_window() else {
