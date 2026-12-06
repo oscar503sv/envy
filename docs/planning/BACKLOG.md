@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 41 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033, ENV-T034, ENV-T035, ENV-T036 y ENV-T041. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 42 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1177,6 +1177,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de QA de ENV-T041 (2026-12-06):** `EditorView::is_read_only()` aún no tiene consumidor; al habilitar la edición (aquí y en ENV-T045) cada control editable debe consultarlo.
 
+**Heredado de ENV-T039 (2026-12-06):** aplicar D-13: undo local de los campos desactivado, confirmación con Enter o el botón de aplicar (un `SetValue`), Ctrl+Z con borrador devuelve el campo a su valor confirmado sin tocar el historial, y descarte visible al salir de la fila. El prototipo del spike (rama descartada) mostró que reconstruir la lista tras confirmar hace perder el foco del campo; resolverlo junto con la nota de foco de ENV-T036.
+
 <a id="env-t038"></a>
 #### ENV-T038 — Implementar la fila expandible para valores multilínea
 
@@ -1213,15 +1215,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036 |
 | Bloquea a | ENV-T037, ENV-T046 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Propuesta D-13 en DECISIONS.md con notas del prototipo |
 
 **Descripción.** Spike con timebox de 4 h. Hipótesis: desactivar el undo local de los widgets de texto y enrutar Ctrl+Z/Ctrl+Shift+Z al historial de Envy a nivel de ventana, confirmando cada edición de campo como un SetValue, ofrece un comportamiento coherente con foco en campos.
 
 **Criterios de aceptación**
-- [ ] Escenarios de foco probados manualmente: campo con foco, fila multilínea, diálogo abierto.
-- [ ] Criterio de salida: política elegida y documentada; sin dos historiales activos a la vez.
+- [x] Escenarios de foco probados manualmente: campo con foco, fila multilínea, diálogo abierto.
+- [x] Criterio de salida: política elegida y documentada; sin dos historiales activos a la vez.
 
 **Pruebas:** Pruebas manuales de teclado documentadas.
 
@@ -1312,6 +1314,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de ENV-T069 (2026-11-29):** con ediciones sin guardar, un cambio externo que deja los mismos bytes (p. ej. `touch`) se observa como `MetadataOnly` sin conflicto, pero el siguiente guardado acaba en conflicto porque la versión del disco ya no coincide con la línea base. El banner debe mostrar «sin diferencias» y ofrecer sobrescribir tras revisar. Ese conflicto llega como `SessionError::Storage(StorageError::Conflict)` y no como `SessionError::Conflict`; la UI debe tratar ambos igual (o unificarlo en el servicio). Tras sustituir el archivo por un symlink, `overwrite_confirmed` y `save` devuelven `ReadOnly`, no `Symlink`: el mensaje debe guiar a Guardar como.
 
 **Heredado de QA de ENV-T035/T041 (2026-12-06):** con el monitor cableado, un archivo protegido que desaparece mostrará «File unavailable» encima de la página «not valid UTF-8»; decidir si se combina el mensaje. El estado de solo lectura no dice su origen (permisos, sesión protegida, archivo no disponible), como pide TD §10.3. La rama «Conflict. Structured editing requires valid UTF-8.» es hoy inalcanzable (una sesión protegida no puede entrar en conflicto). Un mismo archivo abierto por una carpeta enlazada o por un enlace duro produce dos ventanas (la URI no es canónica por inodo); el guardado lo detecta como conflicto, así que este banner es lo que lo hace visible. Valorar la identidad por `(dev, inode)` si se pide.
+
+**Heredado de ENV-T039 (2026-12-06):** según D-13, la recarga con la sesión limpia deja de ser automática: el historial se conserva hasta que el usuario acepta recargar, y al aceptar empieza uno nuevo. Ajustar `reload_if_clean` y su uso tras guardar con el disco cambiado (nota del QA de ENV-T029).
 
 <a id="env-t043"></a>
 #### ENV-T043 — Implementar el aviso de enlace simbólico y la selección explícita del destino
@@ -1410,6 +1414,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Prueba manual de teclado con foco en campo y fuera de él.
 
 **Heredado del QA de ENV-T019 (2026-11-22):** cada `apply`/`undo`/`redo` clona el documento y `check_invariants` recorre todos los nodos, incluidos los nodos eliminados que el historial conserva para reutilizar IDs. Ciclos repetidos de insertar y deshacer crecen de forma cuadrática (medido: 500 ciclos ≈ 0,3 s; 5000 ≈ 29 s). Las pilas no tienen límite de profundidad. Medir una línea base antes de integrar la UI y, si hace falta, limitar la profundidad o compactar.
+
+**Heredado de ENV-T039 (2026-12-06):** según D-13, `win.undo` y `win.redo` con Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y, habilitadas con `can_undo/can_redo` y suspendidas mientras haya un diálogo modal abierto.
 
 <a id="env-t047"></a>
 #### ENV-T047 — Implementar la búsqueda de variables por clave

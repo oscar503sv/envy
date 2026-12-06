@@ -285,6 +285,13 @@ Resultados:
 #### D-13 — Política única de undo (Ctrl+Z en campos)
 - **Contexto:** TD §6.2 exige evitar dos historiales contradictorios (el del widget GTK y el de Envy). Lo resuelve el spike ENV-T039.
 - **Fecha límite:** S08 (ENV-T037), 2027-01-11. El spike ENV-T039 se ejecuta en S07.
+- **RESUELTA (2026-12-06), tras el spike ENV-T039:** un único historial, el de Envy.
+  - Los widgets de texto (`GtkText`, el delegado de `AdwEntryRow`, `GtkTextView`) se crean con su undo local desactivado (`set_enable_undo(false)`).
+  - Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y son acciones de ventana (`win.undo`, `win.redo`) sobre `DocumentSession::undo/redo`, habilitadas según `can_undo/can_redo`. Con GTK 4.22.5 y libadwaita 1.9.4 los atajos llegan a la ventana aunque el foco esté en el campo; comprobado con eventos en Broadway y a mano en GNOME Wayland.
+  - **Política a** para el texto sin confirmar: el primer Ctrl+Z devuelve el campo con foco a su valor confirmado sin tocar el historial; el siguiente deshace en el historial. Rehacer con un borrador en foco no cambia nada. Se descartó la política b (confirmar y deshacer) porque puede sustituir la rama de rehacer por una edición que el usuario nunca confirmó.
+  - **Granularidad:** una edición de campo se confirma con Enter o con el botón de aplicar y produce un solo `SetValue`. Salir de la fila descarta el borrador; la UI final debe hacer visible ese descarte (por ejemplo, Escape para descartar y un indicador de borrador pendiente). En el editor multilínea, Guardar confirma un solo `SetValue`.
+  - **Diálogos modales:** mientras hay uno abierto, las acciones de historial de la ventana se suspenden; el diálogo no tiene historial propio.
+  - **Recarga externa con la sesión limpia:** el historial se conserva hasta que el usuario acepta recargar; al aceptar empieza un historial nuevo sobre la versión externa, porque los comandos anteriores se calcularon sobre otro contenido. Sustituye a la recarga automática actual (nota del QA de ENV-T029) y se implementa con el flujo de conflictos (ENV-T042).
 
 <a id="d-21"></a>
 #### D-21 — Alcance de traducciones e idioma fuente de la UI
