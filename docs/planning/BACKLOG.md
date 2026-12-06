@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 48 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040, ENV-T042, ENV-T045 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 49 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T046. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1411,15 +1411,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T039, ENV-T019, ENV-T045, ENV-T037 |
 | Bloquea a | ENV-T050, ENV-T053, ENV-T072 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/ui/editor.rs |
 
 **Descripción.** Acciones Ctrl+Z / Ctrl+Shift+Z conectadas al EditHistory según D-13, sensibilidad de las acciones, refresco de vista conservando foco y recálculo de dirty.
 
 **Criterios de aceptación**
-- [ ] Undo/redo funciona para editar valor, crear y eliminar.
-- [ ] Deshacer hasta el estado guardado vuelve a Sin cambios; deshacer tras guardar marca Modificado.
+- [x] Undo/redo funciona para editar valor, crear y eliminar.
+- [x] Deshacer hasta el estado guardado vuelve a Sin cambios; deshacer tras guardar marca Modificado.
 
 **Pruebas:** Prueba manual de teclado con foco en campo y fuera de él.
 
