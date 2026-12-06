@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-05:** 39 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033, ENV-T034 y ENV-T036. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 41 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033, ENV-T034, ENV-T035, ENV-T036 y ENV-T041. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1111,15 +1111,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T034, ENV-T029 |
 | Bloquea a | ENV-T044, ENV-T060 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/application.rs, src/services/document_service.rs |
 
 **Descripción.** Registro de sesiones por URI canónica: abrir otro archivo crea una ventana/sesión independiente (según D-15); abrir un archivo ya abierto enfoca su ventana; ninguna apertura afecta a sesiones con cambios.
 
 **Criterios de aceptación**
-- [ ] Abrir un segundo archivo con el primero modificado no altera el primero.
-- [ ] Abrir dos veces el mismo archivo enfoca la ventana existente.
+- [x] Abrir un segundo archivo con el primero modificado no altera el primero (verificado por código y QA; aún no hay edición en la UI para probarlo a mano).
+- [x] Abrir dos veces el mismo archivo enfoca la ventana existente.
 
 **Pruebas:** Pruebas manuales; tests unitarios del registro.
 
@@ -1266,15 +1266,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T029 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/ui/editor.rs |
 
 **Descripción.** Estados Sin cambios, Modificado, Conflicto, Solo lectura y Archivo no disponible con texto + icono (no solo color); el modo solo lectura deshabilita la edición; UTF-8 no válido muestra una página de estado que explica que la edición estructurada no está disponible.
 
 **Criterios de aceptación**
-- [ ] Cada estado es identificable por texto y por lector de pantalla.
-- [ ] invalid-utf8.bin abre una página explicativa sin reescribir el archivo.
+- [x] Cada estado es identificable por texto y por lector de pantalla.
+- [x] invalid-utf8.bin abre una página explicativa sin reescribir el archivo.
 
 **Pruebas:** Prueba manual por estado; test GTK si hay display.
 
