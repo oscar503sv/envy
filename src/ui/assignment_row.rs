@@ -40,6 +40,8 @@ mod imp {
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         pub(super) multiline: std::cell::OnceCell<MultilineEditor>,
         #[template_child]
+        pub(super) content_box: TemplateChild<gtk::Box>,
+        #[template_child]
         pub(super) entry_row: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub(super) text_box: TemplateChild<gtk::Box>,
@@ -47,6 +49,8 @@ mod imp {
         pub(super) title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) status_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) delete_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]
@@ -67,6 +71,8 @@ mod imp {
     impl ObjectImpl for EditorRow {
         fn constructed(&self) {
             self.parent_constructed();
+            self.entry_row
+                .set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
             if let Some(delegate) = self.entry_row.delegate() {
                 delegate.set_enable_undo(false);
             }
@@ -103,8 +109,20 @@ mod imp {
             let row = self.obj();
             row.watch_focus(&*self.entry_row);
             let multiline = MultilineEditor::new(&row);
-            row.append(multiline.widget());
+            self.content_box.append(multiline.widget());
             let _ = self.multiline.set(multiline);
+
+            let weak = self.obj().downgrade();
+            self.delete_button.connect_clicked(move |button| {
+                if let Some(row) = weak.upgrade()
+                    && button.is_sensitive()
+                    && button.is_visible()
+                    && let (Some(editor), Some(id)) = (row.editor(), row.id())
+                    && row.imp().generation.get() == editor.generation()
+                {
+                    editor.handle_delete_click(id);
+                }
+            });
         }
     }
     impl WidgetImpl for EditorRow {}
@@ -132,6 +150,7 @@ impl EditorRow {
         self.imp().entry_row.set_editable(false);
         self.imp().entry_row.set_show_apply_button(false);
         self.imp().entry_row.set_text("");
+        self.imp().delete_button.set_visible(false);
         if let Some(multiline) = self.multiline() {
             multiline.reset();
         }
@@ -141,6 +160,12 @@ impl EditorRow {
         self.unbind();
         self.imp().id.set(Some(model.id));
         self.imp().generation.set(editor.generation());
+        self.imp()
+            .delete_button
+            .set_visible(matches!(&model.kind, RowKind::Assignment(_)));
+        self.imp()
+            .delete_button
+            .set_sensitive(!editor.is_read_only());
         match &model.kind {
             RowKind::Assignment(assignment) => {
                 self.show_assignment(assignment, editor);
@@ -356,6 +381,11 @@ impl EditorRow {
     #[cfg(test)]
     pub(super) fn test_entry(&self) -> &adw::EntryRow {
         &self.imp().entry_row
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_delete_button(&self) -> &gtk::Button {
+        &self.imp().delete_button
     }
 
     fn show_text(&self, title: &str, status: &str) {

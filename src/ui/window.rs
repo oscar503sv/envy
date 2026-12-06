@@ -145,6 +145,7 @@ mod tests {
     use gtk::prelude::*;
 
     use super::*;
+    use crate::ui::add_variable;
     use crate::ui::document_status::tests::{edit, open};
 
     #[test]
@@ -225,7 +226,7 @@ mod tests {
             .borrow()
             .as_ref()
             .map(EditorView::search_shortcut_count);
-        assert!(shortcuts == Some(1), "Ctrl+F shortcut is registered");
+        assert!(shortcuts == Some(2), "Ctrl+F and Ctrl+N are registered");
         window.refresh_status();
         assert!(banner.is_revealed() && session.borrow().permission_warning().is_some());
 
@@ -263,6 +264,8 @@ mod tests {
         let window: Window = glib::Object::new();
         check_multiline_value_editing(&window);
         check_external_changes();
+        check_add_variable();
+        check_delete_variable();
     }
 
     fn check_external_changes() {
@@ -718,6 +721,131 @@ mod tests {
         });
         assert!(session.borrow_mut().undo() == Ok(true));
         assert!(!session.borrow().can_undo());
+    }
+
+    /// Exercises the Add Variable dialog and the insert action it runs.
+    fn check_add_variable() {
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+
+        let window: Window = glib::Object::new();
+        window.present();
+        let (_, session) = open(b"A=1\nB=2\n");
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+
+        editor.test_set_search("A");
+        drain_ui_events();
+        assert!(editor.test_row(1).is_none());
+        editor.open_add_variable();
+        drain_until(|| window.visible_dialog().is_some());
+        let dialog = window.visible_dialog().expect("add variable dialog");
+        let alert = dialog
+            .downcast_ref::<adw::AlertDialog>()
+            .expect("alert dialog");
+        let key = add_variable::test_widget(&dialog, add_variable::KEY_ENTRY)
+            .and_then(|widget| widget.downcast::<gtk::Entry>().ok())
+            .expect("key entry");
+        let value = add_variable::test_widget(&dialog, add_variable::VALUE_ENTRY)
+            .and_then(|widget| widget.downcast::<gtk::Entry>().ok())
+            .expect("value entry");
+        let error =
+            add_variable::test_widget(&dialog, add_variable::ERROR_LABEL).expect("error label");
+        let warning = add_variable::test_widget(&dialog, add_variable::WARNING_LABEL)
+            .expect("duplicate warning");
+
+        assert!(!error.is_visible() && !warning.is_visible());
+        assert!(!alert.is_response_enabled("add"));
+
+        key.set_text("1INVALID");
+        assert!(error.is_visible() && !warning.is_visible());
+        assert!(!alert.is_response_enabled("add"));
+
+        key.set_text("A");
+        assert!(!error.is_visible() && warning.is_visible());
+        assert!(alert.is_response_enabled("add"));
+
+        key.set_text("NEW_KEY");
+        value.set_text(SENTINEL);
+        assert!(!error.is_visible() && !warning.is_visible());
+        assert!(alert.is_response_enabled("add"));
+
+        respond(&dialog, "add");
+        let expected = format!("A=1\nB=2\nNEW_KEY={SENTINEL}\n");
+        drain_until(|| {
+            session.borrow().document().expect("document").serialize() == expected.as_bytes()
+        });
+        assert!(session.borrow().can_undo());
+        assert!(editor.status_text() == gettext("Modified"));
+        assert!(key.text().is_empty() && value.text().is_empty());
+        let added = session
+            .borrow()
+            .document()
+            .and_then(|doc| doc.nodes().last())
+            .map(|node| node.id());
+        assert!(added.is_some() && editor.selected_id() == added);
+        window.destroy();
+    }
+
+    /// Exercises deleting one duplicate occurrence and the toast undo.
+    fn check_delete_variable() {
+        let window: Window = glib::Object::new();
+        window.present();
+        let source = "A=1\nB=2\nA=3\n# note\n";
+        let (storage, session) = open(source.as_bytes());
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+
+        let comment = editor.test_row(3).expect("comment row");
+        assert!(!comment.test_delete_button().is_visible());
+        let duplicate = editor.test_row(2).expect("second duplicate row");
+        let button = duplicate.test_delete_button();
+        assert!(button.is_visible() && button.is_sensitive());
+        let id = duplicate.id().expect("row id");
+
+        assert!(duplicate.is_realized());
+        button.emit_clicked();
+        let revision = session.borrow().revision();
+        button.emit_clicked();
+        assert!(session.borrow().revision() == revision);
+        assert!(
+            session.borrow().document().expect("document").serialize() == b"A=1\nB=2\n# note\n"
+        );
+        assert!(editor.status_text() == gettext("Modified"));
+
+        editor.undo_delete(revision);
+        assert!(session.borrow().document().expect("document").serialize() == source.as_bytes());
+
+        // A later edit invalidates the toast action, which must do nothing.
+        let revision = editor.delete_assignment(id).expect("removal applied");
+        edit(&mut session.borrow_mut());
+        let after_other_edit = session.borrow().document().expect("document").serialize();
+        editor.undo_delete(revision);
+        assert!(session.borrow().document().expect("document").serialize() == after_other_edit);
+
+        let node = editor
+            .test_row(0)
+            .and_then(|row| row.id())
+            .expect("assignment row");
+        let revision = editor.delete_assignment(node).expect("removal applied");
+        let after_delete = session.borrow().document().expect("document").serialize();
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        storage
+            .configure(session.borrow().resource(), settings)
+            .expect("set read-only");
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        assert!(session.borrow().revision() == revision);
+        editor.undo_delete(revision);
+        assert!(session.borrow().document().expect("document").serialize() == after_delete);
+        window.refresh_status();
+        assert!(editor.is_read_only());
+        let read_only = editor.test_row(0).expect("read-only assignment row");
+        assert!(!read_only.test_delete_button().is_sensitive());
+        editor.open_add_variable();
+        assert!(window.visible_dialog().is_none());
+        window.destroy();
     }
 
     /// Answers like a button click. Closing through `close()` emits the

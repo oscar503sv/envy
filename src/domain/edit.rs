@@ -171,6 +171,19 @@ pub fn set_value(
     }))
 }
 
+/// Whether `key` is a valid assignment key: one ASCII letter or `_`, followed
+/// by ASCII letters, digits or `_` (SYNTAX §2).
+///
+/// The dialog validates as the user types, so the rule lives here instead of
+/// being duplicated in the UI.
+pub fn is_valid_key(key: &str) -> bool {
+    let mut bytes = key.bytes();
+    bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
 /// Appends an assignment using the dominant style and preserving the final
 /// newline state (SYNTAX SYN-06 and SYN-07). An empty body gets one LF.
 pub fn insert_assignment(
@@ -179,12 +192,7 @@ pub fn insert_assignment(
     value: &str,
     policy: ConversionPolicy,
 ) -> Result<EditCommand, EditError> {
-    let mut bytes = key.bytes();
-    if !bytes
-        .next()
-        .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
-        || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-    {
+    if !is_valid_key(key) {
         return Err(EditError::InvalidKey);
     }
     if value.contains('\0') {
@@ -458,6 +466,24 @@ mod tests {
                 assert!(change.before.expose() == source.as_bytes());
                 assert!(change.after.expose().ends_with(b"\n"));
             }
+        }
+    }
+
+    #[test]
+    fn key_validation_accepts_identifiers_only() {
+        for key in ["A", "_", "A1", "_A", "export", "KEY_2", "a_b_c"] {
+            assert!(is_valid_key(key), "valid key rejected");
+        }
+        for key in [
+            "", "1A", "A-B", "A B", "é", "export A", "_ ", " A", "A\n", "A.B",
+        ] {
+            assert!(!is_valid_key(key), "invalid key accepted");
+        }
+        // The dialog validation and the command agree on the same rule.
+        for key in ["A", "1A", "A-B", "é"] {
+            let mut d = doc("A=1\n");
+            let result = insert_assignment(&mut d, key, "x", Reject);
+            assert!(result.is_ok() == is_valid_key(key), "rule diverged");
         }
     }
 

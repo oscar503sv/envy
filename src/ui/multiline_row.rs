@@ -43,6 +43,7 @@ impl MultilineEditor {
 
         let text = gtk::TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
+            .input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK)
             .monospace(true)
             .accepts_tab(false)
             .build();

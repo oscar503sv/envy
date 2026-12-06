@@ -2,7 +2,9 @@
 //!
 //! The only layer allowed to depend on GTK.
 
+mod add_variable;
 pub(crate) mod assignment_row;
+mod delete_variable;
 mod document_status;
 pub(crate) mod editor;
 mod key_search;

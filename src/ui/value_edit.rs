@@ -128,7 +128,7 @@ impl EditorView {
         });
     }
 
-    fn edit_window(&self) -> Option<Window> {
+    pub(super) fn edit_window(&self) -> Option<Window> {
         self.root().and_downcast()
     }
 

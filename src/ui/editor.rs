@@ -167,6 +167,15 @@ fn node_text(document: &EnvDocument, node: &EnvNode) -> String {
     text.to_owned()
 }
 
+/// Whether a live assignment already uses `key`. Duplicate keys are allowed
+/// (D-39); the add dialog only warns about them.
+pub(super) fn has_assignment_key(document: &EnvDocument, key: &str) -> bool {
+    document.nodes().iter().any(|node| {
+        !node.is_removed()
+            && matches!(node.kind(), NodeKind::Assignment(syntax) if syntax.key.expose() == key)
+    })
+}
+
 mod imp {
     use super::*;
 
@@ -201,6 +210,8 @@ mod imp {
         pub(super) is_read_only: Cell<bool>,
         pub(super) generation: Cell<u64>,
         pub(super) conversion: RefCell<glib::WeakRef<adw::AlertDialog>>,
+        pub(super) deletion_toast: RefCell<glib::WeakRef<adw::Toast>>,
+        pub(super) last_delete_click: Cell<Option<std::time::Instant>>,
         pub(super) expanded: RefCell<HashSet<NodeId>>,
     }
 
@@ -344,6 +355,20 @@ mod imp {
                 gtk::KeyvalTrigger::new(gtk::gdk::Key::f, gtk::gdk::ModifierType::CONTROL_MASK);
             controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
             self.obj().add_controller(controller);
+
+            let weak = self.obj().downgrade();
+            let action = gtk::CallbackAction::new(move |_, _| {
+                if let Some(view) = weak.upgrade() {
+                    view.open_add_variable();
+                }
+                glib::Propagation::Stop
+            });
+            let controller = gtk::ShortcutController::new();
+            controller.set_scope(gtk::ShortcutScope::Global);
+            let trigger =
+                gtk::KeyvalTrigger::new(gtk::gdk::Key::n, gtk::gdk::ModifierType::CONTROL_MASK);
+            controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
+            self.obj().add_controller(controller);
         }
     }
 
@@ -383,7 +408,7 @@ impl EditorView {
             && let Some(document) = session.document()
         {
             self.discard_open_drafts();
-            self.apply_rows(&rows(document));
+            self.rebuild_rows(Some(document));
         }
 
         let (label, icon) = match DocumentStatus::from_session(session) {
@@ -477,13 +502,16 @@ impl EditorView {
         self.select_visible(None);
         let adjustment = self.imp().scrolled.vadjustment();
         let offset = adjustment.value();
-        let models = session.document().map(rows).unwrap_or_default();
-        self.apply_rows(&models);
+        self.rebuild_rows(session.document());
         adjustment.set_value(offset);
     }
 
     pub(crate) fn is_read_only(&self) -> bool {
         self.imp().is_read_only.get()
+    }
+
+    pub(super) fn is_editor_page_visible(&self) -> bool {
+        self.imp().stack.visible_child_name().as_deref() == Some("editor")
     }
 
     #[cfg(test)]
@@ -561,6 +589,102 @@ impl EditorView {
         None
     }
 
+    /// Rebuilds every row from the session document. Inserts and removals
+    /// change the node list, so a single-item refresh would reuse stale ids.
+    pub(super) fn rebuild_rows(&self, document: Option<&EnvDocument>) {
+        let models = document.map(rows).unwrap_or_default();
+        self.apply_rows(&models);
+    }
+
+    pub(super) fn track_deletion_toast(&self, toast: &adw::Toast) {
+        let previous = self.imp().deletion_toast.replace(toast.downgrade());
+        if let Some(previous) = previous.upgrade() {
+            previous.dismiss();
+        }
+    }
+
+    pub(super) fn handle_delete_click(&self, id: NodeId) {
+        let now = std::time::Instant::now();
+        let interval = self.settings().gtk_double_click_time().unsigned_abs();
+        // A rebuild can put a different row under the same pointer.
+        if self.imp().last_delete_click.get().is_some_and(|last| {
+            now.duration_since(last) < std::time::Duration::from_millis(u64::from(interval))
+        }) {
+            return;
+        }
+        if self.delete_assignment(id).is_some() {
+            self.imp().last_delete_click.set(Some(now));
+        }
+    }
+
+    /// Selects a row by identity, scrolls it into view and focuses its value.
+    pub(super) fn reveal_added_row(&self, id: NodeId) {
+        self.imp().search_entry.set_text("");
+        self.select_visible(Some(id));
+        if let Some(position) = self.filtered_position(id) {
+            self.imp()
+                .list_view
+                .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+        }
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(view) = weak.upgrade()
+                && let Some(row) = view.realized_row(id)
+            {
+                row.focus_field();
+            }
+        });
+    }
+
+    /// The row that should keep the selection after `id` disappears: the one
+    /// above it when possible, otherwise the one below.
+    pub(super) fn adjacent_id(&self, id: NodeId) -> Option<NodeId> {
+        let store = self.imp().store.borrow().clone()?;
+        let ids: Vec<NodeId> = (0..store.n_items())
+            .filter_map(|position| store.item(position).and_downcast::<RowItem>()?.id())
+            .collect();
+        let index = ids.iter().position(|candidate| *candidate == id)?;
+        index
+            .checked_sub(1)
+            .and_then(|previous| ids.get(previous).copied())
+            .or_else(|| ids.get(index + 1).copied())
+    }
+
+    pub(super) fn scroll_value(&self) -> f64 {
+        self.imp().scrolled.vadjustment().value()
+    }
+
+    /// Restores the scroll offset after a rebuild. GTK updates the adjustment
+    /// on the next layout pass, so the value is applied from an idle callback.
+    pub(super) fn restore_scroll(&self, value: f64) {
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(view) = weak.upgrade() {
+                let adjustment = view.imp().scrolled.vadjustment();
+                let upper = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
+                adjustment.set_value(value.clamp(adjustment.lower(), upper));
+            }
+        });
+    }
+
+    pub(super) fn has_row_focus(&self) -> bool {
+        self.list_focus().is_some()
+    }
+
+    pub(super) fn focus_row_when_realized(&self, id: Option<NodeId>) {
+        let Some(id) = id else {
+            return;
+        };
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(view) = weak.upgrade()
+                && let Some(row) = view.realized_row(id)
+            {
+                row.focus_field();
+            }
+        });
+    }
+
     #[cfg(test)]
     pub(super) fn test_first_row(&self) -> Option<EditorRow> {
         let id = self
@@ -574,9 +698,22 @@ impl EditorView {
         self.realized_row(id)
     }
 
+    #[cfg(test)]
+    pub(super) fn test_row(&self, position: u32) -> Option<EditorRow> {
+        let id = self
+            .imp()
+            .store
+            .borrow()
+            .as_ref()?
+            .item(position)
+            .and_downcast::<RowItem>()?
+            .id()?;
+        self.realized_row(id)
+    }
+
     /// Shows the search bar and puts the caret in the query field.
     fn open_search(&self) {
-        if self.imp().stack.visible_child_name().as_deref() != Some("editor") {
+        if !self.is_editor_page_visible() {
             return;
         }
         self.imp().search_bar.set_search_mode(true);
@@ -589,6 +726,12 @@ impl EditorView {
                 entry.select_region(0, -1);
             }
         });
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_set_search(&self, text: &str) {
+        self.open_search();
+        self.imp().search_entry.set_text(text);
     }
 
     #[cfg(test)]
@@ -690,7 +833,7 @@ impl EditorView {
     /// Restores a selection by identity. A row the active query hides, or one
     /// the document removed, clears the selection instead of leaving it on
     /// whichever row now occupies the old index.
-    fn select_visible(&self, id: Option<NodeId>) {
+    pub(super) fn select_visible(&self, id: Option<NodeId>) {
         let Some(selection) = self
             .imp()
             .list_view
@@ -705,7 +848,7 @@ impl EditorView {
         selection.set_selected(position);
     }
 
-    fn selected_id(&self) -> Option<NodeId> {
+    pub(super) fn selected_id(&self) -> Option<NodeId> {
         let selection = self
             .imp()
             .list_view
@@ -858,6 +1001,25 @@ mod tests {
             .count();
         assert!(repeated == 3);
         assert!(variable_count(&document) == 4);
+    }
+
+    #[test]
+    fn duplicate_detection_matches_live_assignments_only() {
+        let bytes =
+            fs::read(fixture_dir().join("duplicate-keys.env")).expect("fixture is readable");
+        let document = parse(bytes).expect("fixture is valid UTF-8");
+        assert!(has_assignment_key(&document, "A"));
+        assert!(has_assignment_key(&document, "B"));
+        assert!(!has_assignment_key(&document, "a"));
+        assert!(!has_assignment_key(&document, ""));
+        // A removed node no longer counts as an existing key.
+        let mut document = parse(b"A=1\nA=2\n".to_vec()).expect("synthetic fixture");
+        let node_id = document.nodes().first().expect("first node").id();
+        envy::domain::edit::remove_assignment(&mut document, node_id).expect("remove first");
+        assert!(has_assignment_key(&document, "A"));
+        let node_id = document.nodes().last().expect("last node").id();
+        envy::domain::edit::remove_assignment(&mut document, node_id).expect("remove last");
+        assert!(!has_assignment_key(&document, "A"));
     }
 
     #[test]

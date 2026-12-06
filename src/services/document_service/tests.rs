@@ -1099,3 +1099,102 @@ fn an_edit_against_a_pending_reload_keeps_the_conflict_after_undo() {
     );
     assert!(!session.is_conflicted());
 }
+
+#[test]
+fn insert_then_save_appends_one_line_in_the_dominant_style() {
+    let original = b"A=1\r\nB=2\r\nC=3\n";
+    let (storage, mut session) = open_with(original);
+    session
+        .apply(EditRequest::InsertAssignment {
+            key: Redacted::new("D"),
+            value: Redacted::new(SENTINEL),
+            policy: ConversionPolicy::ConvertToDouble,
+        })
+        .unwrap();
+    let expected = format!("A=1\r\nB=2\r\nC=3\nD={SENTINEL}\r\n");
+    assert!(bytes(&session) == expected.as_bytes());
+    assert_eq!(session.save(), Ok(SaveOutcome::Saved));
+    let disk = storage.read(session.resource()).unwrap();
+    assert!(disk.bytes.expose().as_slice() == expected.as_bytes());
+    assert!(session.baseline() == &disk.version);
+}
+
+#[test]
+fn removing_one_of_two_duplicate_keys_removes_only_that_node() {
+    let original = b"A=1\nB=2\nA=3\n";
+    let (_, mut session) = open_with(original);
+    let node_id = session.document().unwrap().nodes().get(2).unwrap().id();
+    session
+        .apply(EditRequest::RemoveAssignment { node_id })
+        .unwrap();
+    assert!(bytes(&session) == b"A=1\nB=2\n");
+    let remaining = session
+        .document()
+        .unwrap()
+        .nodes()
+        .iter()
+        .filter(|node| !node.is_removed())
+        .map(|node| node.id())
+        .collect::<Vec<_>>();
+    assert!(remaining.len() == 2 && !remaining.contains(&node_id));
+}
+
+#[test]
+fn undo_restores_the_removed_node_bytes_exactly() {
+    let original = b"A=1\r\nB=2\r\nA=3\r\n";
+    let (_, mut session) = open_with(original);
+    let node_id = session.document().unwrap().nodes().get(2).unwrap().id();
+    session
+        .apply(EditRequest::RemoveAssignment { node_id })
+        .unwrap();
+    assert!(bytes(&session) == b"A=1\r\nB=2\r\n");
+    assert!(session.undo() == Ok(true));
+    assert!(bytes(&session) == original);
+    assert!(!session.is_dirty());
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn revision_changes_on_apply_and_undo() {
+    let (_, mut session) = open();
+    let start = session.revision();
+    edit(&mut session);
+    let applied = session.revision();
+    assert!(applied != start);
+    let node_id = session.document().unwrap().nodes().first().unwrap().id();
+    session
+        .apply(EditRequest::RemoveAssignment { node_id })
+        .unwrap();
+    let removed = session.revision();
+    assert!(removed != applied);
+    assert!(session.undo() == Ok(true));
+    let undone = session.revision();
+    assert!(undone != removed && undone != applied);
+    assert!(session.redo() == Ok(true));
+    assert!(session.revision() > undone);
+}
+
+#[test]
+fn deletion_revision_expires_after_save_reload_and_edit() {
+    let (storage, mut session) = open();
+    let node_id = session.document().unwrap().nodes().first().unwrap().id();
+    assert!(
+        session
+            .apply(EditRequest::RemoveAssignment { node_id })
+            .unwrap()
+            .is_some()
+    );
+    let deletion_revision = session.revision();
+    assert_eq!(session.save(), Ok(SaveOutcome::Saved));
+    change(&storage, &session, EXTERNAL);
+    assert_eq!(
+        session.refresh_external(),
+        Ok(ExternalChange::ReloadAvailable)
+    );
+    assert!(session.reload_if_clean().unwrap());
+    assert!(!session.can_undo());
+    assert!(session.revision() > deletion_revision);
+    edit(&mut session);
+    assert!(session.can_undo());
+    assert!(session.revision() > deletion_revision);
+}
