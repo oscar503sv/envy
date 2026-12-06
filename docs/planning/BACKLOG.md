@@ -1111,7 +1111,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T034, ENV-T029 |
 | Bloquea a | ENV-T044, ENV-T060 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/application.rs, src/services/document_service.rs |
 
@@ -1174,6 +1174,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Prueba manual con fixtures de cada estilo; tests de servicio ya cubren bytes.
 
 **Heredado de QA de ENV-T036 (2026-12-05):** `EditorView::refresh` solo restaura el foco si lo tiene el propio `ListView`, pero el foco real está en la fila o en su `GtkText`, así que tras refrescar se pierde; al cablear la edición, detectar foco dentro del subárbol de la lista y devolverlo a la fila seleccionada. Las filas no muestran el prefijo `export` (`AssignmentSyntax::is_export` está disponible); mostrarlo en el título o con un distintivo. `AdwEntryRow` expone un rol «list item» anidado dentro del item del `ListView`; valorar `accessible-description` en las filas de solo lectura. El texto que llega a GTK pasa por `gtk_safe` (U+0000 → U+FFFD y corte a 2048 caracteres con «…»), así que un valor mostrado puede no ser el valor real: la edición debe partir siempre del valor del documento, nunca del texto del widget, y los valores cortados no deben ser editables en línea; añadir una prueba de ida y vuelta.
+
+**Heredado de QA de ENV-T041 (2026-12-06):** `EditorView::is_read_only()` aún no tiene consumidor; al habilitar la edición (aquí y en ENV-T045) cada control editable debe consultarlo.
 
 <a id="env-t038"></a>
 #### ENV-T038 — Implementar la fila expandible para valores multilínea
@@ -1250,6 +1252,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Pruebas:** Prueba manual con archivo 0600 y archivo sin permiso de escritura.
 
+**Heredado de seguridad de ENV-T035/T041 (2026-12-06):** el registro de sesiones (`SessionRegistry`) guarda la URI con la que se abrió el documento y no la actualiza. Tras «Guardar como» (incluido `PostWriteVerificationFailed`) la sesión apunta al destino, pero el registro sigue asociando la URI original a la ventana: abrir el original enfocaría una ventana que edita otro archivo. Al conectar «Guardar como», reasignar la entrada de forma atómica (p. ej. `SessionRegistry::rekey`, con conflicto si el destino ya está abierto) y hacer que el cierre de la ventana elimine la clave actual, no la capturada al abrir. El banner de aviso tras escribir usa el mismo texto para `Mode`, `Owner`, `Acl`, `SelinuxLabel` e `Identity` y desaparece con un clic; si la línea base se recupera no queda señal de que los permisos pudieron ampliarse. Dar un texto por variante (sin rutas) y mantener un indicador de estado hasta el siguiente guardado verificado. Al guardar, no mantener un `borrow_mut` de la sesión a través de un `await`.
+
 <a id="env-t041"></a>
 #### ENV-T041 — Implementar indicadores de estado y modos de solo lectura
 
@@ -1262,7 +1266,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T029 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/ui/editor.rs |
 
@@ -1306,6 +1310,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de ENV-T032 (2026-11-25):** `DocumentSession::conflict_summary()` devuelve claves redactadas con su estado (añadida, eliminada, cambiada) y el número de líneas distintas, o solo el número de líneas si algún lado tiene nodos `Raw` o la sesión está protegida. Vuelve a parsear y serializar en cada llamada (~0,5 s con 8 MiB en release): calcularlo una vez por snapshot y fuera del hilo de GTK.
 
 **Heredado de ENV-T069 (2026-11-29):** con ediciones sin guardar, un cambio externo que deja los mismos bytes (p. ej. `touch`) se observa como `MetadataOnly` sin conflicto, pero el siguiente guardado acaba en conflicto porque la versión del disco ya no coincide con la línea base. El banner debe mostrar «sin diferencias» y ofrecer sobrescribir tras revisar. Ese conflicto llega como `SessionError::Storage(StorageError::Conflict)` y no como `SessionError::Conflict`; la UI debe tratar ambos igual (o unificarlo en el servicio). Tras sustituir el archivo por un symlink, `overwrite_confirmed` y `save` devuelven `ReadOnly`, no `Symlink`: el mensaje debe guiar a Guardar como.
+
+**Heredado de QA de ENV-T035/T041 (2026-12-06):** con el monitor cableado, un archivo protegido que desaparece mostrará «File unavailable» encima de la página «not valid UTF-8»; decidir si se combina el mensaje. El estado de solo lectura no dice su origen (permisos, sesión protegida, archivo no disponible), como pide TD §10.3. La rama «Conflict. Structured editing requires valid UTF-8.» es hoy inalcanzable (una sesión protegida no puede entrar en conflicto). Un mismo archivo abierto por una carpeta enlazada o por un enlace duro produce dos ventanas (la URI no es canónica por inodo); el guardado lo detecta como conflicto, así que este banner es lo que lo hace visible. Valorar la identidad por `(dev, inode)` si se pide.
 
 <a id="env-t043"></a>
 #### ENV-T043 — Implementar el aviso de enlace simbólico y la selección explícita del destino
@@ -1551,6 +1557,10 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Abrir un archivo no lo registra como proyecto.
 
 **Pruebas:** Prueba manual.
+
+**Heredado de seguridad de ENV-T035 (2026-12-06):** la acción «Abrir archivo» debe pasar por `SessionRegistry::begin_open` igual que la apertura por CLI, para enfocar la ventana existente en vez de crear otra sesión sobre el mismo archivo.
+
+**Heredado de QA de ENV-T035 (2026-12-06):** un error de apertura deja una ventana «Envy» vacía (bienvenida) sin documento, y los errores siguientes la reutilizan; revisarlo con la pantalla de bienvenida.
 
 <a id="env-t053"></a>
 #### ENV-T053 — Integrar Quick Edit de extremo a extremo y corregir defectos
@@ -2080,6 +2090,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Ningún estado o etiqueta depende solo del color.
 
 **Pruebas:** Guion manual con Orca; capturas en alto contraste.
+
+**Heredado de QA de ENV-T041 (2026-12-06):** los cambios de estado del documento no se anuncian al lector de pantalla; valorar `gtk::Accessible::announce` (GTK ≥ 4.14) cuando el estado cambie con el foco en la lista.
 
 <a id="env-t074"></a>
 #### ENV-T074 — Medir la línea base de rendimiento y la métrica principal
