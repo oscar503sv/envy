@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39** y **D-40** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14 y D-37 a D-40 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16** y **D-17** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-40 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -65,17 +65,19 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **Fecha límite:** S07 (ENV-T035), 2027-01-04.
 
 <a id="d-16"></a>
-#### D-16 — Diálogo al cerrar con cambios sin guardar (requisito derivado)
+#### D-16 — Diálogo al cerrar con cambios sin guardar (requisito derivado) — **RESUELTA**
 - **Contexto:** el PRD no lo lista en §5, pero PRD §10 exige "ningún test permite descartar ediciones locales… sin una acción expresa". Cerrar la ventana sin aviso violaría esa métrica.
 - **Recomendación:** incluirlo (ENV-T044, 4 h) como requisito derivado de PRD §10 y añadirlo explícitamente al PRD (§3).
 - **Fecha límite:** S09 (ENV-T044), 2027-01-18.
+- **RESUELTA (2026-12-06):** se incluye en v0.1 como requisito derivado de PRD §10. ENV-T044 implementa el diálogo al cerrar con cambios sin guardar; la propuesta de añadirlo al PRD §3 queda para que el usuario la aplique.
 
 <a id="d-17"></a>
-#### D-17 — Alcance del revelado/ocultado manual por fila
+#### D-17 — Alcance del revelado/ocultado manual por fila — **RESUELTA**
 - **Contexto:** PRD ENV-012 y §8.3 hablan de heurística "configurable por fila". No se especifica si la elección persiste. ADR-007 prohíbe valores en configuración; persistir nombres de clave por archivo no viola ADR-007, pero amplía el catálogo.
 - **Opciones:** (a) solo durante la sesión (en memoria); (b) persistir en el catálogo por URI + clave.
 - **Recomendación:** (a) para v0.1; (b) como propuesta futura.
 - **Fecha límite:** S09 (ENV-T048), 2027-01-18.
+- **RESUELTA (2026-12-06):** opción (a). El revelado u ocultado manual vive solo en memoria durante la sesión; persistirlo por URI y clave queda como propuesta futura.
 
 <a id="d-18"></a>
 #### D-18 — Comparación con `.env.example` en Quick Edit
