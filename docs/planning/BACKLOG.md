@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-11-29:** 36 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-05:** 37 de 88 tareas en `Done`: S01–S06 completos, incluidos los spikes ENV-T001, ENV-T025 y ENV-T054; en S07, ENV-T033. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1057,16 +1057,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T001, ENV-T002, ENV-T004 |
 | Bloquea a | ENV-T005, ENV-T034, ENV-T036, ENV-T056, ENV-T077, ENV-T078 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/main.rs, src/application.rs, src/ui/window.rs, resources/resources.gresource.xml, resources/ui/window.ui |
 
 **Descripción.** Dependencias gtk4/libadwaita según T001; AdwApplication con app ID provisional y HANDLES_OPEN; compilación de GResource; AdwApplicationWindow con AdwToastOverlay, AdwToolbarView, AdwHeaderBar, AdwBanner y stack raíz; inicialización de tracing con la política sin contenido; helper de i18n (identidad hasta T080).
 
 **Criterios de aceptación**
-- [ ] La app arranca en nativo sin GTK-CRITICAL en consola.
-- [ ] Un segundo lanzamiento activa la instancia existente.
-- [ ] Todas las cadenas visibles pasan por el helper de i18n.
+- [x] La app arranca en nativo sin GTK-CRITICAL en consola.
+- [x] Un segundo lanzamiento activa la instancia existente.
+- [x] Todas las cadenas visibles pasan por el helper de i18n.
 
 **Pruebas:** Prueba manual de arranque; test GTK de humo si hay display.
 
@@ -1084,7 +1084,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033, ENV-T027 |
 | Bloquea a | ENV-T035, ENV-T043, ENV-T052, ENV-T081 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/cli.rs, src/application.rs |
 
@@ -1135,7 +1135,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033, ENV-T029 |
 | Bloquea a | ENV-T037, ENV-T039, ENV-T040, ENV-T041, ENV-T045, ENV-T047, ENV-T048, ENV-T049, ENV-T060, ENV-T066 |
 | Sprint propuesto | S07 (2027-01-04 → 2027-01-08) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/editor.rs, src/ui/assignment_row.rs, resources/ui/editor.ui, resources/ui/assignment_row.ui |
 
@@ -1172,6 +1172,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El estado pasa a Modificado tras confirmar la edición.
 
 **Pruebas:** Prueba manual con fixtures de cada estilo; tests de servicio ya cubren bytes.
+
+**Heredado de QA de ENV-T036 (2026-12-05):** `EditorView::refresh` solo restaura el foco si lo tiene el propio `ListView`, pero el foco real está en la fila o en su `GtkText`, así que tras refrescar se pierde; al cablear la edición, detectar foco dentro del subárbol de la lista y devolverlo a la fila seleccionada. Las filas no muestran el prefijo `export` (`AssignmentSyntax::is_export` está disponible); mostrarlo en el título o con un distintivo. `AdwEntryRow` expone un rol «list item» anidado dentro del item del `ListView`; valorar `accessible-description` en las filas de solo lectura. El texto que llega a GTK pasa por `gtk_safe` (U+0000 → U+FFFD y corte a 2048 caracteres con «…»), así que un valor mostrado puede no ser el valor real: la edición debe partir siempre del valor del documento, nunca del texto del widget, y los valores cortados no deben ser editables en línea; añadir una prueba de ida y vuelta.
 
 <a id="env-t038"></a>
 #### ENV-T038 — Implementar la fila expandible para valores multilínea
@@ -2132,6 +2134,10 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T069 y ENV-T070 (2026-11-29):** repetir la captura de diagnósticos de `tests/secrets_leak.rs` con GTK (GTK usa `g_log_structured`), comprobar preferencias exportadas, informes de fallo y el hook de pánico del binario (ENV-T033). Vigilar en CI posibles fallos intermitentes de `tests/file_conflicts.rs` y `tests/file_monitor.rs` por eventos inotify retrasados más allá del debounce. El `Debug` expone rangos de bytes (longitud de los valores), mtime e inodos: aceptado como metadato (SECRETS_AUDIT, P-1).
 
+**Heredado de seguridad de ENV-T034/T036 (2026-12-05):** un archivo de 8 MiB hecho solo de saltos de línea produce unos 8 millones de filas `Blank` y la app llega a ~2,5 GB de memoria (medido); falta decidir un tope de nodos (por ejemplo, página protegida por encima de N filas) o un modelo de lista perezoso. El texto de cada fila ya se corta a 2048 caracteres (`MAX_ROW_TEXT_CHARS`) y los `Raw` guardan solo su primera línea. Abrir un documento borra los `.envy-<16 hex>.tmp` propios caducados de su carpeta (`remove_stale_staging`); documentarlo o moverlo al primer guardado.
+
+**Heredado de QA de ENV-T034 (2026-12-05):** los atajos Ctrl+W (`window.close`) y Ctrl+Q (`app.quit`) solo se verificaron por código y activando `app.quit` por D-Bus; falta pulsar las teclas de verdad (manualmente o en CI con entrada virtual). Lo mismo para Esc en el `AdwAlertDialog` de error de apertura.
+
 <a id="env-t076"></a>
 #### ENV-T076 — Ejecutar la regresión del RC y preparar la evaluación go/no-go
 
@@ -2256,6 +2262,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Pruebas:** Prueba manual con LANGUAGE de prueba; búsqueda de cadenas sin marcar.
 
+**Heredado de ENV-T036 (2026-12-05):** los textos «N lines» (filas multilínea y Raw) y «Variables: N» se construyen concatenando; al migrar a gettext usar `ngettext` y cadenas con marcador para que cada idioma ordene los campos.
+
 <a id="env-t081"></a>
 #### ENV-T081 — Configurar la asociación de archivos y documentar la CLI en Flatpak
 
@@ -2279,6 +2287,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Envy no aparece como editor por defecto de todos los archivos de texto.
 
 **Pruebas:** Prueba manual en GNOME Files.
+
+**Heredado de QA de ENV-T034 (2026-12-05):** `envy a.env b.env` con varios fallos muestra un diálogo idéntico por archivo sin decir cuál falló (el mensaje no lleva ruta, por PRD §8.2). Valorar agruparlos en un solo diálogo con recuento o incluir solo el nombre base, que ya aparece en el título de la ventana. `--version` no está registrado (TD §9 solo pide `--help`); decidir si se documenta o se añade.
 
 <a id="env-t082"></a>
 #### ENV-T082 — Validar el flujo completo en Flatpak y la matriz de permisos bajo portal
