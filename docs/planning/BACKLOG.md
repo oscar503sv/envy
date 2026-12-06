@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 42 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 44 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1241,16 +1241,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T030 |
 | Bloquea a | ENV-T042, ENV-T044 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/ui/editor.rs |
 
 **Descripción.** Acción win.save con Ctrl+S, botón deshabilitado sin cambios o en solo lectura, Ctrl+S con comportamiento consistente, Guardar como con GtkFileDialog, toast Guardado, errores comprensibles sin valores, bloqueo de guardados concurrentes durante Saving.
 
 **Criterios de aceptación**
-- [ ] El toast Guardado solo aparece tras confirmación del servicio.
-- [ ] Un error de guardado mantiene el estado Modificado y el contenido.
-- [ ] Ctrl+S sin cambios no escribe en disco.
+- [x] El toast Guardado solo aparece tras confirmación del servicio.
+- [x] Un error de guardado mantiene el estado Modificado y el contenido (verificado con pruebas de servicio y de ventana; aún no hay edición en la UI para probarlo a mano).
+- [x] Ctrl+S sin cambios no escribe en disco.
 
 **Pruebas:** Prueba manual con archivo 0600 y archivo sin permiso de escritura.
 
@@ -1435,15 +1435,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036 |
 | Bloquea a | ENV-T053, ENV-T072 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/editor.rs |
 
 **Descripción.** GtkSearchBar con Ctrl+F y Esc; filtra ocurrencias por nombre de clave con contador; nunca busca en valores ni indexa fuera de memoria.
 
 **Criterios de aceptación**
-- [ ] Buscar DATABASE filtra las filas cuya clave lo contiene y muestra el contador.
-- [ ] Un término presente solo en un valor no produce coincidencias.
+- [x] Buscar DATABASE filtra las filas cuya clave lo contiene y muestra el contador.
+- [x] Un término presente solo en un valor no produce coincidencias.
 
 **Pruebas:** Test unitario del filtro; prueba manual.
 
