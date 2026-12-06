@@ -625,7 +625,7 @@ fn selinux_label(stream: &File) -> Option<Option<Redacted<Vec<u8>>>> {
     Some(Some(Redacted::new(label)))
 }
 
-fn portal_relative_path(path: &Path) -> Option<&Path> {
+pub fn portal_relative_path(path: &Path) -> Option<&Path> {
     let mut components = path.strip_prefix("/run/user").ok()?.components();
     let uid = components.next()?.as_os_str().to_str()?;
     if uid.parse::<u32>().is_err() || components.next()?.as_os_str() != "doc" {

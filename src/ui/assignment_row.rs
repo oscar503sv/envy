@@ -18,6 +18,7 @@ use crate::i18n::gettext;
 
 pub(super) struct BoundValue {
     pub(super) id: NodeId,
+    pub(super) generation: u64,
     pub(super) confirmed: Redacted<String>,
     pub(super) is_converting: Cell<bool>,
 }
@@ -35,6 +36,7 @@ mod imp {
     #[template(resource = "/io/github/oscar503sv/Envy/ui/assignment_row.ui")]
     pub struct EditorRow {
         pub(super) id: Cell<Option<NodeId>>,
+        pub(super) generation: Cell<u64>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         pub(super) multiline: std::cell::OnceCell<MultilineEditor>,
         #[template_child]
@@ -138,6 +140,7 @@ impl EditorRow {
     pub(crate) fn bind_model(&self, model: &RowModel, editor: &EditorView) {
         self.unbind();
         self.imp().id.set(Some(model.id));
+        self.imp().generation.set(editor.generation());
         match &model.kind {
             RowKind::Assignment(assignment) => {
                 self.show_assignment(assignment, editor);
@@ -207,6 +210,7 @@ impl EditorRow {
         if let Some(id) = self.id() {
             self.imp().value.replace(Some(Rc::new(BoundValue {
                 id,
+                generation: self.imp().generation.get(),
                 confirmed: value.clone(),
                 is_converting: Cell::new(false),
             })));

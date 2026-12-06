@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use adw::prelude::AdwDialogExt;
 use envy::domain::{
     codec::decode,
     document::{EnvDocument, EnvNode, NodeId, NodeKind},
@@ -11,7 +12,7 @@ use envy::domain::{
     redact::Redacted,
     syntax::AssignmentSyntax,
 };
-use envy::services::document_service::DocumentSession;
+use envy::services::{document_service::DocumentSession, storage::StorageError};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -198,6 +199,8 @@ mod imp {
         pub(super) query: RefCell<Option<Rc<RefCell<KeyQuery>>>>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) is_read_only: Cell<bool>,
+        pub(super) generation: Cell<u64>,
+        pub(super) conversion: RefCell<glib::WeakRef<adw::AlertDialog>>,
         pub(super) expanded: RefCell<HashSet<NodeId>>,
     }
 
@@ -365,19 +368,21 @@ impl EditorView {
         view.imp()
             .is_read_only
             .set(session.is_read_only() || session.is_protected());
+        view.reload_document(&session);
         view.refresh_status(&session);
-        if let Some(document) = session.document() {
-            view.apply_rows(&rows(document));
-        }
         view
     }
 
     pub(super) fn refresh_status(&self, session: &DocumentSession) {
         let is_protected = session.is_protected();
         let is_read_only = session.is_read_only() || is_protected;
-        if self.imp().is_read_only.replace(is_read_only) != is_read_only
+        let was_read_only = self.imp().is_read_only.replace(is_read_only);
+        if self.generation() != session.generation() {
+            self.reload_document(session);
+        } else if was_read_only != is_read_only
             && let Some(document) = session.document()
         {
+            self.discard_open_drafts();
             self.apply_rows(&rows(document));
         }
 
@@ -397,8 +402,18 @@ impl EditorView {
                 gettext("Read-only. Structured editing requires valid UTF-8."),
                 "changes-prevent-symbolic",
             ),
+            DocumentStatus::ReadOnly
+                if session.last_observation_error() == Some(StorageError::Symlink) =>
+            {
+                (
+                    gettext(
+                        "Read-only. This file is a symbolic link. Choose Save As to save a copy.",
+                    ),
+                    "changes-prevent-symbolic",
+                )
+            }
             DocumentStatus::ReadOnly => (
-                gettext("Read-only. This file cannot be edited."),
+                gettext("Read-only. File permissions prevent editing."),
                 "changes-prevent-symbolic",
             ),
             DocumentStatus::Unavailable => (
@@ -409,6 +424,62 @@ impl EditorView {
         self.imp().status_label.set_text(label);
         self.imp().status_icon.set_icon_name(Some(icon));
         self.show_page(if is_protected { "protected" } else { "editor" });
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.imp().generation.get()
+    }
+
+    pub(super) fn track_conversion(&self, dialog: &adw::AlertDialog) {
+        self.imp().conversion.replace(dialog.downgrade());
+    }
+
+    pub(super) fn has_open_draft(&self) -> bool {
+        let mut child = self.imp().list_view.first_child();
+        while let Some(widget) = child {
+            if widget
+                .first_child()
+                .and_downcast::<EditorRow>()
+                .is_some_and(|row| row.draft().is_some())
+            {
+                return true;
+            }
+            child = widget.next_sibling();
+        }
+        false
+    }
+
+    fn discard_open_drafts(&self) {
+        let mut has_draft = false;
+        let mut child = self.imp().list_view.first_child();
+        while let Some(widget) = child {
+            if let Some(row) = widget.first_child().and_downcast::<EditorRow>()
+                && let Some((bound, _)) = row.draft()
+            {
+                row.clear_draft(&bound);
+                has_draft = true;
+            }
+            child = widget.next_sibling();
+        }
+        let conversion = self.imp().conversion.take().upgrade();
+        if let Some(dialog) = conversion {
+            dialog.force_close();
+        }
+        if has_draft {
+            self.edit_toast(gettext("Edit discarded"));
+        }
+    }
+
+    fn reload_document(&self, session: &DocumentSession) {
+        self.discard_open_drafts();
+        self.imp().generation.set(session.generation());
+        self.imp().expanded.borrow_mut().clear();
+        self.select_visible(None);
+        let adjustment = self.imp().scrolled.vadjustment();
+        let offset = adjustment.value();
+        let models = session.document().map(rows).unwrap_or_default();
+        self.apply_rows(&models);
+        adjustment.set_value(offset);
     }
 
     pub(crate) fn is_read_only(&self) -> bool {

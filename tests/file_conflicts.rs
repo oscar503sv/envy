@@ -737,20 +737,29 @@ fn identical_rewrite_is_metadata_only_and_save_keeps_local_edits() {
             );
         }
 
-        let outcome = session.borrow_mut().save();
-        let session = session.borrow_mut();
-        match outcome {
-            Ok(SaveOutcome::Saved) => {
-                assert_clean(&session, &local);
-                assert_disk(&path, &local);
-            }
-            // A metadata-only conflict can surface before or after persist().
-            Err(SessionError::Conflict | SessionError::Storage(StorageError::Conflict)) => {
-                assert_conflict(&session, &local, &baseline);
-                assert_disk(&path, &baseline);
-            }
-            other => panic!("unexpected save outcome: {other:?}"),
-        }
+        let mut session = session.borrow_mut();
+        assert_eq!(
+            session.save(),
+            Err(SessionError::Storage(StorageError::Conflict))
+        );
+        assert_eq!(session.external_change(), ExternalChange::MetadataOnly);
+        assert!(session.is_dirty() && !session.is_conflicted() && session.can_undo());
+        assert!(buffer(&session) == local);
+        assert_disk(&path, &baseline);
+
+        let report = session
+            .prepare_observation()
+            .expect("prepare fresh observation")
+            .run();
+        assert_eq!(
+            session.accept_metadata_change(report),
+            Ok(ExternalChange::Unchanged)
+        );
+        assert!(session.is_dirty() && session.can_undo());
+        assert_disk(&path, &baseline);
+        assert_eq!(session.save(), Ok(SaveOutcome::Saved));
+        assert_clean(&session, &local);
+        assert_disk(&path, &local);
     });
 }
 

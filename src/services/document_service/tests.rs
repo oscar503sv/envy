@@ -461,7 +461,8 @@ fn metadata_only_observation_still_requires_full_version_for_save() {
         Ok(ExternalChange::MetadataOnly)
     );
     assert_eq!(session.save(), Err(StorageError::Conflict.into()));
-    assert!(session.is_dirty() && session.is_conflicted());
+    assert!(session.is_dirty() && !session.is_conflicted());
+    assert_eq!(session.external_change(), ExternalChange::MetadataOnly);
     assert!(session.baseline() == &baseline);
     assert!(session.external_snapshot() == Some(&disk));
     assert!(bytes(&session) == EDITED);
@@ -993,4 +994,108 @@ fn paste_respects_session_edit_guards() {
     assert!(session.apply_paste(paste) == Err(SessionError::Saving));
     assert!(bytes(&session) == ORIGINAL);
     assert!(!session.can_undo());
+}
+
+#[test]
+fn observation_job_round_trip_carries_snapshot_and_capabilities() {
+    let (storage, mut session) = open();
+    let observed = change(&storage, &session, EXTERNAL);
+    let job = session.prepare_observation().unwrap();
+    let report = std::thread::spawn(move || job.run()).join().unwrap();
+    assert_eq!(
+        session.observe_external_report(report),
+        Ok(ExternalChange::ReloadAvailable)
+    );
+    assert!(session.external_snapshot() == Some(&observed));
+    assert!(session.capabilities() == storage.capabilities(session.resource()));
+}
+
+#[test]
+fn metadata_acceptance_uses_fresh_hash_and_preserves_local_edits() {
+    for content_changed in [false, true] {
+        let (storage, mut session) = open();
+        edit(&mut session);
+        let initial = session.baseline().clone();
+        let metadata = change(&storage, &session, ORIGINAL);
+        assert_eq!(session.refresh_external(), Ok(ExternalChange::MetadataOnly));
+
+        let fresh = if content_changed {
+            change(&storage, &session, EXTERNAL)
+        } else {
+            let mut snapshot = metadata;
+            snapshot.version.etag = Some(Redacted::new("new version".into()));
+            storage
+                .set_snapshot(session.resource(), Some(snapshot.clone()))
+                .unwrap();
+            snapshot
+        };
+        let report = session.prepare_observation().unwrap().run();
+        let outcome = session.accept_metadata_change(report);
+        if content_changed {
+            assert_eq!(outcome, Ok(ExternalChange::Conflict));
+            assert!(session.baseline() == &initial);
+            assert!(session.external_snapshot() == Some(&fresh));
+        } else {
+            assert_eq!(outcome, Ok(ExternalChange::Unchanged));
+            assert!(session.baseline() == &fresh.version);
+            assert!(session.external_snapshot().is_none());
+        }
+        assert!(session.is_dirty() && session.can_undo());
+        assert!(bytes(&session) == EDITED);
+        assert!(storage.replace_calls() == 0);
+    }
+}
+
+#[test]
+fn reload_starts_new_history_and_advances_generation_even_after_undo() {
+    for has_history in [false, true] {
+        let (storage, mut session) = open();
+        let generation = session.generation();
+        if has_history {
+            edit(&mut session);
+            assert!(session.undo().unwrap() && session.can_redo());
+        }
+        assert_eq!(session.generation(), generation);
+
+        change(&storage, &session, EXTERNAL);
+        if has_history {
+            assert_eq!(session.save(), Ok(SaveOutcome::Unchanged));
+            assert!(session.can_redo() && bytes(&session) == ORIGINAL);
+        } else {
+            assert_eq!(
+                session.refresh_external(),
+                Ok(ExternalChange::ReloadAvailable)
+            );
+        }
+        assert!(session.reload_if_clean().unwrap());
+        assert_eq!(session.generation(), generation + 1);
+        assert!(!session.can_undo() && !session.can_redo() && bytes(&session) == EXTERNAL);
+
+        edit(&mut session);
+        assert_eq!(session.generation(), generation + 1);
+        change(&storage, &session, ORIGINAL);
+        session.reload_and_discard().unwrap();
+        assert_eq!(session.generation(), generation + 2);
+        assert!(!session.is_dirty() && !session.can_undo() && bytes(&session) == ORIGINAL);
+    }
+}
+
+#[test]
+fn an_edit_against_a_pending_reload_keeps_the_conflict_after_undo() {
+    let (storage, mut session) = open();
+    let baseline = storage.read(session.resource()).unwrap();
+    change(&storage, &session, EXTERNAL);
+    assert_eq!(
+        session.refresh_external(),
+        Ok(ExternalChange::ReloadAvailable)
+    );
+    edit(&mut session);
+    assert!(session.is_conflicted());
+    assert!(session.undo().unwrap());
+    assert!(session.is_conflicted());
+    assert_eq!(
+        session.observe_external(Ok(baseline)),
+        Ok(ExternalChange::Unchanged)
+    );
+    assert!(!session.is_conflicted());
 }

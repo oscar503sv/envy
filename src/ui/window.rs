@@ -1,13 +1,15 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use adw::prelude::WidgetExt;
 use adw::subclass::prelude::*;
 use envy::services::document_service::DocumentSession;
 use gtk::glib;
 use gtk::{CompositeTemplate, TemplateChild};
 
 use crate::{application::WindowRegistry, i18n::gettext, ui::editor::EditorView};
+
+#[path = "conflict_view.rs"]
+mod conflict_view;
 
 #[path = "window_save.rs"]
 mod save;
@@ -29,6 +31,7 @@ mod imp {
         pub(super) registry: RefCell<Option<WindowRegistry>>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
+        pub(super) external: conflict_view::ExternalState,
         pub(super) editor: RefCell<Option<EditorView>>,
     }
 
@@ -51,10 +54,11 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             self.obj().install_save_actions();
+            self.obj().install_external_actions();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
-                    window.acknowledge_warning();
+                    window.activate_external_banner();
                 }
             });
         }
@@ -86,6 +90,7 @@ impl Window {
     }
 
     pub(crate) fn show_document(&self, session: Rc<RefCell<DocumentSession>>) {
+        self.reset_external_state();
         let editor = EditorView::new(Rc::clone(&session));
 
         if let Some(previous) = self.imp().editor.borrow_mut().take() {
@@ -109,33 +114,8 @@ impl Window {
             editor.refresh_status(&session);
         }
 
-        let banner = &self.imp().banner;
-        let (title, button_label) = if let Some(reason) = session.permission_warning() {
-            (
-                Some(save::post_write_warning(reason)),
-                Some(gettext("Acknowledge")),
-            )
-        } else if session.is_conflicted() {
-            (
-                Some(gettext("The file changed on disk and needs attention.")),
-                None,
-            )
-        } else {
-            (None, None)
-        };
-        banner.set_button_label(button_label);
-        banner.set_sensitive(!session.is_saving());
-        if let Some(title) = title {
-            banner.set_title(title);
-        }
-        banner.set_revealed(title.is_some());
-    }
-
-    fn acknowledge_warning(&self) {
-        if let Some(session) = self.session() {
-            session.borrow_mut().acknowledge_post_write_warning();
-            self.refresh_status();
-        }
+        self.sync_monitor(&session);
+        self.refresh_external_banner(&session);
     }
 }
 
@@ -160,7 +140,7 @@ impl Window {
 
 #[cfg(test)]
 mod tests {
-    use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt, EntryRowExt};
+    use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt, AlertDialogExt, EntryRowExt};
     use envy::services::storage::{PostWriteFailure, fake::FakeSettings};
     use gtk::prelude::*;
 
@@ -252,8 +232,8 @@ mod tests {
         banner.emit_by_name::<()>("button-clicked", &[]);
         assert!(session.borrow().permission_warning().is_none());
         assert!(banner.is_revealed());
-        assert!(banner.button_label().is_none_or(|label| label.is_empty()));
-        assert!(banner.title() == gettext("The file changed on disk and needs attention."));
+        assert!(banner.button_label().as_deref() == Some(gettext("Resolve…")));
+        assert!(banner.title() == gettext("The file changed on disk and you have unsaved changes"));
         assert!(window.imp().save_status.get_visible());
         assert!(window.imp().save_status.label() == gettext("File permissions may have changed."));
 
@@ -282,6 +262,225 @@ mod tests {
         // closing dialog keeps the rest of its window unfocusable.
         let window: Window = glib::Object::new();
         check_multiline_value_editing(&window);
+        check_external_changes();
+    }
+
+    fn check_external_changes() {
+        use envy::{
+            domain::redact::Redacted,
+            services::storage::{
+                DocumentStorage,
+                fake::{FakeStorage, snapshot_from_bytes},
+            },
+        };
+        use std::sync::Arc;
+
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+
+        fn mount(bytes: &[u8]) -> (Window, Arc<FakeStorage>, Rc<RefCell<DocumentSession>>) {
+            let (storage, session) = open(bytes);
+            let window: Window = glib::Object::new();
+            let session = Rc::new(RefCell::new(session));
+            window.show_document(Rc::clone(&session));
+            window.present();
+            (window, storage, session)
+        }
+
+        fn alert(window: &Window, heading: &str) -> adw::AlertDialog {
+            let matching_dialog = || {
+                window
+                    .visible_dialog()
+                    .and_downcast::<adw::AlertDialog>()
+                    .filter(|dialog| dialog.heading().as_deref() == Some(heading))
+            };
+            drain_until(|| matching_dialog().is_some());
+            matching_dialog().expect("expected alert dialog")
+        }
+
+        fn assert_no_value(widget: &gtk::Widget) {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                assert!(!label.label().contains(SENTINEL));
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                assert_no_value(&widget);
+                child = widget.next_sibling();
+            }
+        }
+
+        let (window, storage, session) = mount(b"OLD=before\n");
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        drain_until(|| editor.test_first_row().is_some());
+        let old_row = editor.test_first_row().expect("old row");
+        old_row.test_entry().set_text(SENTINEL);
+        let (bound, draft) = old_row.draft().expect("draft");
+        storage
+            .set_snapshot(
+                session.borrow().resource(),
+                Some(snapshot_from_bytes(b"NEW=after\n".to_vec())),
+            )
+            .expect("set external snapshot");
+        window.test_monitor_observation();
+        drain_until(|| window.banner().is_revealed());
+        assert!(window.banner().button_label().as_deref() == Some(gettext("Reload")));
+        assert!(
+            old_row
+                .draft()
+                .is_some_and(|(_, draft)| draft.expose() == SENTINEL)
+        );
+        window.banner().emit_by_name::<()>("button-clicked", &[]);
+        drain_until(|| {
+            editor
+                .test_first_row()
+                .is_some_and(|row| row.test_entry().text() == "after")
+        });
+        assert!(!window.banner().is_revealed());
+        editor.confirm_value(&old_row, &bound, draft);
+        assert!(!session.borrow().is_dirty());
+        assert!(
+            session
+                .borrow()
+                .document()
+                .is_some_and(|doc| doc.serialize() == b"NEW=after\n")
+        );
+        window.destroy();
+
+        for response in [
+            "review",
+            "cancel discard",
+            "confirm discard",
+            "stale discard",
+        ] {
+            let original = format!("FEATURE={SENTINEL}\n");
+            let (window, storage, session) = mount(original.as_bytes());
+            // Insert a different local key so the sentinel appears only as a value.
+            assert!(
+                session
+                    .borrow_mut()
+                    .apply(envy::domain::history::EditRequest::InsertAssignment {
+                        key: Redacted::new("LOCAL"),
+                        value: Redacted::new(SENTINEL),
+                        policy: envy::domain::edit::ConversionPolicy::Reject,
+                    })
+                    .is_ok()
+            );
+            storage
+                .set_snapshot(
+                    session.borrow().resource(),
+                    Some(snapshot_from_bytes(b"FEATURE=external\n".to_vec())),
+                )
+                .expect("set external snapshot");
+            window.observe_after_save();
+            drain_until(|| window.banner().is_revealed());
+            assert!(
+                window.banner().title()
+                    == gettext("The file changed on disk and you have unsaved changes")
+            );
+            window.observe_after_save();
+            drain_until(|| !window.test_is_observing());
+            assert!(window.banner().is_revealed());
+            window.banner().emit_by_name::<()>("button-clicked", &[]);
+            let resolve = alert(&window, gettext("File Changed on Disk"));
+            if response == "review" {
+                respond(resolve.upcast_ref(), "review");
+                let review = alert(&window, gettext("Review Changes"));
+                assert_no_value(review.upcast_ref());
+                let label = review
+                    .extra_child()
+                    .and_downcast::<gtk::ScrolledWindow>()
+                    .and_then(|scroll| scroll.child())
+                    .and_downcast::<gtk::Viewport>()
+                    .and_then(|viewport| viewport.child())
+                    .and_downcast::<gtk::Label>()
+                    .expect("review summary");
+                assert!(label.label().contains("FEATURE") && label.label().contains("LOCAL"));
+                respond(review.upcast_ref(), "close");
+                assert!(session.borrow().is_dirty() && window.banner().is_revealed());
+            } else {
+                respond(resolve.upcast_ref(), "discard");
+                let confirm = alert(&window, gettext("Reload and Discard?"));
+                assert!(session.borrow().is_dirty() && window.banner().is_revealed());
+                if response == "confirm discard" {
+                    respond(confirm.upcast_ref(), "discard");
+                    drain_until(|| !window.banner().is_revealed());
+                    assert!(!session.borrow().is_dirty());
+                    assert!(
+                        session
+                            .borrow()
+                            .document()
+                            .is_some_and(|doc| doc.serialize() == b"FEATURE=external\n")
+                    );
+                } else if response == "stale discard" {
+                    respond(confirm.upcast_ref(), "discard");
+                    let context = glib::MainContext::default();
+                    for _ in 0..100 {
+                        if window.test_is_observing() {
+                            break;
+                        }
+                        context.iteration(false);
+                    }
+                    assert!(window.test_is_observing());
+                    edit(&mut session.borrow_mut());
+                    let revision = session.borrow().revision();
+                    drain_until(|| !window.test_is_observing());
+                    assert!(session.borrow().revision() == revision);
+                    assert!(session.borrow().is_dirty() && window.banner().is_revealed());
+                } else {
+                    respond(confirm.upcast_ref(), "cancel");
+                    assert!(session.borrow().is_dirty() && window.banner().is_revealed());
+                }
+            }
+            window.destroy();
+        }
+
+        let (window, storage, session) = mount(b"");
+        edit(&mut session.borrow_mut());
+        window.refresh_status();
+        window.observe_after_save();
+        window.save_document();
+        assert!(window.has_deferred_save() && window.is_save_active());
+        assert!(!session.borrow().is_saving());
+        assert!(window.imp().save_status.get_visible());
+        assert!(window.imp().save_status.label() == gettext("Saving…"));
+        assert!(window.imp().close_request() == glib::Propagation::Stop);
+
+        let (replacement_storage, mut replacement) = open(b"");
+        edit(&mut replacement);
+        let replacement = Rc::new(RefCell::new(replacement));
+        window.show_document(Rc::clone(&replacement));
+        assert!(!window.is_save_active());
+        drain_until(|| !window.test_is_observing());
+        assert!(replacement.borrow().is_dirty());
+        assert!(storage.replace_calls() == 0 && replacement_storage.replace_calls() == 0);
+        window.destroy();
+
+        let (window, storage, session) = mount(b"");
+        edit(&mut session.borrow_mut());
+        window.refresh_status();
+        window.observe_after_save();
+        window.save_document();
+        assert!(window.has_deferred_save());
+        window.destroy();
+        assert!(window.is_destroyed());
+        assert!(!window.has_deferred_save());
+        drain_until(|| !window.test_is_observing());
+        assert!(storage.replace_calls() == 0);
+
+        let (window, storage, session) = mount(b"FEATURE=original\n");
+        edit(&mut session.borrow_mut());
+        let mut disk = storage.read(session.borrow().resource()).expect("baseline");
+        disk.version.etag = Some(Redacted::new(SENTINEL.to_owned()));
+        storage
+            .set_snapshot(session.borrow().resource(), Some(disk.clone()))
+            .expect("change metadata");
+        window.observe_after_save();
+        drain_until(|| window.banner().button_label().as_deref() == Some(gettext("Continue")));
+        window.banner().emit_by_name::<()>("button-clicked", &[]);
+        drain_until(|| !window.banner().is_revealed());
+        assert!(session.borrow().baseline() == &disk.version);
+        assert!(session.borrow().is_dirty() && session.borrow().can_undo());
+        assert!(storage.replace_calls() == 0);
+        window.destroy();
     }
 
     fn check_inline_value_editing(window: &Window) {

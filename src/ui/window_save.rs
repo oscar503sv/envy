@@ -54,6 +54,7 @@ impl Window {
 
     pub(crate) fn is_save_active(&self) -> bool {
         self.imp().is_choosing_destination.get()
+            || self.has_deferred_save()
             || self
                 .session()
                 .is_some_and(|session| session.borrow().is_saving())
@@ -61,7 +62,9 @@ impl Window {
 
     pub(super) fn refresh_save_status(&self, session: Option<&DocumentSession>) {
         let is_choosing = self.imp().is_choosing_destination.get();
+        let is_deferred = self.has_deferred_save();
         let can_save_as = !is_choosing
+            && !is_deferred
             && session.is_some_and(|session| !session.is_protected() && !session.is_saving());
         let can_save = can_save_as && session.is_some_and(can_save);
         for (name, enabled) in [("save", can_save), ("save-as", can_save_as)] {
@@ -78,7 +81,10 @@ impl Window {
             self.set_title(Some(&glib::filename_display_basename(path)));
         }
 
-        let message = match (session.is_saving(), session.has_unverified_permissions()) {
+        let message = match (
+            session.is_saving() || is_deferred,
+            session.has_unverified_permissions(),
+        ) {
             (true, true) => Some(gettext("Saving… File permissions may have changed.")),
             (true, false) => Some(gettext("Saving…")),
             (false, true) => Some(gettext("File permissions may have changed.")),
@@ -89,11 +95,14 @@ impl Window {
         label.set_visible(message.is_some());
     }
 
-    fn save_document(&self) {
+    pub(super) fn save_document(&self) {
         let Some(session) = self.session() else {
             return;
         };
-        if self.is_save_active() || !can_save(&session.borrow()) {
+        if self.is_destroyed() || self.is_save_active() || !can_save(&session.borrow()) {
+            return;
+        }
+        if self.defer_save_if_observing() {
             return;
         }
         let prepared = session.borrow_mut().prepare_save();
@@ -112,7 +121,7 @@ impl Window {
         });
     }
 
-    fn choose_destination(&self) {
+    pub(super) fn choose_destination(&self) {
         let Some(session) = self.session() else {
             return;
         };
@@ -126,6 +135,7 @@ impl Window {
             window.save_copy(&session).await;
             window.imp().is_choosing_destination.set(false);
             window.refresh_status();
+            window.resume_pending_observation();
         });
     }
 
@@ -207,6 +217,14 @@ impl Window {
         resource: &ResourceRef,
         target: SaveAsTarget,
     ) -> Result<SaveOutcome, SessionError> {
+        self.wait_for_observation().await;
+        if self.is_destroyed()
+            || !self
+                .session()
+                .is_some_and(|current| std::ptr::eq(current.as_ref(), session))
+        {
+            return Err(SessionError::SaveInterrupted);
+        }
         let job = session
             .borrow_mut()
             .prepare_save_as(resource.clone(), target)?;
@@ -237,12 +255,16 @@ impl Window {
         job: SaveJob,
     ) -> Result<SaveOutcome, SessionError> {
         let report = gio::spawn_blocking(move || job.run()).await.ok();
-        session.borrow_mut().finish_save(report)
+        let outcome = session.borrow_mut().finish_save(report);
+        self.refresh_status();
+        self.observe_after_save();
+        outcome
     }
 
     fn show_save_result(&self, result: Result<SaveOutcome, SessionError>) {
         self.refresh_status();
         match result {
+            Ok(SaveOutcome::Reloaded) => self.toast(gettext("Reloaded")),
             Ok(SaveOutcome::Saved) => self.toast(gettext("Saved")),
             Ok(SaveOutcome::WrittenWithWarning {
                 reason: PostWriteFailure::Content,
@@ -257,7 +279,7 @@ impl Window {
         }
     }
 
-    fn toast(&self, message: &str) {
+    pub(super) fn toast(&self, message: &str) {
         self.toast_overlay().add_toast(adw::Toast::new(message));
     }
 }

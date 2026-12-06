@@ -14,7 +14,9 @@ use envy::{
     domain::{edit::ConversionPolicy, history::EditRequest, redact::Redacted},
     infrastructure::gio_storage::GioStorage,
     services::{
-        document_service::{DocumentSession, SaveAsTarget, SaveOutcome, SessionError},
+        document_service::{
+            DocumentSession, ExternalChange, SaveAsTarget, SaveOutcome, SessionError,
+        },
         storage::{DocumentStorage, ResourceRef, StorageError},
     },
 };
@@ -211,7 +213,7 @@ fn symlink_document_and_dangling_save_as_are_refused() {
 }
 
 #[test]
-fn unobserved_disk_changes_require_review_before_overwrite() {
+fn unobserved_disk_changes_require_review_or_metadata_acceptance() {
     let initial = original();
     let external = format!("{SENTINEL}={}\n", SENTINEL.to_ascii_lowercase());
     for change in ["content", "chmod", "touch", "restored mtime", "rename"] {
@@ -255,15 +257,23 @@ fn unobserved_disk_changes_require_review_before_overwrite() {
             Err(SessionError::Storage(StorageError::Conflict)),
             "{change}"
         );
-        assert!(session.is_dirty() && session.can_undo() && session.is_conflicted());
+        assert!(session.is_dirty() && session.can_undo());
         assert!(session.document().unwrap().serialize() == edited);
-        let reviewed = session.external_snapshot().unwrap().version.clone();
-        check_saved(
-            session.overwrite_confirmed(&reviewed),
-            &session,
-            &root.0,
-            &[(&path, &edited)],
-        );
+        let result = if matches!(change, "chmod" | "touch" | "rename") {
+            assert_eq!(session.external_change(), ExternalChange::MetadataOnly);
+            let report = session.prepare_observation().unwrap().run();
+            assert_eq!(
+                session.accept_metadata_change(report),
+                Ok(ExternalChange::Unchanged)
+            );
+            check_disk(&root.0, &[(&path, expected.as_bytes())]);
+            session.save()
+        } else {
+            assert_eq!(session.external_change(), ExternalChange::Conflict);
+            let reviewed = session.external_snapshot().unwrap().version.clone();
+            session.overwrite_confirmed(&reviewed)
+        };
+        check_saved(result, &session, &root.0, &[(&path, &edited)]);
     }
 }
 

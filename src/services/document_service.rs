@@ -79,6 +79,8 @@ pub struct DocumentSession {
     storage: Arc<dyn DocumentStorage>,
     resource: ResourceRef,
     content: SessionContent,
+    generation: u64,
+    revision: u64,
     baseline: DiskVersion,
     capabilities: StorageCapabilities,
     external: Option<ReadSnapshot>,
@@ -94,6 +96,50 @@ pub struct DocumentSession {
 type Observation = (Result<ReadSnapshot, StorageError>, StorageCapabilities);
 
 #[must_use]
+pub struct ObservationJob {
+    storage: Arc<dyn DocumentStorage>,
+    resource: ResourceRef,
+}
+
+#[must_use]
+pub struct ObservationReport(Observation);
+
+impl ObservationJob {
+    pub fn run(self) -> ObservationReport {
+        let result = self.storage.read(&self.resource);
+        ObservationReport((result, self.storage.capabilities(&self.resource)))
+    }
+}
+
+#[must_use]
+pub struct ConflictSummaryJob {
+    local: SummaryContent,
+    disk: Redacted<Vec<u8>>,
+}
+
+enum SummaryContent {
+    Editable(EnvDocument),
+    Protected(Redacted<Vec<u8>>),
+}
+
+impl ConflictSummaryJob {
+    pub fn run(self) -> ConflictSummary {
+        let disk = self.disk.expose();
+        match self.local {
+            SummaryContent::Editable(local) => match parse(disk.clone()) {
+                Ok(disk) => compare_conflict(&local, &disk),
+                Err(_) => ConflictSummary::LinesOnly {
+                    differing_lines: count_differing_lines(&local.serialize(), disk),
+                },
+            },
+            SummaryContent::Protected(local) => ConflictSummary::LinesOnly {
+                differing_lines: count_differing_lines(local.expose(), disk),
+            },
+        }
+    }
+}
+
+#[must_use]
 pub struct SaveJob {
     storage: Arc<dyn DocumentStorage>,
     resource: ResourceRef,
@@ -105,6 +151,7 @@ enum SaveOperation {
         baseline: DiskVersion,
         is_conflicted: bool,
         has_external_content_change: bool,
+        has_history: bool,
         needs_baseline_recovery: bool,
         bytes: Option<Result<Vec<u8>, SessionError>>,
     },
@@ -158,6 +205,7 @@ impl SaveJob {
                 baseline,
                 is_conflicted,
                 has_external_content_change,
+                has_history,
                 needs_baseline_recovery,
                 bytes,
             } => {
@@ -202,7 +250,7 @@ impl SaveJob {
                         self.replace(baseline, capabilities, bytes)
                     }
                 } else {
-                    self.check_clean(baseline, is_conflicted)
+                    self.check_clean(baseline, is_conflicted || *has_history)
                 }
             }
             SaveOperation::Replace { expected, bytes } => self.replace_file(expected, bytes),
@@ -232,9 +280,9 @@ impl SaveJob {
         (snapshot, self.storage.capabilities(resource))
     }
 
-    fn check_clean(&self, baseline: &DiskVersion, is_conflicted: bool) -> SaveResult {
+    fn check_clean(&self, baseline: &DiskVersion, should_preserve_content: bool) -> SaveResult {
         let observation = self.observe(&self.resource);
-        let reread = if !is_conflicted
+        let reread = if !should_preserve_content
             && observation
                 .0
                 .as_ref()
@@ -398,6 +446,8 @@ impl DocumentSession {
             storage,
             resource,
             content,
+            generation: 0,
+            revision: 0,
             baseline: snapshot.version,
             capabilities,
             external: None,
@@ -453,24 +503,48 @@ impl DocumentSession {
     /// pending. Protected content or a disk snapshot with raw nodes permits
     /// only a byte-level line count.
     pub fn conflict_summary(&self) -> Option<ConflictSummary> {
+        self.prepare_conflict_summary().map(ConflictSummaryJob::run)
+    }
+
+    pub fn prepare_conflict_summary(&self) -> Option<ConflictSummaryJob> {
         let snapshot = self.external_snapshot()?;
         if !self.is_conflicted() && snapshot.version.hash == self.baseline.hash {
             return None;
         }
+        let local = match &self.content {
+            SessionContent::Editable(history) => {
+                SummaryContent::Editable(history.document().clone())
+            }
+            SessionContent::Protected(bytes) => SummaryContent::Protected(bytes.clone()),
+        };
+        Some(ConflictSummaryJob {
+            local,
+            disk: snapshot.bytes.clone(),
+        })
+    }
 
-        let disk = snapshot.bytes.expose();
-        if let Some(local) = self.document() {
-            return Some(match parse(disk.clone()) {
-                Ok(disk) => compare_conflict(local, &disk),
-                Err(_) => ConflictSummary::LinesOnly {
-                    differing_lines: count_differing_lines(&local.serialize(), disk),
-                },
-            });
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn external_change(&self) -> ExternalChange {
+        if self.is_missing() {
+            ExternalChange::Missing
+        } else if self.is_conflicted() {
+            ExternalChange::Conflict
+        } else if let Some(snapshot) = self.external_snapshot() {
+            if snapshot.version.hash == self.baseline.hash {
+                ExternalChange::MetadataOnly
+            } else {
+                ExternalChange::ReloadAvailable
+            }
+        } else {
+            ExternalChange::Unchanged
         }
-        self.protected_bytes()
-            .map(|local| ConflictSummary::LinesOnly {
-                differing_lines: count_differing_lines(local.expose(), disk),
-            })
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -532,36 +606,58 @@ impl DocumentSession {
     }
 
     pub fn apply(&mut self, request: EditRequest<'_>) -> Result<Option<EditCommand>, SessionError> {
-        self.editable_history()?
+        let result = self
+            .editable_history()?
             .apply(request)
-            .map_err(SessionError::Edit)
+            .map_err(SessionError::Edit)?;
+        self.record_edit(result.is_some());
+        Ok(result)
     }
 
     pub fn apply_batch<'a>(
         &mut self,
         requests: impl IntoIterator<Item = EditRequest<'a>>,
     ) -> Result<Option<EditCommand>, SessionError> {
-        self.editable_history()?
+        let result = self
+            .editable_history()?
             .apply_batch(requests)
-            .map_err(|_| SessionError::EditRejected)
+            .map_err(|_| SessionError::EditRejected)?;
+        self.record_edit(result.is_some());
+        Ok(result)
     }
 
     pub fn apply_paste(&mut self, paste: StagedPaste) -> Result<Option<EditCommand>, SessionError> {
-        self.editable_history()?
+        let result = self
+            .editable_history()?
             .commit_paste(paste)
-            .map_err(|_| SessionError::EditRejected)
+            .map_err(|_| SessionError::EditRejected)?;
+        self.record_edit(result.is_some());
+        Ok(result)
     }
 
     pub fn undo(&mut self) -> Result<bool, SessionError> {
-        self.editable_history()?
+        let result = self
+            .editable_history()?
             .undo()
-            .map_err(|_| SessionError::EditRejected)
+            .map_err(|_| SessionError::EditRejected)?;
+        self.record_edit(result);
+        Ok(result)
     }
 
     pub fn redo(&mut self) -> Result<bool, SessionError> {
-        self.editable_history()?
+        let result = self
+            .editable_history()?
             .redo()
-            .map_err(|_| SessionError::EditRejected)
+            .map_err(|_| SessionError::EditRejected)?;
+        self.record_edit(result);
+        Ok(result)
+    }
+
+    fn record_edit(&mut self, changed: bool) {
+        if changed {
+            self.revision += 1;
+            self.is_conflicted = self.is_conflicted();
+        }
     }
 
     fn editable_history(&mut self) -> Result<&mut EditHistory, SessionError> {
@@ -579,16 +675,32 @@ impl DocumentSession {
         Ok(())
     }
 
-    /// Read the current resource and update the session's external state.
-    /// T031 polling and monitor handlers should use this entry point.
-    pub fn refresh_external(&mut self) -> Result<ExternalChange, SessionError> {
+    pub fn prepare_observation(&self) -> Result<ObservationJob, SessionError> {
         self.ensure_idle()?;
-        let result = self.storage.read(&self.resource);
-        Ok(self.record_observation(result)?)
+        Ok(ObservationJob {
+            storage: Arc::clone(&self.storage),
+            resource: self.resource.clone(),
+        })
+    }
+
+    /// Apply a report from this resource in read order. The caller keeps
+    /// observation jobs and saves mutually exclusive.
+    pub fn observe_external_report(
+        &mut self,
+        report: ObservationReport,
+    ) -> Result<ExternalChange, SessionError> {
+        self.ensure_idle()?;
+        Ok(self.apply_observation(report.0)?)
+    }
+
+    /// Read the current resource and update the session's external state.
+    pub fn refresh_external(&mut self) -> Result<ExternalChange, SessionError> {
+        let report = self.prepare_observation()?.run();
+        self.observe_external_report(report)
     }
 
     /// Record a fresh result for this resource. Callers must supply observations
-    /// in read order. Prefer refresh_external for polling and monitor events.
+    /// in read order. Use a phased observation job for polling and monitor events.
     pub fn observe_external(
         &mut self,
         result: Result<ReadSnapshot, StorageError>,
@@ -647,48 +759,101 @@ impl DocumentSession {
     /// Perform the clean reload indicated by an observation. Recheck dirty
     /// state so an edit made after observation takes precedence. A reload
     /// replaces edit history, including undo and redo for already-saved edits.
+    /// Callers must apply the D-37 history rule themselves. The UI does so in
+    /// its `decide` policy.
     pub fn reload_if_clean(&mut self) -> Result<bool, SessionError> {
         self.ensure_idle()?;
-        if self.is_dirty()
-            || self.is_missing
-            || self.is_conflicted()
-            || self.needs_baseline_recovery
-            || self.permission_warning.is_some()
-        {
-            return Ok(false);
-        }
-        let Some(snapshot) = self.external.as_ref() else {
-            return Ok(false);
-        };
-        if snapshot.version.hash == self.baseline.hash {
+        if !self.can_reload_observed() {
             return Ok(false);
         }
         // Re-read so a delayed notification never installs a stale snapshot.
-        let snapshot = self
-            .storage
-            .read(&self.resource)
-            .map_err(|e| self.record_storage_error(e))?;
-        if snapshot.version.hash == self.baseline.hash {
-            self.record_observation(Ok(snapshot))?;
+        if self.observe_external_report(self.prepare_observation()?.run())?
+            == ExternalChange::Missing
+        {
+            return Err(StorageError::NotFound.into());
+        }
+        self.reload_observed_if_clean()
+    }
+
+    /// Callers must apply the D-37 history rule themselves. The UI does so in
+    /// its `decide` policy.
+    fn can_reload_observed(&self) -> bool {
+        self.external_change() == ExternalChange::ReloadAvailable
+            && !self.is_dirty()
+            && self.permission_warning.is_none()
+    }
+
+    /// Installs the snapshot just applied by the caller's observation job.
+    pub fn reload_observed_if_clean(&mut self) -> Result<bool, SessionError> {
+        self.ensure_idle()?;
+        if !self.can_reload_observed() {
             return Ok(false);
         }
-        self.install_reload(snapshot)?;
+        let Some(snapshot) = self.external.take() else {
+            return Ok(false);
+        };
+        self.install_reload(snapshot, self.capabilities)?;
         Ok(true)
     }
 
     /// Caller confirms discard before invoking this operation.
     pub fn reload_and_discard(&mut self) -> Result<(), SessionError> {
-        self.ensure_idle()?;
-        let snapshot = self
-            .storage
-            .read(&self.resource)
-            .map_err(|e| self.record_storage_error(e))?;
-        self.install_reload(snapshot)
+        let report = self.prepare_observation()?.run();
+        self.reload_and_discard_report(report)
     }
 
-    fn install_reload(&mut self, snapshot: ReadSnapshot) -> Result<(), SessionError> {
+    pub fn reload_and_discard_report(
+        &mut self,
+        ObservationReport((result, capabilities)): ObservationReport,
+    ) -> Result<(), SessionError> {
+        self.ensure_idle()?;
+        match result {
+            Ok(snapshot) => self.install_reload(snapshot, capabilities),
+            Err(error) => {
+                let _ = self.apply_observation((Err(error), capabilities));
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Accepts metadata from a fresh read without writing or replacing history.
+    pub fn accept_metadata_change(
+        &mut self,
+        report: ObservationReport,
+    ) -> Result<ExternalChange, SessionError> {
+        let change = self.observe_external_report(report)?;
+        if change == ExternalChange::ReloadAvailable {
+            self.is_conflicted = true;
+            return Ok(ExternalChange::Conflict);
+        }
+        if change == ExternalChange::MetadataOnly {
+            self.accept_observed_metadata()?;
+            return Ok(self.external_change());
+        }
+        Ok(change)
+    }
+
+    /// Use immediately after a metadata-only observation on a pristine session.
+    pub fn accept_observed_metadata(&mut self) -> Result<(), SessionError> {
+        self.ensure_idle()?;
+        if !self.needs_baseline_recovery
+            && self.permission_warning.is_none()
+            && self.external_change() == ExternalChange::MetadataOnly
+            && let Some(snapshot) = self.external.take()
+        {
+            self.accept_version(snapshot.version, self.capabilities);
+        }
+        Ok(())
+    }
+
+    fn install_reload(
+        &mut self,
+        snapshot: ReadSnapshot,
+        capabilities: StorageCapabilities,
+    ) -> Result<(), SessionError> {
         self.content = Self::load_content(snapshot.bytes)?;
-        let capabilities = self.storage.capabilities(&self.resource);
+        self.generation += 1;
+        self.revision += 1;
         self.accept_version(snapshot.version, capabilities);
         Ok(())
     }
@@ -750,6 +915,7 @@ impl DocumentSession {
             baseline: self.baseline.clone(),
             is_conflicted,
             has_external_content_change,
+            has_history: self.can_undo() || self.can_redo(),
             needs_baseline_recovery,
             bytes,
         }))
@@ -843,8 +1009,7 @@ impl DocumentSession {
                     if snapshot.version.hash == self.baseline.hash {
                         self.apply_observation((Ok(snapshot), capabilities))?;
                     } else {
-                        self.content = Self::load_content(snapshot.bytes)?;
-                        self.accept_version(snapshot.version, capabilities);
+                        self.install_reload(snapshot, capabilities)?;
                         return Ok(SaveOutcome::Reloaded);
                     }
                 }
@@ -900,8 +1065,7 @@ impl DocumentSession {
                 })
             }
             SaveResult::Conflict(observation) => {
-                self.is_conflicted =
-                    self.apply_observation(observation).is_ok() && self.external.is_some();
+                let _ = self.apply_observation(observation);
                 Err(StorageError::Conflict.into())
             }
             SaveResult::Failed(error, capabilities) => {

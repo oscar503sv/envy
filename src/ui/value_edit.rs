@@ -41,6 +41,10 @@ impl EditorView {
         let Some(session) = self.session() else {
             return;
         };
+        if session.borrow().generation() != bound.generation {
+            self.edit_toast(gettext("Edit discarded"));
+            return;
+        }
         let outcome = if self.is_read_only() {
             Err(SessionError::Protected)
         } else {
@@ -102,6 +106,7 @@ impl EditorView {
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("convert", adw::ResponseAppearance::Suggested);
 
+        self.track_conversion(&dialog);
         let response = dialog.choose_future(Some(&window));
         let editor = self.downgrade();
         let row = row.downgrade();

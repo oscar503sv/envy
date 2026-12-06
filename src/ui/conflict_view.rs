@@ -1,0 +1,695 @@
+use std::{
+    future::poll_fn,
+    task::{Poll, Waker},
+};
+
+use adw::prelude::*;
+use envy::{
+    domain::{
+        compare::{ConflictSummary, KeyChangeStatus},
+        redact::Redacted,
+    },
+    infrastructure::{
+        file_monitor::{CheckTrigger, FileMonitor},
+        gio_storage::portal_relative_path,
+    },
+    services::{
+        document_service::{ExternalChange, SessionError},
+        storage::{DiskVersion, ResourceRef},
+    },
+};
+use glib::subclass::prelude::ObjectSubclassIsExt;
+
+use super::{Cell, DocumentSession, Rc, RefCell, Window, gettext, glib, save};
+use crate::ui::assignment_row::gtk_safe;
+
+const MAX_REVIEW_KEYS: usize = 200;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Clear,
+    ReloadNow,
+    OfferReload,
+    AcceptMetadata,
+    OfferContinue,
+    Resolve,
+    SaveAs,
+}
+
+fn decide(
+    change: ExternalChange,
+    is_dirty: bool,
+    has_history: bool,
+    is_missing: bool,
+    is_conflicted: bool,
+    has_open_draft: bool,
+    trigger: CheckTrigger,
+) -> Action {
+    if is_missing || change == ExternalChange::Missing {
+        return Action::SaveAs;
+    }
+    if change == ExternalChange::Unchanged {
+        return Action::Clear;
+    }
+    if is_conflicted || change == ExternalChange::Conflict {
+        return Action::Resolve;
+    }
+    let requires_confirmation = has_history || has_open_draft || trigger == CheckTrigger::Poll;
+    match change {
+        ExternalChange::ReloadAvailable if is_dirty => Action::Resolve,
+        ExternalChange::ReloadAvailable if requires_confirmation => Action::OfferReload,
+        ExternalChange::ReloadAvailable => Action::ReloadNow,
+        ExternalChange::MetadataOnly if is_dirty || requires_confirmation => Action::OfferContinue,
+        ExternalChange::MetadataOnly => Action::AcceptMetadata,
+        _ => Action::Clear,
+    }
+}
+
+fn action_for(session: &DocumentSession, has_open_draft: bool, trigger: CheckTrigger) -> Action {
+    decide(
+        session.external_change(),
+        session.is_dirty(),
+        session.can_undo() || session.can_redo(),
+        session.is_missing(),
+        session.is_conflicted(),
+        has_open_draft,
+        trigger,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Request {
+    Check(CheckTrigger),
+    Reload { revision: u64 },
+    Continue,
+    Discard { revision: u64 },
+}
+
+impl Request {
+    fn is_check(self) -> bool {
+        matches!(self, Self::Check(_))
+    }
+
+    fn matches_revision(self, current: u64) -> bool {
+        match self {
+            Self::Reload { revision } | Self::Discard { revision } => revision == current,
+            _ => true,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ExternalState {
+    monitor: RefCell<Option<(ResourceRef, Option<FileMonitor>)>>,
+    is_reading: Cell<bool>,
+    is_destroyed: Cell<bool>,
+    pending: Cell<Option<Request>>,
+    should_save: Cell<bool>,
+    save_waiter: RefCell<Option<Waker>>,
+    is_resolving: Cell<bool>,
+    review: RefCell<Option<(ReviewKey, Redacted<String>)>>,
+}
+
+#[derive(PartialEq, Eq)]
+struct ReviewKey {
+    version: DiskVersion,
+    revision: u64,
+}
+
+impl ReviewKey {
+    fn current(session: &DocumentSession) -> Option<Self> {
+        Some(Self {
+            version: session.external_snapshot()?.version.clone(),
+            revision: session.revision(),
+        })
+    }
+}
+
+impl Window {
+    pub(super) fn install_external_actions(&self) {
+        self.connect_is_active_notify(|window| {
+            if window.is_active()
+                && let Some((resource, monitor)) = window.imp().external.monitor.borrow().as_ref()
+            {
+                if let Some(monitor) = monitor {
+                    monitor.poll_now();
+                } else if resource.uri().starts_with("file:") {
+                    window.queue_observation(Request::Check(CheckTrigger::Poll));
+                }
+            }
+        });
+        // GTK can destroy the native window while a dialog still owns a reference.
+        self.connect_unrealize(Self::stop_external_actions);
+        self.connect_destroy(Self::stop_external_actions);
+    }
+
+    fn stop_external_actions(&self) {
+        self.imp().external.is_destroyed.set(true);
+        self.reset_external_state();
+    }
+
+    pub(super) fn reset_external_state(&self) {
+        let state = &self.imp().external;
+        state.monitor.take();
+        state.pending.set(None);
+        state.review.take();
+        state.should_save.set(false);
+        if let Some(waiter) = state.save_waiter.take() {
+            waiter.wake();
+        }
+    }
+
+    pub(super) fn sync_monitor(&self, session: &DocumentSession) {
+        let state = &self.imp().external;
+        if state.is_destroyed.get() {
+            return;
+        }
+        let mut binding = state.monitor.borrow_mut();
+        if binding
+            .as_ref()
+            .is_none_or(|(resource, _)| resource != session.resource())
+        {
+            let resource = session.resource().clone();
+            let should_poll_periodically = gio::File::for_uri(resource.uri())
+                .path()
+                .is_some_and(|path| portal_relative_path(&path).is_some());
+            let weak = self.downgrade();
+            let monitor = FileMonitor::new(&resource, should_poll_periodically, move |trigger| {
+                if let Some(window) = weak.upgrade() {
+                    window.queue_observation(Request::Check(trigger));
+                }
+            })
+            .ok();
+            *binding = Some((resource, monitor));
+        }
+        if let Some((_, Some(monitor))) = binding.as_ref() {
+            monitor.set_polling_paused(session.is_saving() || self.has_deferred_save());
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_is_observing(&self) -> bool {
+        self.imp().external.is_reading.get()
+    }
+
+    pub(super) fn observe_after_save(&self) {
+        self.queue_observation(Request::Check(CheckTrigger::Poll));
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_monitor_observation(&self) {
+        self.queue_observation(Request::Check(CheckTrigger::Monitor));
+    }
+
+    pub(super) fn has_deferred_save(&self) -> bool {
+        self.imp().external.should_save.get()
+    }
+
+    pub(super) fn is_destroyed(&self) -> bool {
+        self.imp().external.is_destroyed.get()
+    }
+
+    fn has_open_draft(&self) -> bool {
+        self.imp()
+            .editor
+            .borrow()
+            .as_ref()
+            .is_some_and(|editor| editor.has_open_draft())
+    }
+
+    pub(super) fn defer_save_if_observing(&self) -> bool {
+        let state = &self.imp().external;
+        if state.is_reading.get() {
+            state.should_save.set(true);
+            self.refresh_status();
+            return true;
+        }
+        false
+    }
+
+    pub(super) async fn wait_for_observation(&self) {
+        let state = &self.imp().external;
+        poll_fn(|cx| {
+            if state.is_reading.get() && !state.is_destroyed.get() {
+                state.save_waiter.replace(Some(cx.waker().clone()));
+                Poll::Pending
+            } else {
+                state.save_waiter.take();
+                Poll::Ready(())
+            }
+        })
+        .await;
+    }
+
+    fn queue_observation(&self, request: Request) {
+        let state = &self.imp().external;
+        if state.is_destroyed.get() {
+            return;
+        }
+        if !request.is_check()
+            || state.pending.get().is_none()
+            || (request == Request::Check(CheckTrigger::Monitor)
+                && state.pending.get() == Some(Request::Check(CheckTrigger::Poll)))
+        {
+            state.pending.set(Some(request));
+        }
+        self.start_observation();
+    }
+
+    pub(super) fn resume_pending_observation(&self) {
+        self.start_observation();
+    }
+
+    fn start_observation(&self) {
+        let state = &self.imp().external;
+        if state.is_destroyed.get()
+            || state.is_reading.get()
+            || state.save_waiter.borrow().is_some()
+        {
+            return;
+        }
+        let Some(session) = self.session() else {
+            return;
+        };
+        let Some(request) = state.pending.get() else {
+            return;
+        };
+        let Ok(job) = session.borrow().prepare_observation() else {
+            return;
+        };
+        state.pending.set(None);
+        state.is_reading.set(true);
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let report = gio::spawn_blocking(move || job.run()).await;
+            let Some(window) = weak.upgrade() else { return };
+            let state = &window.imp().external;
+            state.is_reading.set(false);
+            if state.is_destroyed.get() {
+                return;
+            }
+            if window
+                .session()
+                .is_some_and(|current| Rc::ptr_eq(&current, &session))
+            {
+                if request.matches_revision(session.borrow().revision()) {
+                    let outcome =
+                        report
+                            .map_err(|_| SessionError::SaveInterrupted)
+                            .and_then(|report| {
+                                let mut session = session.borrow_mut();
+                                if session.permission_warning().is_some() && !request.is_check() {
+                                    session.observe_external_report(report)?;
+                                    return Ok(false);
+                                }
+                                match request {
+                                    Request::Check(_) | Request::Reload { .. } => {
+                                        session.observe_external_report(report)?;
+                                        window.apply_observation_policy(&mut session, request)
+                                    }
+                                    Request::Continue => {
+                                        session.accept_metadata_change(report)?;
+                                        Ok(false)
+                                    }
+                                    Request::Discard { .. } => {
+                                        session.reload_and_discard_report(report)?;
+                                        Ok(true)
+                                    }
+                                }
+                            });
+                    if matches!(outcome, Ok(true)) {
+                        window.toast(gettext("Reloaded"));
+                    } else if outcome.is_err() && !request.is_check() {
+                        window.toast(gettext("The file could not be read."));
+                    }
+                } else {
+                    window.toast(gettext("The document changed. Review the conflict again."));
+                }
+                window.refresh_status();
+            }
+            let waiter = state.save_waiter.borrow().clone();
+            if let Some(waiter) = waiter {
+                waiter.wake();
+            } else {
+                if state.should_save.replace(false) {
+                    window.save_document();
+                    window.refresh_status();
+                }
+                window.start_observation();
+            }
+        });
+    }
+
+    fn apply_observation_policy(
+        &self,
+        session: &mut DocumentSession,
+        request: Request,
+    ) -> Result<bool, SessionError> {
+        if session.permission_warning().is_some() {
+            return Ok(false);
+        }
+        let trigger = match request {
+            Request::Check(trigger) => trigger,
+            Request::Reload { .. } => CheckTrigger::Monitor,
+            _ => CheckTrigger::Poll,
+        };
+        match action_for(session, self.has_open_draft(), trigger) {
+            Action::ReloadNow => session.reload_observed_if_clean(),
+            Action::OfferReload if matches!(request, Request::Reload { .. }) => {
+                session.reload_observed_if_clean()
+            }
+            Action::AcceptMetadata => {
+                session.accept_observed_metadata()?;
+                Ok(false)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    pub(super) fn refresh_external_banner(&self, session: &DocumentSession) {
+        let action = action_for(session, self.has_open_draft(), CheckTrigger::Poll);
+        let (title, button) = if let Some(reason) = session.permission_warning() {
+            (
+                Some(save::post_write_warning(reason)),
+                Some(gettext("Acknowledge")),
+            )
+        } else {
+            let (title, button) = match action {
+                Action::SaveAs => (
+                    gettext("The file is no longer available"),
+                    gettext("Save As…"),
+                ),
+                Action::Resolve => (
+                    if session.is_dirty() {
+                        gettext("The file changed on disk and you have unsaved changes")
+                    } else {
+                        gettext("The file changed on disk and needs attention.")
+                    },
+                    gettext("Resolve…"),
+                ),
+                Action::OfferContinue | Action::AcceptMetadata => (
+                    gettext("The file changed on disk without content differences"),
+                    gettext("Continue"),
+                ),
+                Action::OfferReload | Action::ReloadNow => {
+                    (gettext("The file changed on disk"), gettext("Reload"))
+                }
+                Action::Clear => ("", ""),
+            };
+            (
+                (action != Action::Clear).then_some(title),
+                (action != Action::Clear).then_some(button),
+            )
+        };
+        let banner = self.banner();
+        banner.set_button_label(
+            if action == Action::SaveAs
+                && session.is_protected()
+                && session.permission_warning().is_none()
+            {
+                None
+            } else {
+                button
+            },
+        );
+        banner.set_sensitive(
+            !session.is_saving()
+                && !self.has_deferred_save()
+                && !self.imp().is_choosing_destination.get()
+                && !self.imp().external.is_resolving.get(),
+        );
+        if let Some(title) = title {
+            banner.set_title(title);
+        }
+        banner.set_revealed(title.is_some());
+    }
+
+    pub(super) fn activate_external_banner(&self) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        if self.is_save_active() || self.imp().external.is_resolving.get() {
+            return;
+        }
+        if session.borrow().permission_warning().is_some() {
+            session.borrow_mut().acknowledge_post_write_warning();
+            self.refresh_status();
+            self.observe_after_save();
+            return;
+        }
+        let action = action_for(&session.borrow(), self.has_open_draft(), CheckTrigger::Poll);
+        match action {
+            Action::OfferReload | Action::ReloadNow => {
+                let revision = session.borrow().revision();
+                self.queue_observation(Request::Reload { revision });
+            }
+            Action::OfferContinue | Action::AcceptMetadata => {
+                self.queue_observation(Request::Continue)
+            }
+            Action::SaveAs => self.choose_destination(),
+            Action::Resolve => {
+                self.imp().external.is_resolving.set(true);
+                self.refresh_status();
+                let window = self.clone();
+                glib::spawn_future_local(async move {
+                    window.resolve_conflict(&session).await;
+                    window.imp().external.is_resolving.set(false);
+                    window.refresh_status();
+                });
+            }
+            Action::Clear => {}
+        }
+    }
+
+    async fn resolve_conflict(&self, session: &RefCell<DocumentSession>) {
+        let dialog = adw::AlertDialog::new(Some(gettext("File Changed on Disk")), None);
+        dialog.add_responses(&[
+            ("cancel", gettext("Cancel")),
+            ("review", gettext("Review Changes")),
+            ("save-as", gettext("Save As…")),
+            ("discard", gettext("Reload and Discard")),
+        ]);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        match dialog.choose_future(Some(self)).await.as_str() {
+            "review" => self.review_changes(session).await,
+            "save-as" => self.choose_destination(),
+            "discard"
+                if self.confirm_discard().await
+                    && self.session().is_some_and(|current| {
+                        std::ptr::eq(current.as_ref(), session) && current.borrow().is_conflicted()
+                    }) =>
+            {
+                let revision = session.borrow().revision();
+                self.queue_observation(Request::Discard { revision });
+            }
+            _ => {}
+        }
+    }
+
+    async fn confirm_discard(&self) -> bool {
+        let dialog = adw::AlertDialog::new(
+            Some(gettext("Reload and Discard?")),
+            Some(gettext(
+                "Reloading the file will discard your unsaved changes.",
+            )),
+        );
+        dialog.add_responses(&[
+            ("cancel", gettext("Cancel")),
+            ("discard", gettext("Reload and Discard")),
+        ]);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.choose_future(Some(self)).await == "discard"
+    }
+
+    async fn review_changes(&self, session: &RefCell<DocumentSession>) {
+        let key = ReviewKey::current(&session.borrow());
+        let cached = self
+            .imp()
+            .external
+            .review
+            .borrow()
+            .as_ref()
+            .filter(|(cached_key, _)| Some(cached_key) == key.as_ref())
+            .map(|(_, body)| body.expose().clone());
+        let body = if let Some(body) = cached {
+            body
+        } else if let Some(key) = key {
+            let job = session.borrow().prepare_conflict_summary();
+            let Some(job) = job else { return };
+            let Ok(summary) = gio::spawn_blocking(move || job.run()).await else {
+                self.toast(gettext("The changes could not be reviewed."));
+                return;
+            };
+            if ReviewKey::current(&session.borrow()).as_ref() != Some(&key) {
+                self.toast(gettext(
+                    "The file changed again. Review the latest changes.",
+                ));
+                return;
+            }
+            let body = review_text(summary);
+            self.imp()
+                .external
+                .review
+                .replace(Some((key, Redacted::new(body.clone()))));
+            body
+        } else {
+            gettext("The disk version is unavailable for review.").to_owned()
+        };
+        let dialog = adw::AlertDialog::new(Some(gettext("Review Changes")), None);
+        let label = gtk::Label::new(Some(&body));
+        label.set_wrap(true);
+        label.set_xalign(0.0);
+        label.set_selectable(true);
+        let scrolled = gtk::ScrolledWindow::builder()
+            .max_content_height(320)
+            .propagate_natural_height(true)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&label)
+            .build();
+        dialog.set_extra_child(Some(&scrolled));
+        dialog.add_response("close", gettext("Close"));
+        dialog.set_default_response(Some("close"));
+        dialog.set_close_response("close");
+        dialog.choose_future(Some(self)).await;
+    }
+}
+
+fn review_text(summary: ConflictSummary) -> String {
+    use std::fmt::Write;
+
+    let (differing_lines, changes) = match summary {
+        ConflictSummary::Structured {
+            differing_lines,
+            changes,
+        } => (differing_lines, changes),
+        ConflictSummary::LinesOnly { differing_lines } => (differing_lines, Vec::new()),
+    };
+    let mut body = match differing_lines {
+        0 => gettext("No differing lines").to_owned(),
+        1 => gettext("1 differing line").to_owned(),
+        count => gettext("{count} differing lines").replace("{count}", &count.to_string()),
+    };
+    for change in changes.iter().take(MAX_REVIEW_KEYS) {
+        let status = match change.status {
+            KeyChangeStatus::Added => gettext("Added"),
+            KeyChangeStatus::Removed => gettext("Removed"),
+            KeyChangeStatus::Changed => gettext("Changed"),
+        };
+        let key = gtk_safe(change.key.expose());
+        let _ = write!(body, "\n{status} — {key}");
+    }
+    if changes.len() > MAX_REVIEW_KEYS {
+        body.push('\n');
+        let remaining = match changes.len() - MAX_REVIEW_KEYS {
+            1 => gettext("and 1 more key").to_owned(),
+            count => gettext("and {count} more keys").replace("{count}", &count.to_string()),
+        };
+        body.push_str(&remaining);
+    }
+    body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_policy_distinguishes_history_content_and_metadata() {
+        use ExternalChange::{Conflict, MetadataOnly, Missing, ReloadAvailable, Unchanged};
+
+        let cases = [
+            (Unchanged, true, true, false, false, Action::Clear),
+            (
+                ReloadAvailable,
+                false,
+                false,
+                false,
+                false,
+                Action::ReloadNow,
+            ),
+            (
+                ReloadAvailable,
+                false,
+                true,
+                false,
+                false,
+                Action::OfferReload,
+            ),
+            (ReloadAvailable, true, false, false, false, Action::Resolve),
+            (
+                MetadataOnly,
+                false,
+                false,
+                false,
+                false,
+                Action::AcceptMetadata,
+            ),
+            (
+                MetadataOnly,
+                false,
+                true,
+                false,
+                false,
+                Action::OfferContinue,
+            ),
+            (
+                MetadataOnly,
+                true,
+                false,
+                false,
+                false,
+                Action::OfferContinue,
+            ),
+            (MetadataOnly, false, true, false, true, Action::Resolve),
+            (Conflict, false, true, false, true, Action::Resolve),
+            (Conflict, true, true, true, true, Action::SaveAs),
+            (Missing, false, false, false, false, Action::SaveAs),
+        ];
+        for (change, dirty, history, missing, conflicted, expected) in cases {
+            assert_eq!(
+                decide(
+                    change,
+                    dirty,
+                    history,
+                    missing,
+                    conflicted,
+                    false,
+                    CheckTrigger::Monitor
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn drafts_and_polls_require_confirmation() {
+        for (change, automatic, offered) in [
+            (
+                ExternalChange::ReloadAvailable,
+                Action::ReloadNow,
+                Action::OfferReload,
+            ),
+            (
+                ExternalChange::MetadataOnly,
+                Action::AcceptMetadata,
+                Action::OfferContinue,
+            ),
+        ] {
+            for (trigger, has_draft, expected) in [
+                (CheckTrigger::Monitor, false, automatic),
+                (CheckTrigger::Monitor, true, offered),
+                (CheckTrigger::Poll, false, offered),
+                (CheckTrigger::Poll, true, offered),
+            ] {
+                assert_eq!(
+                    decide(change, false, false, false, false, has_draft, trigger),
+                    expected
+                );
+            }
+        }
+    }
+}
