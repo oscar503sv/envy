@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16** y **D-17** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-40 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17** y **D-41** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-41 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -381,6 +381,12 @@ Resultados:
 #### D-40 — Confirmación al eliminar una variable — **RESUELTA**
 - **Resolución (2026-12-06, usuario):** sin diálogo. Se elimina y aparece un toast «Variable eliminada» con el botón Deshacer, que usa el historial único de D-13 (ENV-T045). Ctrl+Z en la ventana llega con ENV-T046.
 
+
+<a id="d-41"></a>
+#### D-41 — Contenido mostrado al abrir un enlace simbólico — **RESUELTA**
+- **Contexto:** la primera versión de ENV-T043 abría el enlace en solo lectura con el contenido de su destino. La revisión de seguridad lo marcó como MEDIUM: un `.env` descargado puede apuntar a otro archivo de secretos legible por el usuario y mostrarlo sin que lo haya elegido, en contra de PRD §8.5 («una nueva selección autorizada») y TD §8.2 («no se sigue inadvertidamente»).
+- **Opciones:** (a) solo aviso, sin leer el destino; (b) vista previa en solo lectura.
+- **Resolución (2026-12-06, usuario):** (a). Abrir un enlace muestra una ventana de aviso sin contenido, con «Elegir destino…»; el destino solo se lee cuando el usuario lo elige en el selector, y entonces sigue el flujo normal de apertura.
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 
 | # | Documento | Sección | Cambio propuesto | Decisión |

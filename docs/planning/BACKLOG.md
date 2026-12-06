@@ -1621,6 +1621,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de QA y seguridad de ENV-T042 (2026-12-06):** si el archivo se sustituye por un symlink, la lectura falla, `external` queda vacío y el banner de conflicto desaparece; las ediciones siguen a salvo y el estado guía a Guardar como, pero falta un indicador visible del conflicto. Con el aviso de permisos activo, una petición Recargar, Continuar o Descartar se descarta sin aviso. Las URI que no son `file:` no tienen monitor ni sondeo al enfocar, así que no detectan cambios externos. Pendiente de probar a mano: ediciones externas con un editor y con un script, `touch`, `chmod`, borrar y recrear, symlink y Flatpak (solo temporizador).
 
+**Heredado de QA de ENV-T046 (2026-12-06):** falta la prueba manual de teclado de ENV-T046 en un escritorio real: Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y con y sin borrador, con el foco en una fila, en la búsqueda y en el editor multilínea; en CI no se puede sintetizar la pulsación física (el acelerador corre antes que el controlador de captura y `activate_history` reenvía la tecla al borrador). Un borrador abierto en una fila sin foco se descarta sin aviso al deshacer o rehacer, porque las filas se reconstruyen. El servicio sigue aceptando ediciones, undo y redo en memoria en una sesión de solo lectura; solo la UI lo impide (decisión pendiente de ENV-T037).
+
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
 
@@ -2152,6 +2154,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de QA de ENV-T047 (2026-12-06):** con la búsqueda activa, cada pulsación restaura la selección recorriendo el modelo filtrado (`filtered_position`, lineal): 20k filas ≈ 22 ms y 200k ≈ 330 ms por pulsación en debug. Medirlo en la línea base y optimizar si hace falta (por ejemplo, tope de filas del hallazgo de seguridad de T034/T036).
 
 **Heredado de la revisión de seguridad de ENV-T042 (2026-12-06):** la lectura y el hash de una observación ya corren en un worker, pero `install_reload` sigue parseando hasta 8 MiB en el hilo de GTK (`load_content`) y después se reconstruyen todas las filas; medirlo con el archivo de 8 MiB.
+
+**Heredado de QA de ENV-T046 (2026-12-06):** la medición pendiente del historial (nota del QA de ENV-T019: ciclos de insertar y deshacer crecen de forma cuadrática, 5000 ≈ 29 s, sin límite de profundidad) se mide aquí; decidir con datos si se limita la profundidad o se compacta.
 
 <a id="env-t075"></a>
 #### ENV-T075 — Endurecer en nativo con regresión completa y corrección de defectos
