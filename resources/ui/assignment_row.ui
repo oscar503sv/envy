@@ -6,8 +6,6 @@
     <property name="orientation">vertical</property>
     <child>
       <object class="AdwEntryRow" id="entry_row">
-        <property name="editable">False</property>
-        <property name="show-apply-button">False</property>
         <property name="use-markup">False</property>
       </object>
     </child>

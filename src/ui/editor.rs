@@ -29,6 +29,7 @@ pub(crate) struct AssignmentRow {
     pub(crate) key: Redacted<String>,
     pub(crate) value: Option<Redacted<String>>,
     pub(crate) line_count: usize,
+    pub(crate) is_export: bool,
 }
 
 /// A row's type, mirroring the document node kinds.
@@ -74,14 +75,6 @@ pub(crate) struct RowModel {
 impl RowModel {
     pub(crate) fn is_assignment(&self) -> bool {
         matches!(self.kind, RowKind::Assignment(_))
-    }
-
-    #[cfg_attr(
-        not(test),
-        allow(dead_code, reason = "editability is asserted by the row-model tests")
-    )]
-    pub(crate) fn is_editable(&self) -> bool {
-        matches!(&self.kind, RowKind::Assignment(assignment) if assignment.value.is_some())
     }
 }
 
@@ -132,12 +125,19 @@ fn assignment_row(
         .and_then(|bytes| std::str::from_utf8(bytes).ok())
         .and_then(|text| text.get(syntax.value_range.clone()))
         .map(|raw| decode(syntax.quote, raw));
-    let line_count = value.as_ref().map_or(0, |value| value.split('\n').count());
+    let line_count = value.as_ref().map_or(0, |value| line_count(value));
     AssignmentRow {
         key: syntax.key.clone(),
         value: value.map(Redacted::new),
         line_count,
+        is_export: syntax.is_export,
     }
+}
+
+/// CRLF counts as one break, like a lone CR or LF.
+fn line_count(value: &str) -> usize {
+    let crlf = value.matches("\r\n").count();
+    value.split(['\n', '\r']).count().saturating_sub(crlf)
 }
 
 fn raw_row(text: &str) -> RowKind {
@@ -246,7 +246,8 @@ mod imp {
                 };
                 list_item.set_child(Some(&EditorRow::new()));
             });
-            factory.connect_bind(|_, list_item| {
+            let weak = self.obj().downgrade();
+            factory.connect_bind(move |_, list_item| {
                 let Some(list_item) = list_item.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
@@ -256,7 +257,18 @@ mod imp {
                 let Some(row) = list_item.child().and_downcast::<EditorRow>() else {
                     return;
                 };
-                item.with_model(|model| row.bind_model(model));
+                if let Some(view) = weak.upgrade() {
+                    item.with_model(|model| row.bind_model(model, view.is_read_only()));
+                }
+            });
+            factory.connect_unbind(|_, list_item| {
+                if let Some(row) = list_item
+                    .downcast_ref::<gtk::ListItem>()
+                    .and_then(|item| item.child())
+                    .and_downcast::<EditorRow>()
+                {
+                    row.unbind();
+                }
             });
             self.list_view.set_factory(Some(&factory));
 
@@ -296,10 +308,15 @@ mod imp {
             let weak = self.obj().downgrade();
             let keys = gtk::EventControllerKey::new();
             keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-            keys.connect_key_pressed(move |_, keyval, _, _| {
+            keys.connect_key_pressed(move |_, keyval, _, modifiers| {
                 let Some(view) = weak.upgrade() else {
                     return glib::Propagation::Proceed;
                 };
+                if let Some(row) = view.focused_row()
+                    && row.handle_key(keyval, modifiers) == glib::Propagation::Stop
+                {
+                    return glib::Propagation::Stop;
+                }
                 if keyval != gtk::gdk::Key::Escape || !view.imp().search_bar.is_search_mode() {
                     return glib::Propagation::Proceed;
                 }
@@ -343,17 +360,24 @@ impl EditorView {
         *view.imp().session.borrow_mut() = Some(Rc::clone(&session));
 
         let session = session.borrow();
+        view.imp()
+            .is_read_only
+            .set(session.is_read_only() || session.is_protected());
+        view.refresh_status(&session);
         if let Some(document) = session.document() {
             view.apply_rows(&rows(document));
         }
-        view.refresh_status(&session);
         view
     }
 
     pub(super) fn refresh_status(&self, session: &DocumentSession) {
         let is_protected = session.is_protected();
         let is_read_only = session.is_read_only() || is_protected;
-        self.imp().is_read_only.set(is_read_only);
+        if self.imp().is_read_only.replace(is_read_only) != is_read_only
+            && let Some(document) = session.document()
+        {
+            self.apply_rows(&rows(document));
+        }
 
         let (label, icon) = match DocumentStatus::from_session(session) {
             DocumentStatus::Unchanged => (gettext("Unchanged"), "object-select-symbolic"),
@@ -385,7 +409,6 @@ impl EditorView {
         self.show_page(if is_protected { "protected" } else { "editor" });
     }
 
-    #[allow(dead_code, reason = "editing actions will check this restriction")]
     pub(crate) fn is_read_only(&self) -> bool {
         self.imp().is_read_only.get()
     }
@@ -395,27 +418,87 @@ impl EditorView {
         self.imp().status_label.text()
     }
 
-    /// Rebuilds the rows in place, keeping the scroll offset and selection.
-    #[allow(
-        dead_code,
-        reason = "document refreshes are wired by later editor tasks"
-    )]
-    pub(crate) fn refresh(&self, document: &EnvDocument) {
-        let adjustment = self.imp().scrolled.vadjustment();
-        let previous_scroll = adjustment.value();
-        let had_focus = self.imp().list_view.has_focus();
+    pub(super) fn session(&self) -> Option<Rc<RefCell<DocumentSession>>> {
+        self.imp().session.borrow().clone()
+    }
+
+    fn list_focus(&self) -> Option<gtk::Widget> {
+        let focus = self.root()?.focus()?;
+        let list = &*self.imp().list_view;
+        (focus == *list || focus.is_ancestor(list)).then_some(focus)
+    }
+
+    fn focused_row(&self) -> Option<EditorRow> {
+        let focus = self.list_focus()?;
+        focus.ancestor(EditorRow::static_type()).and_downcast()
+    }
+
+    /// Refreshes the row affected by a SetValue while keeping selection and focus.
+    pub(super) fn refresh(&self, document: &EnvDocument, edited_id: NodeId) {
+        let Some(node) = document.node(edited_id) else {
+            return;
+        };
+        let Some(store) = self.imp().store.borrow().clone() else {
+            return;
+        };
+        let Some(position) = (0..store.n_items()).find(|&position| {
+            store
+                .item(position)
+                .and_downcast::<RowItem>()
+                .and_then(|item| item.id())
+                == Some(edited_id)
+        }) else {
+            return;
+        };
+
+        let had_focus = self.list_focus().is_some();
+        let focused_id = self.focused_row().and_then(|row| row.id());
         let selected = self.selected_id();
-
-        let row_models = rows(document);
-        self.apply_rows(&row_models);
-
+        let updated = RowItem::from_model(&RowModel {
+            id: edited_id,
+            kind: row_kind(document, node),
+        });
+        store.splice(position, 1, &[updated]);
         self.select_visible(selected);
 
-        glib::idle_add_local_once(move || adjustment.set_value(previous_scroll));
-
         if had_focus {
-            self.imp().list_view.grab_focus();
+            let list = &*self.imp().list_view;
+            let id = focused_id.or(selected).unwrap_or(edited_id);
+            if let Some(position) = self.filtered_position(id) {
+                list.scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+                if let Some(row) = self.realized_row(id) {
+                    row.focus_field();
+                }
+            } else {
+                list.grab_focus();
+            }
         }
+    }
+
+    fn realized_row(&self, id: NodeId) -> Option<EditorRow> {
+        let mut child = self.imp().list_view.first_child();
+        while let Some(widget) = child {
+            if let Some(row) = widget.first_child().and_downcast::<EditorRow>()
+                && row.id() == Some(id)
+            {
+                return Some(row);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_first_row(&self) -> Option<EditorRow> {
+        let id = self
+            .imp()
+            .store
+            .borrow()
+            .as_ref()?
+            .item(0)
+            .and_downcast::<RowItem>()?
+            .id()?;
+        self.realized_row(id)
     }
 
     /// Shows the search bar and puts the caret in the query field.
@@ -600,6 +683,7 @@ mod tests {
                     let NodeKind::Assignment(syntax) = node.kind() else {
                         panic!("assignment row for a non-assignment node");
                     };
+                    assert!(assignment.is_export == syntax.is_export);
                     assert!(
                         assignment.key.expose() == syntax.key.expose(),
                         "fixture {name}: key"
@@ -608,9 +692,6 @@ mod tests {
                 RowKind::Comment { .. } => saw_comment = true,
                 RowKind::Blank => {}
                 RowKind::Raw { .. } => saw_raw = true,
-            }
-            if !model.is_assignment() {
-                assert!(!model.is_editable(), "fixture {name}: read-only row");
             }
         }
 
@@ -627,6 +708,14 @@ mod tests {
             "fixture {name}: counter matches rows"
         );
         (saw_comment, saw_raw)
+    }
+
+    #[test]
+    fn line_count_treats_crlf_as_one_break() {
+        assert!(line_count("") == 1);
+        assert!(line_count("a\r\nb") == 2);
+        assert!(line_count("a\rb\nc") == 3);
+        assert!(line_count("a\r\n\r\n") == 3);
     }
 
     #[test]

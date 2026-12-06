@@ -1,15 +1,31 @@
 //! Recycled GTK widgets for the editor's assignment and read-only rows.
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
-use envy::domain::document::NodeId;
+use envy::domain::{document::NodeId, redact::Redacted};
 use gtk::glib;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, TemplateChild};
 
-use super::editor::{AssignmentRow, RowKind, RowModel};
+use super::editor::{AssignmentRow, EditorView, RowKind, RowModel};
 use crate::i18n::gettext;
+
+pub(super) struct BoundValue {
+    pub(super) id: NodeId,
+    confirmed: Redacted<String>,
+    pub(super) is_converting: Cell<bool>,
+}
+
+impl BoundValue {
+    fn is_draft(&self, text: &str) -> bool {
+        self.confirmed.expose() != text
+    }
+}
 
 mod imp {
     use super::*;
@@ -17,6 +33,8 @@ mod imp {
     #[derive(Default, CompositeTemplate)]
     #[template(resource = "/io/github/oscar503sv/Envy/ui/assignment_row.ui")]
     pub struct EditorRow {
+        pub(super) id: Cell<Option<NodeId>>,
+        pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         #[template_child]
         pub(super) entry_row: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -42,7 +60,61 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for EditorRow {}
+    impl ObjectImpl for EditorRow {
+        fn constructed(&self) {
+            self.parent_constructed();
+            if let Some(delegate) = self.entry_row.delegate() {
+                delegate.set_enable_undo(false);
+            }
+
+            let weak = self.obj().downgrade();
+            self.entry_row.connect_apply(move |_| {
+                if let Some(row) = weak.upgrade() {
+                    row.confirm();
+                }
+            });
+            let weak = self.obj().downgrade();
+            self.entry_row.connect_entry_activated(move |_| {
+                if let Some(row) = weak.upgrade() {
+                    row.confirm();
+                }
+            });
+
+            let weak = self.obj().downgrade();
+            self.entry_row.connect_changed(move |entry| {
+                if let Some(row) = weak.upgrade()
+                    && row
+                        .imp()
+                        .value
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|bound| !bound.is_draft(entry.text().as_str()))
+                    && entry.shows_apply_button()
+                {
+                    entry.set_show_apply_button(false);
+                    entry.set_show_apply_button(true);
+                }
+            });
+
+            let focus = gtk::EventControllerFocus::new();
+            let weak = self.obj().downgrade();
+            focus.connect_leave(move |_| {
+                // Switching windows (for example, to copy a value from a
+                // password manager) does not leave the row; keep the draft.
+                if let Some(row) = weak.upgrade()
+                    && row
+                        .root()
+                        .and_downcast::<gtk::Window>()
+                        .is_some_and(|window| window.is_active())
+                    && row.discard_draft()
+                    && let Some(editor) = row.editor()
+                {
+                    editor.edit_toast(gettext("Edit discarded"));
+                }
+            });
+            self.entry_row.add_controller(focus);
+        }
+    }
     impl WidgetImpl for EditorRow {}
     impl BoxImpl for EditorRow {}
 }
@@ -58,9 +130,25 @@ impl EditorRow {
         glib::Object::new()
     }
 
-    pub(crate) fn bind_model(&self, model: &RowModel) {
+    pub(super) fn id(&self) -> Option<NodeId> {
+        self.imp().id.get()
+    }
+
+    pub(super) fn unbind(&self) {
+        self.imp().id.set(None);
+        self.imp().value.replace(None);
+        self.imp().entry_row.set_editable(false);
+        self.imp().entry_row.set_show_apply_button(false);
+        self.imp().entry_row.set_text("");
+    }
+
+    pub(crate) fn bind_model(&self, model: &RowModel, is_read_only: bool) {
+        self.unbind();
+        self.imp().id.set(Some(model.id));
         match &model.kind {
-            RowKind::Assignment(assignment) => self.show_assignment(assignment),
+            RowKind::Assignment(assignment) => {
+                self.show_assignment(model.id, assignment, is_read_only);
+            }
             RowKind::Comment { text } => self.show_text(text.expose(), gettext("Unmodified")),
             RowKind::Blank => self.show_text(gettext("Blank line"), gettext("Unmodified")),
             RowKind::Raw {
@@ -82,32 +170,145 @@ impl EditorRow {
         }
     }
 
-    fn show_assignment(&self, assignment: &AssignmentRow) {
+    fn show_assignment(&self, id: NodeId, assignment: &AssignmentRow, is_read_only: bool) {
+        let key = assignment.key.expose();
+        let title = if assignment.is_export {
+            Cow::Owned(format!("export {key}"))
+        } else {
+            Cow::Borrowed(key.as_str())
+        };
         let Some(value) = assignment.value.as_ref() else {
-            self.show_text(
-                &format!("{} =", assignment.key.expose()),
-                gettext("Value not editable"),
-            );
+            self.show_text(&format!("{title} ="), gettext("Value not editable"));
+            self.describe_read_only(&*self.imp().text_box);
             return;
         };
 
+        let entry = &*self.imp().entry_row;
         self.imp().text_box.set_visible(false);
-        self.imp().entry_row.set_visible(true);
-        self.imp()
-            .entry_row
-            .set_title(&gtk_safe(assignment.key.expose()));
-        self.imp().entry_row.set_editable(false);
+        entry.set_visible(true);
+        entry.set_title(&gtk_safe(&title));
+        let is_editable = can_edit_inline(Some(value.expose()), is_read_only);
+        entry.set_editable(is_editable);
+        entry.set_show_apply_button(false);
         let text = if assignment.line_count > 1 {
-            format!("{} {}", assignment.line_count, gettext("lines"))
+            Cow::Owned(format!("{} {}", assignment.line_count, gettext("lines")))
         } else {
-            value.expose().clone()
+            gtk_safe(value.expose())
         };
-        self.imp().entry_row.set_text(&gtk_safe(&text));
+        entry.set_text(&text);
+        if is_editable {
+            entry
+                .upcast_ref::<gtk::Widget>()
+                .reset_property(gtk::AccessibleProperty::Description);
+            self.imp().value.replace(Some(Rc::new(BoundValue {
+                id,
+                confirmed: value.clone(),
+                is_converting: Cell::new(false),
+            })));
+            entry.set_show_apply_button(true);
+        } else {
+            self.describe_read_only(entry.upcast_ref::<gtk::Widget>());
+        }
+    }
+
+    fn describe_read_only(&self, widget: &impl IsA<gtk::Accessible>) {
+        widget.update_property(&[gtk::accessible::Property::Description(gettext(
+            "Value not editable",
+        ))]);
+    }
+
+    fn editor(&self) -> Option<EditorView> {
+        self.ancestor(EditorView::static_type()).and_downcast()
+    }
+
+    pub(super) fn focus_field(&self) -> bool {
+        self.imp().value.borrow().is_some() && self.imp().entry_row.grab_focus_without_selecting()
+    }
+
+    pub(super) fn draft(&self) -> Option<(Rc<BoundValue>, Redacted<glib::GString>)> {
+        let bound = self.imp().value.borrow().clone()?;
+        let text = self.imp().entry_row.text();
+        bound
+            .is_draft(text.as_str())
+            .then(|| (bound, Redacted::new(text)))
+    }
+
+    pub(super) fn clear_draft(&self, bound: &BoundValue) {
+        let entry = &self.imp().entry_row;
+        entry.set_show_apply_button(false);
+        entry.set_text(bound.confirmed.expose());
+        entry.set_show_apply_button(true);
+    }
+
+    pub(super) fn keep_draft(&self, bound: &BoundValue, text: &str) {
+        // AdwEntryRow clears its pending indicator before emitting apply.
+        let entry = &self.imp().entry_row;
+        let position = entry.position();
+        self.clear_draft(bound);
+        entry.set_text(text);
+        entry.set_position(position);
+    }
+
+    pub(super) fn discard_draft(&self) -> bool {
+        if let Some((bound, _)) = self.draft()
+            && !bound.is_converting.get()
+        {
+            self.clear_draft(&bound);
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn handle_key(
+        &self,
+        key: gtk::gdk::Key,
+        modifiers: gtk::gdk::ModifierType,
+    ) -> glib::Propagation {
+        let control = gtk::gdk::ModifierType::CONTROL_MASK;
+        let shift = gtk::gdk::ModifierType::SHIFT_MASK;
+        let modifiers = modifiers & gtk::accelerator_get_default_mod_mask();
+        match (key.to_lower(), modifiers) {
+            (gtk::gdk::Key::Escape, _) if self.discard_draft() => glib::Propagation::Stop,
+            (gtk::gdk::Key::z, state) if state == control && self.discard_draft() => {
+                glib::Propagation::Stop
+            }
+            (gtk::gdk::Key::y, state) if state == control && self.draft().is_some() => {
+                glib::Propagation::Stop
+            }
+            (gtk::gdk::Key::z, state) if state == control | shift && self.draft().is_some() => {
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    }
+
+    fn confirm(&self) {
+        if let Some(editor) = self.editor()
+            && let Some((bound, text)) = self.draft()
+            && !bound.is_converting.get()
+        {
+            editor.confirm_value(self, &bound, text);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_activate(&self, text: &str) {
+        let entry = &self.imp().entry_row;
+        entry.set_text(text);
+        entry.emit_by_name::<()>("entry-activated", &[]);
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_entry(&self) -> &adw::EntryRow {
+        &self.imp().entry_row
     }
 
     fn show_text(&self, title: &str, status: &str) {
         self.imp().entry_row.set_visible(false);
         self.imp().text_box.set_visible(true);
+        self.imp()
+            .text_box
+            .reset_property(gtk::AccessibleProperty::Description);
         self.imp().title_label.set_text(&gtk_safe(title));
         self.imp().status_label.set_text(status);
     }
@@ -154,6 +355,13 @@ impl RowItem {
     }
 }
 
+fn can_edit_inline(value: Option<&str>, is_read_only: bool) -> bool {
+    !is_read_only
+        && value.is_some_and(|text| {
+            !text.contains(['\n', '\r']) && matches!(gtk_safe(text), Cow::Borrowed(_))
+        })
+}
+
 /// Longer row text is cut: a crafted file with one multi-megabyte line would
 /// otherwise stall Pango layout on the main thread.
 const MAX_ROW_TEXT_CHARS: usize = 2048;
@@ -184,6 +392,26 @@ mod tests {
 
     use super::super::editor::rows;
     use super::*;
+
+    #[test]
+    fn inline_editing_requires_a_short_gtk_safe_single_line_value() {
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+
+        assert!(can_edit_inline(Some(SENTINEL), false));
+        assert!(can_edit_inline(Some(""), false));
+        assert!(!can_edit_inline(Some(SENTINEL), true));
+        assert!(!can_edit_inline(None, false));
+        for invalid in ['\n', '\r', '\0'] {
+            assert!(!can_edit_inline(
+                Some(&format!("{SENTINEL}{invalid}")),
+                false
+            ));
+        }
+        assert!(!can_edit_inline(
+            Some(&SENTINEL.repeat(MAX_ROW_TEXT_CHARS)),
+            false,
+        ));
+    }
 
     #[test]
     fn gtk_safe_replaces_interior_nul() {

@@ -6,4 +6,5 @@ pub(crate) mod assignment_row;
 mod document_status;
 pub(crate) mod editor;
 mod key_search;
+mod value_edit;
 pub(crate) mod window;

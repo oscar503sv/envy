@@ -160,6 +160,7 @@ impl Window {
 
 #[cfg(test)]
 mod tests {
+    use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt, EntryRowExt};
     use envy::services::storage::{PostWriteFailure, fake::FakeSettings};
     use gtk::prelude::*;
 
@@ -260,8 +261,12 @@ mod tests {
         let (storage, protected) = open(bytes);
         window.show_document(Rc::new(RefCell::new(protected)));
         assert!(!banner.is_revealed());
-        let editor = window.imp().editor.borrow();
-        let editor = editor.as_ref().expect("protected editor");
+        let editor = window
+            .imp()
+            .editor
+            .borrow()
+            .clone()
+            .expect("protected editor");
         assert!(editor.is_read_only());
         assert!(
             editor.status_text() == gettext("Read-only. Structured editing requires valid UTF-8.")
@@ -272,5 +277,120 @@ mod tests {
             .expect("editor pages");
         assert!(pages.visible_child_name().as_deref() == Some("protected"));
         assert!(storage.replace_calls() == 0);
+        check_inline_value_editing(&window);
+    }
+
+    fn check_inline_value_editing(window: &Window) {
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+        use gtk::gdk::{Key, ModifierType};
+
+        let source = format!("DEBUG=true\r\n# {SENTINEL}\r\n");
+        let (storage, session) = open(source.as_bytes());
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        window.present();
+
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        let row = editor.test_first_row().expect("assignment row");
+        let entry = row.test_entry();
+        assert!(entry.is_editable() && entry.shows_apply_button());
+        assert!(
+            entry
+                .delegate()
+                .is_some_and(|delegate| !delegate.enables_undo())
+        );
+        assert!(row.focus_field());
+
+        entry.set_text(SENTINEL);
+        assert!(row.handle_key(Key::Escape, ModifierType::empty()) == glib::Propagation::Stop);
+        assert!(entry.text() == "true");
+        entry.set_text(SENTINEL);
+        assert!(
+            row.handle_key(
+                Key::z,
+                ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK
+            ) == glib::Propagation::Stop
+        );
+        assert!(row.handle_key(Key::y, ModifierType::CONTROL_MASK) == glib::Propagation::Stop);
+        assert!(entry.text() == SENTINEL);
+        assert!(row.handle_key(Key::z, ModifierType::CONTROL_MASK) == glib::Propagation::Stop);
+        assert!(entry.text() == "true");
+        assert!(row.handle_key(Key::z, ModifierType::CONTROL_MASK) == glib::Propagation::Proceed);
+        assert!(!session.borrow().can_undo());
+
+        let conversion_draft = format!(" {SENTINEL}");
+        let delegate = entry.delegate().expect("editable delegate");
+        entry.set_text(&conversion_draft);
+        for _ in 0..2 {
+            delegate.emit_by_name::<()>("activate", &[]);
+            drain_ui_events();
+            let dialog = window.visible_dialog().expect("conversion dialog");
+            assert!(entry.text() == conversion_draft);
+            assert!(!session.borrow().is_dirty() && !session.borrow().can_undo());
+            assert!(dialog.close());
+            drain_ui_events();
+            assert!(entry.text() == conversion_draft);
+            assert!(row.focus_field());
+        }
+
+        row.test_activate("false");
+        let expected = format!("DEBUG=false\r\n# {SENTINEL}\r\n");
+        assert!(session.borrow().document().expect("document").serialize() == expected.as_bytes());
+        assert!(editor.status_text() == gettext("Modified"));
+        let row = editor.test_first_row().expect("refreshed assignment row");
+        assert!(row.test_entry().text() == "false");
+        let focus = gtk::prelude::RootExt::focus(window).expect("focused widget");
+        assert!(focus.is_ancestor(row.test_entry()));
+        row.test_entry().set_text(SENTINEL);
+        gtk::prelude::RootExt::set_focus(window, None::<&gtk::Widget>);
+        // Headless displays may never activate the window; an inactive window
+        // must keep the draft, an active one must discard it.
+        if window.is_active() {
+            assert!(row.test_entry().text() == "false");
+        } else {
+            assert!(row.test_entry().text() == SENTINEL);
+            assert!(row.discard_draft());
+            assert!(row.test_entry().text() == "false");
+        }
+
+        assert!(session.borrow_mut().undo() == Ok(true));
+        assert!(!session.borrow().can_undo());
+
+        let row = editor
+            .test_first_row()
+            .expect("assignment row before conversion");
+        row.test_activate(&conversion_draft);
+        drain_ui_events();
+        let dialog = window.visible_dialog().expect("conversion dialog");
+        dialog
+            .downcast::<adw::AlertDialog>()
+            .expect("alert dialog")
+            .emit_by_name::<()>("response", &[&"convert"]);
+        drain_ui_events();
+        let converted = format!("DEBUG=\"{conversion_draft}\"\r\n# {SENTINEL}\r\n");
+        assert!(session.borrow().document().expect("document").serialize() == converted.as_bytes());
+        assert!(session.borrow_mut().undo() == Ok(true));
+        assert!(!session.borrow().can_undo());
+
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        storage
+            .configure(session.borrow().resource(), settings)
+            .expect("set read-only");
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.refresh_status();
+        assert!(editor.is_read_only());
+        let row = editor.test_first_row().expect("read-only assignment row");
+        assert!(!row.test_entry().is_editable());
+        assert!(!row.test_entry().shows_apply_button());
+    }
+
+    fn drain_ui_events() {
+        let context = glib::MainContext::default();
+        for _ in 0..100 {
+            if !context.iteration(false) {
+                break;
+            }
+        }
     }
 }

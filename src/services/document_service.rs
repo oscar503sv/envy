@@ -5,7 +5,7 @@ use std::{fmt, sync::Arc};
 use crate::domain::{
     compare::{ConflictSummary, compare_conflict, count_differing_lines},
     document::EnvDocument,
-    edit::EditCommand,
+    edit::{EditCommand, EditError},
     history::{EditHistory, EditRequest},
     parser::parse,
     paste::StagedPaste,
@@ -25,6 +25,8 @@ pub enum SessionError {
     Protected,
     #[error("document edit was rejected")]
     EditRejected,
+    #[error(transparent)]
+    Edit(#[from] EditError),
     #[error("document validation failed")]
     InvalidDocument,
     #[error("a save is in progress")]
@@ -532,7 +534,7 @@ impl DocumentSession {
     pub fn apply(&mut self, request: EditRequest<'_>) -> Result<Option<EditCommand>, SessionError> {
         self.editable_history()?
             .apply(request)
-            .map_err(|_| SessionError::EditRejected)
+            .map_err(SessionError::Edit)
     }
 
     pub fn apply_batch<'a>(

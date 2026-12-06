@@ -51,6 +51,53 @@ fn change(storage: &FakeStorage, session: &DocumentSession, content: &[u8]) -> R
 }
 
 #[test]
+fn value_conversion_requires_explicit_confirmation() {
+    let (_, mut session) = open();
+    let id = session.document().unwrap().nodes().first().unwrap().id();
+    let value = format!(" {SENTINEL}");
+    let request = |policy| EditRequest::SetValue {
+        node_id: id,
+        value: Redacted::new(value.as_str()),
+        policy,
+    };
+
+    assert!(matches!(
+        session.apply(request(ConversionPolicy::Reject)),
+        Err(SessionError::Edit(EditError::NeedsConversion(_)))
+    ));
+    assert!(bytes(&session) == ORIGINAL);
+    assert!(!session.is_dirty() && !session.can_undo());
+
+    assert!(matches!(
+        session.apply(request(ConversionPolicy::ConvertToDouble)),
+        Ok(Some(EditCommand::SetValue { node_id, .. })) if node_id == id
+    ));
+    let expected = format!("A=\"{value}\"\n");
+    assert!(bytes(&session) == expected.as_bytes());
+    assert!(session.is_dirty());
+    assert!(session.undo() == Ok(true));
+    assert!(bytes(&session) == ORIGINAL);
+    assert!(!session.is_dirty() && !session.can_undo());
+}
+
+#[test]
+fn nul_value_is_unrepresentable() {
+    let (_, mut session) = open();
+    let id = session.document().unwrap().nodes().first().unwrap().id();
+    let value = format!("{SENTINEL}\0");
+    assert!(matches!(
+        session.apply(EditRequest::SetValue {
+            node_id: id,
+            value: Redacted::new(value.as_str()),
+            policy: ConversionPolicy::Reject,
+        }),
+        Err(SessionError::Edit(EditError::Unrepresentable))
+    ));
+    assert!(bytes(&session) == ORIGINAL);
+    assert!(!session.is_dirty() && !session.can_undo());
+}
+
+#[test]
 fn external_identical_keeps_baseline_and_local_edits() {
     for dirty in [false, true] {
         let (storage, mut session) = open();
