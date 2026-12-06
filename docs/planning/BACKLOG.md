@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 45 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 46 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T038, ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1191,15 +1191,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T037 |
 | Bloquea a | ENV-T048, ENV-T053 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs |
 
 **Descripción.** GtkTextView dentro de una fila expandible con ajuste de línea y altura máxima con desplazamiento; misma política de confirmación; resumen de número de líneas cuando está plegada.
 
 **Criterios de aceptación**
-- [ ] Editar un valor multilínea conserva comillas y terminadores del resto del archivo.
-- [ ] La fila no expande toda la ventana con valores largos.
+- [x] Editar un valor multilínea conserva comillas y terminadores del resto del archivo.
+- [x] La fila no expande toda la ventana con valores largos.
 
 **Pruebas:** Prueba manual con quoted-multiline.env.
 
