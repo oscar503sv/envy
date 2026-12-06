@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-05):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28** y **D-33** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39** y **D-40** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14 y D-37 a D-40 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -358,6 +358,24 @@ Resultados:
 - **Contexto:** ENV-T070 pide capturar los logs de `tracing` a nivel TRACE, pero al llegar a S06 el núcleo no usa `tracing` ni ningún sistema de logs: no es dependencia y no hay llamadas.
 - **Opciones:** (a) auditar sin `tracing`, con las salidas que sí existen y un candado contra logs nuevos; (b) introducir `tracing` ahora e instrumentar el núcleo; (c) posponer ENV-T070 hasta T075.
 - **Resolución (2026-11-29, usuario):** (a). ENV-T070 prueba con el centinela el `Display`/`Debug` de todos los errores y tipos públicos, los mensajes de panic y los logs de GLib/GIO capturados con un escritor de logs. Añade un candado: `disallowed-macros` de Clippy contra `print!`, `eprintln!`, `dbg!` y similares en `src/`, y una prueba que falla si aparece `tracing` o `log` como dependencia sin revisar esta auditoría. `tracing` se introducirá más adelante con su propia revisión de privacidad.
+
+<a id="d-37"></a>
+#### D-37 — Recarga externa con la sesión limpia — **RESUELTA**
+- **Contexto:** PRD §7.3 pide recargar solo y avisar con «Recargado»; D-13 pide conservar el historial hasta que el usuario acepte recargar (ENV-T042).
+- **Resolución (2026-12-06, usuario):** según el historial. Sin historial (no hay nada que deshacer ni rehacer desde que se abrió o recargó): recarga automática y toast «Recargado». Con historial: banner «El archivo cambió en disco» con el botón Recargar; al aceptar empieza un historial nuevo.
+
+<a id="d-38"></a>
+#### D-38 — Cambio externo solo de metadatos con cambios sin guardar — **RESUELTA**
+- **Contexto:** con ediciones sin guardar, un `touch` o `chmod` deja el contenido idéntico pero cambia la versión del disco, y el siguiente guardado acaba en conflicto. D-14 no ofrece sobrescribir.
+- **Resolución (2026-12-06, usuario):** banner «El archivo cambió en disco sin diferencias de contenido» con el botón Continuar. Al pulsarlo se vuelve a leer el archivo, se comprueba que el hash sigue igual que la línea base y se adopta esa versión como nueva base. Es una aceptación explícita del usuario, así que no contradice D-19.6, y nunca se escribe sobre contenido que el usuario no ha visto. Si el contenido cambió entretanto, se trata como un conflicto normal.
+
+<a id="d-39"></a>
+#### D-39 — Clave repetida al agregar una variable — **RESUELTA**
+- **Resolución (2026-12-06, usuario):** se permite. La variable se agrega al final y el diálogo muestra un aviso no bloqueante «Esta clave ya existe» (ENV-T045).
+
+<a id="d-40"></a>
+#### D-40 — Confirmación al eliminar una variable — **RESUELTA**
+- **Resolución (2026-12-06, usuario):** sin diálogo. Se elimina y aparece un toast «Variable eliminada» con el botón Deshacer, que usa el historial único de D-13 (ENV-T045). Ctrl+Z en la ventana llega con ENV-T046.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 
