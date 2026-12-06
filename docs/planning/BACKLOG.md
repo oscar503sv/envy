@@ -1191,7 +1191,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T037 |
 | Bloquea a | ENV-T048, ENV-T053 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs |
 
@@ -1373,6 +1373,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de QA de ENV-T040 (2026-12-06):** mientras se guarda, cerrar la ventana y Ctrl+Q se ignoran sin aviso (solo queda la etiqueta «Saving…»); al implementar la protección de cierre, explicar por qué no se cierra. El guardado no tiene tiempo límite: un sistema de archivos bloqueado (FUSE, red) dejaría la ventana sin poder cerrarse; definir una política para ese caso.
 
+**Heredado de la QA de ENV-T038 (2026-12-06):** Ctrl+S con un borrador sin confirmar (de una línea o multilínea) guarda el documento sin ese borrador y muestra «Saved», aunque el borrador sigue en el campo; si después el foco sale de la fila, se descarta con el toast. Interpretamos que el «Guardar» del editor multilínea de D-13 es su botón de aplicar (implementado como «Apply» y Ctrl+Enter). Al cerrar la ventana y al guardar, decidir con el usuario si un borrador pendiente se confirma, se avisa o se descarta, y que el toast no diga «Saved» si queda un borrador fuera.
+
 <a id="env-t045"></a>
 #### ENV-T045 — Implementar agregar y eliminar asignaciones en la UI
 
@@ -1429,6 +1431,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T037 (2026-12-06):** Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y con un borrador los consume el controlador de teclas en captura de `EditorView` (`EditorRow::handle_key`): el primer Ctrl+Z revierte el borrador y, sin borrador, el evento se propaga. `win.undo`/`win.redo` deben respetar ese orden. Después de deshacer o rehacer hay que refrescar las filas afectadas, porque la UI no lo hace hoy y mostraría valores viejos. Ojo con el `NodeId` de un `InsertAssignment` deshecho. El bloqueo de solo lectura solo existe en la UI (`EditorView::is_read_only`); `DocumentSession::apply` acepta ediciones en memoria en una sesión de solo lectura. Decidir si el servicio debe rechazarlas (`SessionError::ReadOnly`). La rama «ventana activa: salir de la fila descarta el borrador y muestra un toast» solo se ejercita en un escritorio real; en CI (xvfb sin gestor de ventanas) la ventana nunca se activa.
 
+**Heredado de la QA de ENV-T038 (2026-12-06):** el estado desplegado de las filas multilínea vive en `EditorView::expanded` (por `NodeId`) y solo se poda en `apply_rows`. Al eliminar asignaciones o al deshacer una inserción, quitar los ids que ya no existen.
+
 <a id="env-t047"></a>
 #### ENV-T047 — Implementar la búsqueda de variables por clave
 
@@ -1477,6 +1481,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] La interfaz no promete cifrado ni borrado de memoria.
 
 **Pruebas:** Prueba manual con Orca; test unitario de la clasificación ya en T022.
+
+**Heredado de la revisión de seguridad de ENV-T038 (2026-12-06):** el `GtkTextBuffer` de una fila multilínea se rellena con el valor aunque la fila esté plegada (`MultilineEditor::bind`). Al ocultar secretos, rellenarlo solo al desplegar o revelar, y comprobar con Accerciser que una fila plegada no expone el valor por AT-SPI. Ctrl+F con un borrador abierto mueve el foco a la búsqueda y descarta el borrador con el toast, como pide la especificación; revisarlo en el pulido de UX.
 
 <a id="env-t049"></a>
 #### ENV-T049 — Implementar copiar valor y copiar documento
@@ -1608,6 +1614,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 ### E6 — Workspace
 
 **Heredado de QA de ENV-T040 (2026-12-06):** Guardar como sobre un archivo existente pide confirmación dos veces: la del selector de GTK/portal y la de Envy (que usa creación exclusiva y pregunta al fallar). Es seguro; decidir en la integración si se deja una sola.
+
+**Heredado de ENV-T038 (2026-12-06):** el editor multilínea convierte en LF cualquier CR que el usuario escriba o pegue (`normalize_draft`), coherente con la normalización del pegado de SYNTAX §2 regla 5. Por eso un CR decodificado no se puede introducir desde la UI, y los valores con un `\r` escapado se muestran en solo lectura. Pendiente de probar a mano en GNOME: Enter con teclado real, orden de Tab (texto → Apply → fila siguiente), pegar CRLF desde el portapapeles, el toast de descarte, el anuncio del estado desplegado con Orca y el desplazamiento con la rueda dentro de la altura máxima. En CI, libadwaita 1.5 bajo xvfb nunca termina de cerrar un diálogo y deja su ventana sin foco: las pruebas de GTK usan una ventana nueva después de un diálogo.
 
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
