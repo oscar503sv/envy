@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: Install GLib, GTK and libadwaita development files
         # The Rust bindings locate the native libraries with pkg-config.
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev acl
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev acl xvfb xauth
       - name: Install pinned Rust toolchain
         # rustup >= 1.28 no longer installs the active toolchain on `show`.
         run: rustup toolchain install
@@ -51,7 +51,9 @@ jobs:
       - name: Run tests
         env:
           ENVY_REQUIRE_FIXTURES: acl
-        run: cargo test --locked --all-targets
+          # GTK widget tests skip without a display unless this is set.
+          ENVY_REQUIRE_DISPLAY: "1"
+        run: xvfb-run --auto-servernum cargo test --locked --all-targets
       - name: Run documentation tests
         run: cargo test --locked --doc
 
