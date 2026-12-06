@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 44 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 45 de 88 tareas en `Done`: S01–S07 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S08: ENV-T037, ENV-T040 y ENV-T047. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1160,16 +1160,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T039, ENV-T016, ENV-T014 |
 | Bloquea a | ENV-T038, ENV-T046 |
 | Sprint propuesto | S08 (2027-01-11 → 2027-01-15) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/editor.rs |
 
 **Descripción.** La edición de la fila se confirma como un SetValue según la política de T039. NeedsConversion abre un AdwAlertDialog que ofrece convertir el estilo o cancelar; Unrepresentable se rechaza con mensaje; valores no editables se muestran en solo lectura.
 
 **Criterios de aceptación**
-- [ ] Editar DEBUG=true a false cambia solo esos bytes al guardar.
-- [ ] Un valor no representable nunca se guarda sin confirmación de conversión.
-- [ ] El estado pasa a Modificado tras confirmar la edición.
+- [x] Editar DEBUG=true a false cambia solo esos bytes al guardar.
+- [x] Un valor no representable nunca se guarda sin confirmación de conversión (la conversión a comillas dobles exige el diálogo; un NUL se rechaza en el servicio).
+- [x] El estado pasa a Modificado tras confirmar la edición.
 
 **Pruebas:** Prueba manual con fixtures de cada estilo; tests de servicio ya cubren bytes.
 
