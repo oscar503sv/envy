@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use adw::prelude::AdwDialogExt;
+use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt};
 use envy::domain::{
     codec::decode,
     document::{EnvDocument, EnvNode, NodeId, NodeKind},
@@ -12,7 +12,10 @@ use envy::domain::{
     redact::Redacted,
     syntax::AssignmentSyntax,
 };
-use envy::services::{document_service::DocumentSession, storage::StorageError};
+use envy::services::{
+    document_service::{DocumentSession, SessionError},
+    storage::StorageError,
+};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -299,6 +302,12 @@ mod imp {
                 }
             });
 
+            // D-13 keeps one history; a local query undo would make Ctrl+Z
+            // depend on whether the document has history.
+            if let Some(delegate) = self.search_entry.delegate() {
+                delegate.set_enable_undo(false);
+            }
+
             // GtkSearchEntry's "search-changed" is delayed for I/O-backed
             // searches; filtering in memory is cheap and should feel immediate.
             let weak = self.obj().downgrade();
@@ -534,6 +543,72 @@ impl EditorView {
         focus.ancestor(EditorRow::static_type()).and_downcast()
     }
 
+    pub(super) fn activate_history(&self, is_redo: bool) {
+        let focused = self.focused_row();
+        // Application accelerators can run before the editor's capture controller.
+        if let Some(row) = &focused {
+            let control = gtk::gdk::ModifierType::CONTROL_MASK;
+            let key = if is_redo {
+                gtk::gdk::Key::y
+            } else {
+                gtk::gdk::Key::z
+            };
+            if row.handle_key(key, control) == glib::Propagation::Stop {
+                return;
+            }
+        }
+        let Some(session) = self.session() else {
+            return;
+        };
+        {
+            let session = session.borrow();
+            if session.is_read_only() || session.is_protected() || session.is_saving() {
+                return;
+            }
+        }
+        if self.replay_history(&session, is_redo).is_err() {
+            self.edit_toast(if is_redo {
+                gettext("The edit could not be redone")
+            } else {
+                gettext("The edit could not be undone")
+            });
+        }
+    }
+
+    pub(super) fn replay_history(
+        &self,
+        session: &RefCell<DocumentSession>,
+        is_redo: bool,
+    ) -> Result<(), SessionError> {
+        let focused = self.focused_row();
+        let selected = self.selected_id().or_else(|| focused.as_ref()?.id());
+        let neighbor = selected.and_then(|id| self.adjacent_id(id));
+        let scroll = self.scroll_value();
+        let changed = {
+            let mut session = session.borrow_mut();
+            if is_redo {
+                session.redo()
+            } else {
+                session.undo()
+            }
+        }?;
+        if changed {
+            self.rebuild_rows(session.borrow().document());
+            let selected = selected
+                .filter(|&id| self.filtered_position(id).is_some())
+                .or(neighbor);
+            self.select_visible(selected);
+            if focused.is_some() {
+                self.focus_row_when_realized(selected);
+            }
+            self.restore_scroll(scroll);
+            if let Some(window) = self.edit_window() {
+                window.refresh_status();
+            }
+        }
+        Ok(())
+    }
+
     /// Refreshes the row affected by a SetValue while keeping selection and focus.
     pub(super) fn refresh(&self, document: &EnvDocument, edited_id: NodeId) {
         let Some(node) = document.node(edited_id) else {
@@ -597,9 +672,13 @@ impl EditorView {
     }
 
     pub(super) fn track_deletion_toast(&self, toast: &adw::Toast) {
-        let previous = self.imp().deletion_toast.replace(toast.downgrade());
-        if let Some(previous) = previous.upgrade() {
-            previous.dismiss();
+        self.dismiss_deletion_toast();
+        *self.imp().deletion_toast.borrow_mut() = toast.downgrade();
+    }
+
+    pub(super) fn dismiss_deletion_toast(&self) {
+        if let Some(toast) = self.imp().deletion_toast.take().upgrade() {
+            toast.dismiss();
         }
     }
 
@@ -639,15 +718,15 @@ impl EditorView {
     /// The row that should keep the selection after `id` disappears: the one
     /// above it when possible, otherwise the one below.
     pub(super) fn adjacent_id(&self, id: NodeId) -> Option<NodeId> {
-        let store = self.imp().store.borrow().clone()?;
-        let ids: Vec<NodeId> = (0..store.n_items())
-            .filter_map(|position| store.item(position).and_downcast::<RowItem>()?.id())
-            .collect();
-        let index = ids.iter().position(|candidate| *candidate == id)?;
+        let index = self.filtered_position(id)?;
+        let model = self.imp().filter_model.borrow();
+        let model = model.as_ref()?;
         index
             .checked_sub(1)
-            .and_then(|previous| ids.get(previous).copied())
-            .or_else(|| ids.get(index + 1).copied())
+            .and_then(|previous| model.item(previous))
+            .or_else(|| model.item(index + 1))
+            .and_downcast::<RowItem>()?
+            .id()
     }
 
     pub(super) fn scroll_value(&self) -> f64 {
@@ -713,7 +792,11 @@ impl EditorView {
 
     /// Shows the search bar and puts the caret in the query field.
     fn open_search(&self) {
-        if !self.is_editor_page_visible() {
+        if !self.is_editor_page_visible()
+            || self
+                .edit_window()
+                .is_some_and(|window| window.visible_dialog().is_some())
+        {
             return;
         }
         self.imp().search_bar.set_search_mode(true);

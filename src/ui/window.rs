@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use envy::services::document_service::DocumentSession;
 use gtk::glib;
@@ -55,6 +56,7 @@ mod imp {
             self.parent_constructed();
             self.obj().install_save_actions();
             self.obj().install_external_actions();
+            self.obj().install_history_actions();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -94,6 +96,7 @@ impl Window {
         let editor = EditorView::new(Rc::clone(&session));
 
         if let Some(previous) = self.imp().editor.borrow_mut().take() {
+            previous.dismiss_deletion_toast();
             self.imp().stack.remove(&previous);
         }
         *self.imp().session.borrow_mut() = Some(session);
@@ -107,6 +110,7 @@ impl Window {
         let session = self.session();
         let session = session.as_ref().map(|session| session.borrow());
         self.refresh_save_status(session.as_deref());
+        self.refresh_history_actions(session.as_deref());
         let Some(session) = session else {
             return;
         };
@@ -116,6 +120,46 @@ impl Window {
 
         self.sync_monitor(&session);
         self.refresh_external_banner(&session);
+    }
+
+    fn install_history_actions(&self) {
+        for (name, is_redo) in [("undo", false), ("redo", true)] {
+            let action = gio::SimpleAction::new(name, None);
+            action.set_enabled(false);
+            let window = self.downgrade();
+            action.connect_activate(move |_, _| {
+                if let Some(window) = window.upgrade()
+                    && window.visible_dialog().is_none()
+                    && let Some(editor) = window.imp().editor.borrow().clone()
+                {
+                    editor.activate_history(is_redo);
+                }
+            });
+            self.add_action(&action);
+        }
+        self.connect_visible_dialog_notify(|window| {
+            let session = window.session();
+            let session = session.as_ref().map(|session| session.borrow());
+            window.refresh_history_actions(session.as_deref());
+        });
+    }
+
+    fn refresh_history_actions(&self, session: Option<&DocumentSession>) {
+        let session = session.filter(|session| {
+            self.visible_dialog().is_none()
+                && !self.imp().is_choosing_destination.get()
+                && !session.is_read_only()
+                && !session.is_protected()
+                && !session.is_saving()
+        });
+        for (name, enabled) in [
+            ("undo", session.is_some_and(DocumentSession::can_undo)),
+            ("redo", session.is_some_and(DocumentSession::can_redo)),
+        ] {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(enabled);
+            }
+        }
     }
 }
 
@@ -266,6 +310,149 @@ mod tests {
         check_external_changes();
         check_add_variable();
         check_delete_variable();
+        check_undo_redo();
+    }
+
+    fn check_undo_redo() {
+        use glib::translate::IntoGlib;
+        use gtk::gdk::{Key, ModifierType};
+
+        use crate::test_support::SENTINEL;
+
+        let window: Window = glib::Object::new();
+        window.present();
+        let (storage, session) = open(b"A=1\n");
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        let action = |name| window.lookup_action(name).expect("history action");
+        let undo = action("undo");
+        let redo = action("redo");
+        assert!(!undo.is_enabled() && !redo.is_enabled());
+
+        let row = || editor.test_first_row().expect("assignment row");
+        let set_value = |value| {
+            let row = row();
+            row.test_entry().set_text(value);
+            let (bound, draft) = row.draft().expect("value draft");
+            editor.confirm_value(&row, &bound, draft);
+        };
+        set_value(SENTINEL);
+        let id = row().id().expect("assignment id");
+        editor.select_visible(Some(id));
+        assert!(row().focus_field());
+        undo.activate(None);
+        drain_ui_events();
+        assert!(row().test_entry().text() == "1");
+        assert!(editor.selected_id() == Some(id));
+        assert!(
+            gtk::prelude::RootExt::focus(&window)
+                .is_some_and(|field| field.is_ancestor(row().test_entry()))
+        );
+        assert!(editor.status_text() == gettext("Unchanged"));
+        row().test_entry().set_text("draft");
+        let revision = session.borrow().revision();
+        redo.activate(None);
+        assert!(session.borrow().revision() == revision);
+        assert!(row().test_entry().text() == "draft");
+        assert!(row().discard_draft());
+        redo.activate(None);
+        drain_ui_events();
+        assert!(row().test_entry().text() == SENTINEL);
+        assert!(editor.status_text() == gettext("Modified"));
+
+        assert!(row().focus_field());
+        row().test_entry().set_text("draft");
+        let revision = session.borrow().revision();
+        let keys = editor
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .filter_map(Result::ok)
+            .find_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+            .expect("editor capture controller");
+        assert!(keys.propagation_phase() == gtk::PropagationPhase::Capture);
+        let emit_key = |key: Key, modifiers: ModifierType| {
+            keys.emit_by_name::<bool>("key-pressed", &[&key.into_glib(), &0u32, &modifiers])
+        };
+        assert!(emit_key(
+            Key::Z,
+            ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK
+        ));
+        assert!(emit_key(Key::y, ModifierType::CONTROL_MASK));
+        assert!(row().test_entry().text() == "draft");
+        assert!(emit_key(Key::z, ModifierType::CONTROL_MASK));
+        assert!(row().test_entry().text() == SENTINEL);
+        assert!(!emit_key(Key::z, ModifierType::CONTROL_MASK));
+        assert!(session.borrow().revision() == revision);
+        row().test_entry().set_text("draft");
+        undo.activate(None);
+        assert!(row().test_entry().text() == SENTINEL);
+        assert!(session.borrow().revision() == revision);
+
+        editor.insert_variable("NEW_KEY", SENTINEL);
+        let added = editor.selected_id().expect("added selection");
+        editor.set_expanded(added, true);
+        assert!(editor.test_row(1).is_some());
+        undo.activate(None);
+        assert!(editor.test_row(1).is_none() && !editor.is_expanded(added));
+        assert!(editor.selected_id() == Some(id));
+
+        let deletion_revision = editor.delete_assignment(id).expect("deletion revision");
+        assert!(editor.test_first_row().is_none());
+        undo.activate(None);
+        assert!(row().id() == Some(id));
+        let revision = session.borrow().revision();
+        editor.undo_delete(deletion_revision);
+        assert!(session.borrow().revision() == revision);
+        redo.activate(None);
+        assert!(editor.test_first_row().is_none());
+        let revision = session.borrow().revision();
+        editor.undo_delete(deletion_revision);
+        assert!(session.borrow().revision() == revision);
+        undo.activate(None);
+
+        action("save").activate(None);
+        assert!(session.borrow().is_saving());
+        assert!(!undo.is_enabled() && !redo.is_enabled());
+        drain_until(|| !session.borrow().is_saving());
+        assert!(storage.replace_calls() == 1);
+        set_value("2");
+        undo.activate(None);
+        assert!(row().test_entry().text() == SENTINEL);
+        assert!(editor.status_text() == gettext("Unchanged"));
+        undo.activate(None);
+        assert!(row().test_entry().text() == "1");
+        assert!(editor.status_text() == gettext("Modified"));
+        redo.activate(None);
+        redo.activate(None);
+        undo.activate(None);
+        assert!(undo.is_enabled() && redo.is_enabled());
+
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        assert!(
+            storage
+                .configure(session.borrow().resource(), settings)
+                .is_ok()
+        );
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.refresh_status();
+        assert!(session.borrow().can_undo() && session.borrow().can_redo());
+        assert!(!undo.is_enabled() && !redo.is_enabled());
+        assert!(
+            storage
+                .configure(session.borrow().resource(), FakeSettings::default())
+                .is_ok()
+        );
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.refresh_status();
+        assert!(undo.is_enabled() && redo.is_enabled());
+
+        editor.open_add_variable();
+        drain_until(|| window.visible_dialog().is_some());
+        assert!(!undo.is_enabled() && !redo.is_enabled());
+        respond(&window.visible_dialog().expect("modal dialog"), "cancel");
+        window.destroy();
     }
 
     fn check_external_changes() {

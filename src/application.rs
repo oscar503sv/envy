@@ -32,6 +32,8 @@ pub(crate) fn new() -> adw::Application {
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.save", &["<Control>s"]);
     app.set_accels_for_action("win.save-as", &["<Control><Shift>s"]);
+    app.set_accels_for_action("win.undo", &["<Control>z"]);
+    app.set_accels_for_action("win.redo", &["<Control><Shift>z", "<Control>y"]);
 
     let sessions: WindowRegistry = Rc::default();
 

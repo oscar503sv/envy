@@ -29,7 +29,6 @@ impl EditorView {
         match outcome {
             Ok(Some(_)) => {
                 // A draft on the deleted row disappears with it.
-                self.set_expanded(id, false);
                 self.rebuild_rows(session.borrow().document());
                 self.select_visible(neighbor);
                 self.restore_scroll(scroll);
@@ -55,8 +54,8 @@ impl EditorView {
         let Some(session) = self.session() else {
             return;
         };
-        let outcome = {
-            let mut session = session.borrow_mut();
+        {
+            let session = session.borrow();
             if self.is_read_only() || session.is_read_only() {
                 self.edit_toast(gettext("This file is read-only"));
                 return;
@@ -65,17 +64,9 @@ impl EditorView {
                 self.edit_toast(gettext("The deletion can no longer be undone"));
                 return;
             }
-            session.undo()
-        };
-        match outcome {
-            Ok(true) => {
-                self.rebuild_rows(session.borrow().document());
-                if let Some(window) = self.edit_window() {
-                    window.refresh_status();
-                }
-            }
-            Ok(false) => {}
-            Err(error) => self.delete_error_toast(error),
+        }
+        if let Err(error) = self.replay_history(&session, false) {
+            self.delete_error_toast(error);
         }
     }
 

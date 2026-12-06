@@ -208,7 +208,7 @@ impl EditorView {
         });
     }
 
-    fn insert_variable(&self, key: &str, value: &str) {
+    pub(super) fn insert_variable(&self, key: &str, value: &str) {
         let Some(session) = self.session() else {
             return;
         };

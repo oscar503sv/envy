@@ -3,6 +3,8 @@
 mod application;
 mod cli;
 mod i18n;
+#[cfg(test)]
+mod test_support;
 mod ui;
 
 use std::io::Write;
