@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/io/github/oscar503sv/Envy/">
+    <file>ui/assignment_row.ui</file>
+    <file>ui/editor.ui</file>
     <file>ui/window.ui</file>
   </gresource>
 </gresources>
