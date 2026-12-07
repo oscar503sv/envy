@@ -1473,7 +1473,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T022, ENV-T038 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/assignment_row.rs |
 
@@ -1500,7 +1500,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T014 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/window.rs |
 
