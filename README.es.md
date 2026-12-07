@@ -6,7 +6,7 @@
 
 Envy es un editor de archivos dotenv (`.env`) local-first y nativo de GNOME. Abre un archivo y cambia una variable en segundos, o ten a un clic los archivos de entorno de todos tus proyectos, sin abrir un IDE y sin que Envy reformatee tu archivo.
 
-> **Estado: pre-alpha, núcleo en desarrollo.** Todavía no hay una aplicación utilizable: el motor de documentos y el almacenamiento seguro de archivos están implementados y probados; la interfaz GTK aún no ha empezado. Los requisitos de producto, el diseño técnico y el plan de entrega de v0.1.0 están en [`docs/`](docs/). La primera versión, v0.1.0, está estimada para marzo de 2027.
+> **Estado: pre-alpha, en desarrollo.** Quick Edit funciona de principio a fin: `envy .env` abre un archivo en un editor estructurado con búsqueda, edición, deshacer y rehacer, enmascarado de los valores que parecen secretos, gestión de conflictos y guardado seguro. El Workspace está en construcción: puedes registrar proyectos y carpetas de servicio, y una barra lateral lista sus archivos dotenv y se actualiza cuando aparecen o desaparecen archivos. Lo siguiente es abrir los archivos dentro de la ventana del Workspace, los estados vacíos y las etiquetas de entorno. Todavía no hay paquetes. Los requisitos de producto, el diseño técnico y el plan de entrega de v0.1.0 están en [`docs/`](docs/). La primera versión, v0.1.0, está estimada para marzo de 2027.
 
 ## Por qué Envy
 
@@ -47,7 +47,10 @@ Envy pretende hacer exactamente eso y nada más: **no** es un gestor de secretos
 
 ## Limitaciones conocidas
 
-Envy deja visibles los valores dentro de comentarios y líneas sin analizar cuando el enmascarado está activado.
+- Envy deja visibles los valores dentro de comentarios y líneas sin analizar cuando el enmascarado está activado.
+- El Workspace solo lista los archivos que están directamente dentro de la carpeta del proyecto y de sus carpetas de servicio; nunca recorre subcarpetas.
+- Si una carpeta registrada está en un montaje que no responde (por ejemplo, un recurso de red o FUSE desconectado), la barra lateral sigue mostrando «Loading…» o el listado anterior hasta que el montaje responda.
+- Los archivos que se abren desde la barra lateral del Workspace todavía se abren en su propia ventana de Quick Edit.
 
 ## Sintaxis admitida
 
@@ -66,7 +69,7 @@ Todavía no está disponible. v0.1.0 se distribuirá como Flatpak y se enviará 
 
 ## Compilar desde el código fuente
 
-Envy está en una fase temprana: la aplicación abre una ventana principal vacía; ver y editar archivos llega con las tareas de Quick Edit.
+Envy está en una fase temprana: Quick Edit ya se puede usar y el Workspace está en desarrollo.
 
 Stack:
 
@@ -90,6 +93,8 @@ cargo test --locked --doc
 cargo deny check
 ```
 
+Para medir el rendimiento con archivos sintéticos (solo valores falsos), sigue [`docs/testing/PERFORMANCE_BASELINE.md`](docs/testing/PERFORMANCE_BASELINE.md): `scripts/gen-synthetic-env.py` genera los archivos, y los ejemplos `perf_baseline` y `perf_ui` los cronometran en modo release.
+
 Las instrucciones para compilar el Flatpak se añadirán junto con el manifiesto.
 
 ## Documentación
@@ -98,6 +103,8 @@ Las instrucciones para compilar el Flatpak se añadirán junto con el manifiesto
 - [Diseño técnico](docs/TECHNICAL_DESIGN.md)
 - [Sintaxis dotenv admitida](docs/SYNTAX.md)
 - [Matriz de pruebas de guardado seguro](docs/testing/SAVE_SAFETY_MATRIX.md)
+- [Guion de pruebas manuales](docs/testing/MANUAL_TESTS.md) y [registro de defectos de Quick Edit](docs/testing/QUICK_EDIT_DEFECTS.md)
+- [Línea base de rendimiento](docs/testing/PERFORMANCE_BASELINE.md)
 - [Planificación de v0.1.0](docs/planning/): roadmap, plan de sprints, backlog, hitos, riesgos, decisiones y definición de terminado
 
 ## Contribuir

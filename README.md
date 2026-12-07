@@ -6,7 +6,7 @@
 
 Envy is a local-first, GNOME-native editor for dotenv (`.env`) files. Open a file and change a variable in seconds, or keep the environment files of all your projects one click away, without opening an IDE and without Envy reformatting your file.
 
-> **Status: pre-alpha, core in development.** There is no usable application yet: the document engine and safe file storage are implemented and tested, the GTK interface is not started. The product requirements, technical design and the v0.1.0 delivery plan are in [`docs/`](docs/). The first release, v0.1.0, is estimated for March 2027.
+> **Status: pre-alpha, in development.** Quick Edit works end to end: `envy .env` opens a file in a structured editor with search, editing, undo and redo, masking of secret-looking values, conflict handling and safe saving. The Workspace is under construction: you can register projects and service folders, and a sidebar lists their dotenv files and refreshes when files appear or disappear. Opening files inside the Workspace window, empty states and environment labels come next. There are no packages yet. The product requirements, technical design and the v0.1.0 delivery plan are in [`docs/`](docs/). The first release, v0.1.0, is estimated for March 2027.
 
 ## Why Envy
 
@@ -47,7 +47,10 @@ Envy aims to do exactly that, and nothing more: it is **not** a remote secrets m
 
 ## Known limitations
 
-Envy leaves values inside comments and unparsed lines visible when masking is enabled.
+- Envy leaves values inside comments and unparsed lines visible when masking is enabled.
+- The Workspace only lists the files directly inside a project folder and its service folders; it never browses subfolders.
+- If a registered folder is on an unresponsive mount (for example a disconnected network or FUSE share), the sidebar keeps showing "Loading…" or the previous listing until the mount responds.
+- Files opened from the Workspace sidebar still open in their own Quick Edit window.
 
 ## Supported syntax
 
@@ -66,7 +69,7 @@ Not available yet. v0.1.0 will be distributed as a Flatpak, with a submission to
 
 ## Building from source
 
-Envy is in early development: the application opens an empty main window; viewing and editing files arrive with the Quick Edit tasks.
+Envy is in early development: Quick Edit is usable and the Workspace is in progress.
 
 Stack:
 
@@ -90,6 +93,8 @@ cargo test --locked --doc
 cargo deny check
 ```
 
+To measure performance with synthetic files (fake values only), follow [`docs/testing/PERFORMANCE_BASELINE.md`](docs/testing/PERFORMANCE_BASELINE.md): `scripts/gen-synthetic-env.py` generates the files, and the `perf_baseline` and `perf_ui` examples time them in release mode.
+
 Flatpak build instructions will be added together with the manifest.
 
 ## Documentation
@@ -98,6 +103,8 @@ Flatpak build instructions will be added together with the manifest.
 - [Technical design](docs/TECHNICAL_DESIGN.md)
 - [Supported dotenv syntax](docs/SYNTAX.md)
 - [Safe-save test matrix](docs/testing/SAVE_SAFETY_MATRIX.md)
+- [Manual test script](docs/testing/MANUAL_TESTS.md) and [Quick Edit defect log](docs/testing/QUICK_EDIT_DEFECTS.md)
+- [Performance baseline](docs/testing/PERFORMANCE_BASELINE.md)
 - [v0.1.0 planning](docs/planning/): roadmap, sprint plan, backlog, milestones, risks, decisions and definition of done
 
 The design and planning documents are written in Spanish.
