@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17** y **D-41** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-41 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42** y **D-43** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-43 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -387,6 +387,15 @@ Resultados:
 - **Contexto:** la primera versión de ENV-T043 abría el enlace en solo lectura con el contenido de su destino. La revisión de seguridad lo marcó como MEDIUM: un `.env` descargado puede apuntar a otro archivo de secretos legible por el usuario y mostrarlo sin que lo haya elegido, en contra de PRD §8.5 («una nueva selección autorizada») y TD §8.2 («no se sigue inadvertidamente»).
 - **Opciones:** (a) solo aviso, sin leer el destino; (b) vista previa en solo lectura.
 - **Resolución (2026-12-06, usuario):** (a). Abrir un enlace muestra una ventana de aviso sin contenido, con «Elegir destino…»; el destino solo se lee cuando el usuario lo elige en el selector, y entonces sigue el flujo normal de apertura.
+
+<a id="d-42"></a>
+#### D-42 — Borradores sin confirmar al guardar y al cerrar — **RESUELTA**
+- **Contexto:** QA de ENV-T038: Ctrl+S con un borrador en una fila guardaba sin él y mostraba «Saved»; al cerrar, un borrador podía perderse sin aviso.
+- **Resolución (2026-12-06, usuario):** un borrador cuenta como cambio sin guardar. Al cerrar, «Guardar» lo confirma y guarda, y «Descartar» lo tira. Ctrl+S confirma primero el borrador y después guarda; si el borrador no es válido (o exige la conversión de comillas), no se guarda y se avisa.
+
+<a id="d-43"></a>
+#### D-43 — Cerrar durante un guardado y salir con varias ventanas — **RESUELTA**
+- **Resolución (2026-12-06, usuario):** mientras se guarda, cerrar no hace nada salvo un toast que pide esperar; no hay tiempo límite, para no abandonar una escritura a medias. Ctrl+Q recorre las ventanas con cambios y muestra el diálogo Guardar / Descartar / Cancelar en cada una; cancelar en cualquiera aborta la salida.
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 
 | # | Documento | Sección | Cambio propuesto | Decisión |
