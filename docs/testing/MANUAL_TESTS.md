@@ -2893,9 +2893,9 @@ Antes de dar el guion por válido, ejecuta estos tres casos en una sesión GNOME
 
 | Caso | Qué cubre | Ejecutor | Fecha | Resultado | Evidencia |
 |---|---|---|---|---|---|
-| MT-001 | Situación A: Quick Edit desde terminal, edición y guardado | | | | |
-| MT-023 | Situación D: edición externa con cambios locales, conflicto y revisión | | | | |
-| MT-052 | Teclado y lector de pantalla: recorrido con Orca | | | | |
+| MT-001 | Situación A: Quick Edit desde terminal, edición y guardado | Usuario | 2026-12-07 | Pasa | Ejecución manual en Fedora 44 (GNOME), commit e123926; sin defectos |
+| MT-023 | Situación D: edición externa con cambios locales, conflicto y revisión | Usuario | 2026-12-07 | Pasa | Ejecución manual en Fedora 44 (GNOME), commit e123926; sin defectos |
+| MT-052 | Teclado y lector de pantalla: recorrido con Orca | Usuario | 2026-12-07 | Pasa | Ejecución manual en Fedora 44 (GNOME), commit e123926; sin defectos |
 
 **Regla del piloto:** si uno de los tres falla, no se marca ENV-T071 como terminada hasta corregir el defecto o registrar una excepción aprobada. Los tres deben ejecutarse en la misma versión y anotar el entorno de §1.3.
 

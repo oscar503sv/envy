@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 60 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005, ENV-T055, ENV-T056 y ENV-T057. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-07:** 62 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1604,16 +1604,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T042, ENV-T044, ENV-T046, ENV-T047, ENV-T048, ENV-T049, ENV-T051, ENV-T052, ENV-T043, ENV-T041, ENV-T038 |
 | Bloquea a | ENV-T071, ENV-T074, ENV-T080 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/; registro de defectos |
 
 **Descripción.** Tiempo reservado para integración: ejecutar las Situaciones A y D en nativo, corregir defectos encontrados y dejar las pruebas en verde.
 
 **Criterios de aceptación**
-- [ ] Situación A completada sin registrar proyecto.
-- [ ] Situación D: edición externa con y sin cambios locales sin pérdida.
-- [ ] Defectos P0 abiertos = 0; P1 documentados con plan.
+- [x] Situación A completada sin registrar proyecto.
+- [x] Situación D: edición externa con y sin cambios locales sin pérdida.
+- [x] Defectos P0 abiertos = 0; P1 documentados con plan.
 
 **Pruebas:** Suite automática completa + guion manual parcial.
 
@@ -2114,15 +2114,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA |
 | Entregables / archivos | docs/testing/MANUAL_TESTS.md |
 
 **Descripción.** docs/testing/MANUAL_TESTS.md con casos de teclado, foco, política de Ctrl+Z, conflictos con editores externos, enlace simbólico, permisos, solo lectura, UTF-8 inválido, aviso de portapapeles, ventana estrecha, oscuro/alto contraste y huecos para Flatpak (T082). Cada caso: pasos, resultado esperado y evidencia.
 
 **Criterios de aceptación**
-- [ ] Cada criterio de aceptación de UI del PRD está cubierto por al menos un caso.
-- [ ] Los casos son ejecutables por otra persona sin contexto adicional.
+- [x] Cada criterio de aceptación de UI del PRD está cubierto por al menos un caso.
+- [x] Los casos son ejecutables por otra persona sin contexto adicional.
 
 **Pruebas:** Ejecución piloto de 3 casos.
 
