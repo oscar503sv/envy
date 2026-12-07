@@ -7,7 +7,7 @@ use std::{
 };
 
 use adw::prelude::*;
-use envy::domain::{document::NodeId, redact::Redacted};
+use envy::domain::{document::NodeId, redact::Redacted, secrets::is_secret_key};
 use gtk::glib;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, TemplateChild};
@@ -37,6 +37,7 @@ mod imp {
     pub struct EditorRow {
         pub(super) id: Cell<Option<NodeId>>,
         pub(super) generation: Cell<u64>,
+        pub(super) default_hidden: Cell<bool>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         pub(super) multiline: std::cell::OnceCell<MultilineEditor>,
         #[template_child]
@@ -51,6 +52,8 @@ mod imp {
         pub(super) status_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) delete_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub(super) reveal_button: TemplateChild<gtk::Button>,
     }
 
     #[glib::object_subclass]
@@ -107,7 +110,14 @@ mod imp {
             });
 
             let row = self.obj();
-            row.watch_focus(&*self.entry_row);
+            // Moving from a value field to its reveal control keeps the draft.
+            row.watch_focus(&*row);
+            let weak = row.downgrade();
+            self.reveal_button.connect_clicked(move |_| {
+                if let Some(row) = weak.upgrade() {
+                    row.toggle_visibility();
+                }
+            });
             let multiline = MultilineEditor::new(&row);
             self.content_box.append(multiline.widget());
             let _ = self.multiline.set(multiline);
@@ -151,6 +161,8 @@ impl EditorRow {
         self.imp().entry_row.set_show_apply_button(false);
         self.imp().entry_row.set_text("");
         self.imp().delete_button.set_visible(false);
+        self.imp().reveal_button.set_visible(false);
+        self.reset_property(gtk::AccessibleProperty::Description);
         if let Some(multiline) = self.multiline() {
             multiline.reset();
         }
@@ -193,6 +205,11 @@ impl EditorRow {
 
     fn show_assignment(&self, assignment: &AssignmentRow, editor: &EditorView) {
         let key = assignment.key.expose();
+        let default_hidden = is_secret_key(key);
+        self.imp().default_hidden.set(default_hidden);
+        let is_hidden = self
+            .id()
+            .is_some_and(|id| editor.is_value_hidden(id, default_hidden));
         let title = if assignment.is_export {
             Cow::Owned(format!("export {key}"))
         } else {
@@ -203,13 +220,15 @@ impl EditorRow {
         {
             self.imp().entry_row.set_visible(false);
             self.imp().text_box.set_visible(false);
-            multiline.bind(self, &gtk_safe(&title), assignment, editor);
+            multiline.bind(self, &gtk_safe(&title), assignment, editor, is_hidden);
+            self.update_mask(is_hidden);
             return;
         }
 
         let Some(value) = assignment.value.as_ref() else {
             self.show_text(&format!("{title} ="), gettext("Value not editable"));
             describe_read_only(&*self.imp().text_box);
+            self.update_mask(is_hidden);
             return;
         };
 
@@ -219,6 +238,7 @@ impl EditorRow {
         entry.set_title(&gtk_safe(&title));
         let is_editable = can_edit_inline(Some(value.expose()), editor.is_read_only());
         entry.set_editable(is_editable);
+        self.update_mask(is_hidden);
         entry.set_text(&gtk_safe(value.expose()));
         if is_editable {
             entry
@@ -228,6 +248,77 @@ impl EditorRow {
             entry.set_show_apply_button(true);
         } else {
             describe_read_only(entry.upcast_ref::<gtk::Widget>());
+        }
+    }
+
+    fn toggle_visibility(&self) {
+        let (Some(editor), Some(id)) = (self.editor(), self.id()) else {
+            return;
+        };
+        if !self.imp().reveal_button.is_visible()
+            || self.imp().generation.get() != editor.generation()
+        {
+            return;
+        }
+        let is_hidden = !editor.is_value_hidden(id, self.imp().default_hidden.get());
+        if is_hidden && self.active_multiline().is_some() && self.draft().is_some() {
+            editor.edit_toast(gettext("Apply or discard the edit before hiding the value"));
+            return;
+        }
+        editor.set_value_hidden(id, is_hidden);
+        if let Some(multiline) = self.active_multiline() {
+            multiline.set_hidden(self, &editor, is_hidden);
+        }
+        self.update_mask(is_hidden);
+    }
+
+    fn update_mask(&self, is_hidden: bool) {
+        let imp = self.imp();
+        let (icon, label) = if is_hidden {
+            ("view-reveal-symbolic", gettext("Show value"))
+        } else {
+            ("view-conceal-symbolic", gettext("Hide value"))
+        };
+        imp.reveal_button.set_icon_name(icon);
+        imp.reveal_button.set_tooltip_text(Some(label));
+        imp.reveal_button
+            .update_property(&[gtk::accessible::Property::Label(label)]);
+        imp.reveal_button.set_visible(true);
+
+        if is_hidden {
+            self.update_property(&[gtk::accessible::Property::Description(gettext(
+                "Hidden value",
+            ))]);
+        } else {
+            self.reset_property(gtk::AccessibleProperty::Description);
+        }
+        if imp.text_box.get_visible() {
+            imp.status_label.set_text(gettext(if is_hidden {
+                "Hidden value"
+            } else {
+                "Value not editable"
+            }));
+        }
+        if imp.entry_row.get_visible()
+            && let Some(text) = imp.entry_row.delegate().and_downcast::<gtk::Text>()
+        {
+            // The PRIMARY selection is rendered lazily on paste, so a
+            // selection made while masked would paste in clear once revealed.
+            let cursor = text.position();
+            text.select_region(cursor, cursor);
+            text.set_visibility(!is_hidden);
+            text.set_input_purpose(if is_hidden {
+                gtk::InputPurpose::Password
+            } else {
+                gtk::InputPurpose::FreeForm
+            });
+            if is_hidden {
+                text.update_property(&[gtk::accessible::Property::Description(gettext(
+                    "Hidden value",
+                ))]);
+            } else {
+                text.reset_property(gtk::AccessibleProperty::Description);
+            }
         }
     }
 
@@ -284,6 +375,12 @@ impl EditorRow {
 
     pub(super) fn draft(&self) -> Option<(Rc<BoundValue>, Redacted<String>)> {
         let bound = self.imp().value.borrow().clone()?;
+        if self
+            .active_multiline()
+            .is_some_and(|editor| !editor.is_expanded())
+        {
+            return None;
+        }
         let text = self.active_multiline().map_or_else(
             || self.imp().entry_row.text().to_string(),
             |editor| normalize_draft(&editor.text()).into_owned(),
@@ -381,6 +478,11 @@ impl EditorRow {
     #[cfg(test)]
     pub(super) fn test_entry(&self) -> &adw::EntryRow {
         &self.imp().entry_row
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_reveal_button(&self) -> &gtk::Button {
+        &self.imp().reveal_button
     }
 
     #[cfg(test)]

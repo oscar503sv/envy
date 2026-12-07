@@ -1,7 +1,7 @@
 //! Quick Edit editor page: one recycled row per document node.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt};
@@ -216,6 +216,7 @@ mod imp {
         pub(super) deletion_toast: RefCell<glib::WeakRef<adw::Toast>>,
         pub(super) last_delete_click: Cell<Option<std::time::Instant>>,
         pub(super) expanded: RefCell<HashSet<NodeId>>,
+        pub(super) value_visibility: RefCell<HashMap<NodeId, bool>>,
     }
 
     #[glib::object_subclass]
@@ -508,6 +509,7 @@ impl EditorView {
         self.discard_open_drafts();
         self.imp().generation.set(session.generation());
         self.imp().expanded.borrow_mut().clear();
+        self.imp().value_visibility.borrow_mut().clear();
         self.select_visible(None);
         let adjustment = self.imp().scrolled.vadjustment();
         let offset = adjustment.value();
@@ -876,13 +878,35 @@ impl EditorView {
         }
     }
 
+    pub(super) fn is_value_hidden(&self, id: NodeId, default_hidden: bool) -> bool {
+        self.imp()
+            .value_visibility
+            .borrow()
+            .get(&id)
+            .copied()
+            .unwrap_or(default_hidden)
+    }
+
+    pub(super) fn set_value_hidden(&self, id: NodeId, is_hidden: bool) {
+        self.imp()
+            .value_visibility
+            .borrow_mut()
+            .insert(id, is_hidden);
+    }
+
     fn apply_rows(&self, row_models: &[RowModel]) {
-        if !self.imp().expanded.borrow().is_empty() {
+        if !self.imp().expanded.borrow().is_empty()
+            || !self.imp().value_visibility.borrow().is_empty()
+        {
             let ids: HashSet<_> = row_models.iter().map(|row| row.id).collect();
             self.imp()
                 .expanded
                 .borrow_mut()
                 .retain(|id| ids.contains(id));
+            self.imp()
+                .value_visibility
+                .borrow_mut()
+                .retain(|id, _| ids.contains(id));
         }
         let count = row_models.iter().filter(|row| row.is_assignment()).count();
         self.imp()

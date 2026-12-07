@@ -315,11 +315,142 @@ mod tests {
         // closing dialog keeps the rest of its window unfocusable.
         let window: Window = glib::Object::new();
         check_multiline_value_editing(&window);
+        check_secret_masking();
         check_external_changes();
         check_add_variable();
         check_delete_variable();
         check_undo_redo();
         check_symlink_notice();
+    }
+
+    fn check_secret_masking() {
+        use glib::translate::{IntoGlib, ToGlibPtr};
+
+        use crate::test_support::SENTINEL;
+
+        fn check_description(widget: &impl IsA<gtk::Accessible>) {
+            let description = glib::GString::from(gettext("Hidden value"));
+            #[allow(
+                unsafe_code,
+                reason = "GTK exposes the accessibility test query as varargs"
+            )]
+            // SAFETY: Description takes a single NUL-terminated string. GTK
+            // returns NULL on a match or an owned GLib string on a mismatch.
+            let matches = unsafe {
+                let mismatch = gtk::ffi::gtk_test_accessible_check_property(
+                    widget.as_ref().to_glib_none().0,
+                    gtk::AccessibleProperty::Description.into_glib(),
+                    description.as_ptr(),
+                );
+                let matches = mismatch.is_null();
+                glib::ffi::g_free(mismatch.cast());
+                matches
+            };
+            assert!(matches);
+        }
+
+        fn check_ui_text(widget: &gtk::Widget) {
+            assert!(
+                !widget
+                    .tooltip_text()
+                    .is_some_and(|text| text.contains(SENTINEL))
+            );
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                assert!(!label.label().contains(SENTINEL));
+            }
+            let mut next = widget.first_child();
+            while let Some(child) = next {
+                check_ui_text(&child);
+                next = child.next_sibling();
+            }
+        }
+
+        let window: Window = glib::Object::new();
+        window.present();
+        let multiline_value = format!("{SENTINEL}\nsecond");
+        let source =
+            format!("DATABASE_PASSWORD={SENTINEL}\nDEBUG=1\nAPI_TOKEN=\"{multiline_value}\"\n");
+        let (_, session) = open(source.as_bytes());
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        drain_until(|| editor.test_row(2).is_some());
+        let row = |position| editor.test_row(position).expect("assignment row");
+        let delegate = |position| {
+            row(position)
+                .test_entry()
+                .delegate()
+                .and_downcast::<gtk::Text>()
+                .expect("text delegate")
+        };
+
+        assert!(!delegate(0).is_visible());
+        assert!(delegate(0).input_purpose() == gtk::InputPurpose::Password);
+        assert!(!delegate(0).enables_undo());
+        delegate(0).select_region(0, -1);
+        row(0).test_reveal_button().emit_clicked();
+        assert!(delegate(0).selection_bounds().is_none());
+        assert!(delegate(0).input_purpose() == gtk::InputPurpose::FreeForm);
+        row(0).test_reveal_button().emit_clicked();
+        assert!(!delegate(0).is_visible());
+        check_description(&row(0));
+        check_description(&delegate(0));
+        assert!(delegate(1).is_visible());
+        assert!(
+            row(0).test_reveal_button().tooltip_text().as_deref() == Some(gettext("Show value"))
+        );
+        assert!(row(0).test_reveal_button().is_focusable());
+        check_ui_text(editor.upcast_ref());
+
+        let draft = format!("{SENTINEL}-draft");
+        delegate(0).set_text(&draft);
+        row(0).test_reveal_button().emit_clicked();
+        assert!(delegate(0).is_visible());
+        assert!(delegate(0).text() == draft);
+        assert!(
+            row(0).test_reveal_button().tooltip_text().as_deref() == Some(gettext("Hide value"))
+        );
+        row(0).test_reveal_button().emit_clicked();
+        assert!(!delegate(0).is_visible());
+        assert!(delegate(0).text() == draft);
+        assert!(row(0).discard_draft());
+        row(0).test_reveal_button().emit_clicked();
+        row(1).test_reveal_button().emit_clicked();
+
+        editor.rebuild_rows(session.borrow().document());
+        drain_until(|| editor.test_row(2).is_some());
+        assert!(delegate(0).is_visible());
+        assert!(!delegate(1).is_visible());
+
+        let multiline_row = row(2);
+        let multiline = multiline_row.multiline().expect("multiline editor");
+        assert!(multiline.text().is_empty());
+        assert!(!multiline.test_toggle().is_sensitive());
+        multiline.test_toggle().set_active(true);
+        assert!(!multiline.test_toggle().is_active());
+        assert!(multiline.text().is_empty());
+        multiline_row.test_reveal_button().emit_clicked();
+        assert!(multiline.text().is_empty());
+        multiline.test_toggle().set_active(true);
+        assert!(multiline.text() == multiline_value);
+        multiline.set_text(&draft);
+        multiline_row.test_reveal_button().emit_clicked();
+        assert!(multiline.text() == draft);
+        assert!(multiline_row.discard_draft());
+        multiline.test_toggle().set_active(false);
+        assert!(multiline.text().is_empty());
+        multiline.test_toggle().set_active(true);
+        assert!(multiline.text() == multiline_value);
+        multiline_row.test_reveal_button().emit_clicked();
+        assert!(multiline.text().is_empty());
+        assert!(!multiline.test_toggle().is_active());
+        row(0).test_reveal_button().emit_clicked();
+        check_ui_text(editor.upcast_ref());
+
+        let debug_id = row(1).id().expect("assignment id");
+        assert!(editor.delete_assignment(debug_id).is_some());
+        assert!(!editor.is_value_hidden(debug_id, false));
+        window.destroy();
     }
 
     fn check_undo_redo() {

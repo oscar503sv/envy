@@ -1,6 +1,8 @@
 //! The expandable value editor inside a recycled assignment row.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, cell::RefCell};
+
+use envy::domain::redact::Redacted;
 
 use gtk::{glib, prelude::*};
 
@@ -18,6 +20,8 @@ pub(super) struct MultilineEditor {
     revealer: gtk::Revealer,
     text: gtk::TextView,
     apply: gtk::Button,
+    value: RefCell<Option<Redacted<String>>>,
+    summaries: RefCell<(String, String)>,
 }
 
 impl MultilineEditor {
@@ -63,7 +67,6 @@ impl MultilineEditor {
         let area = gtk::Box::new(gtk::Orientation::Vertical, 6);
         area.append(&scrolled);
         area.append(&apply);
-        row.watch_focus(&area);
 
         let revealer = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::None)
@@ -78,6 +81,18 @@ impl MultilineEditor {
                 && let Some(multiline) = row.multiline()
             {
                 let is_expanded = toggle.is_active();
+                if is_expanded == multiline.is_expanded() {
+                    return;
+                }
+                if !toggle.is_sensitive() || (!is_expanded && row.draft().is_some()) {
+                    toggle.set_active(multiline.is_expanded());
+                    if !is_expanded && let Some(editor) = row.editor() {
+                        editor.edit_toast(gettext(
+                            "Apply or discard the edit before collapsing the value",
+                        ));
+                    }
+                    return;
+                }
                 if let (Some(editor), Some(id)) = (row.editor(), row.id()) {
                     editor.set_expanded(id, is_expanded);
                 }
@@ -109,6 +124,8 @@ impl MultilineEditor {
             revealer,
             text,
             apply,
+            value: RefCell::default(),
+            summaries: RefCell::default(),
         }
     }
 
@@ -118,8 +135,9 @@ impl MultilineEditor {
 
     pub(super) fn reset(&self) {
         self.container.set_visible(false);
-        self.toggle.set_active(false);
-        self.set_text("");
+        self.value.replace(None);
+        self.summaries.replace(Default::default());
+        self.show_expanded(false);
         self.title.set_text("");
         self.toggle.reset_property(gtk::AccessibleProperty::Label);
         self.text.reset_property(gtk::AccessibleProperty::Label);
@@ -131,18 +149,20 @@ impl MultilineEditor {
         title: &str,
         assignment: &AssignmentRow,
         editor: &EditorView,
+        is_hidden: bool,
     ) {
-        let summary = format!("{title} · {} {}", assignment.line_count, gettext("lines"));
+        self.summaries.replace((
+            format!("{title} · {} {}", assignment.line_count, gettext("lines")),
+            format!("{title} · {}", gettext("Hidden value")),
+        ));
         let value = assignment.value.as_ref();
         let text = value.map(|value| value.expose().as_str());
-        let can_expand = text.is_some_and(|text| text.chars().nth(MAX_ROW_TEXT_CHARS).is_none());
-
+        self.value.replace(
+            value
+                .filter(|value| value.expose().chars().nth(MAX_ROW_TEXT_CHARS).is_none())
+                .cloned(),
+        );
         self.container.set_visible(true);
-        self.title.set_text(&summary);
-        self.toggle
-            .update_property(&[gtk::accessible::Property::Label(&summary)]);
-        self.toggle.set_sensitive(can_expand);
-        self.arrow.set_visible(can_expand);
 
         let is_editable = can_edit_value(text, editor.is_read_only());
         self.text.set_editable(is_editable);
@@ -157,19 +177,43 @@ impl MultilineEditor {
             describe_read_only(&self.text);
         }
 
-        if can_expand && let Some(text) = text {
-            self.set_text(&gtk_safe(text));
-        }
         if is_editable && let Some(value) = value {
             row.bind_value(value);
         }
+        self.set_hidden(row, editor, is_hidden);
+    }
 
-        let is_expanded = can_expand && row.id().is_some_and(|id| editor.is_expanded(id));
-        self.toggle.set_active(is_expanded);
-        self.show_expanded(is_expanded);
+    pub(super) fn set_hidden(&self, row: &EditorRow, editor: &EditorView, is_hidden: bool) {
+        let summaries = self.summaries.borrow();
+        let summary = if is_hidden {
+            &summaries.1
+        } else {
+            &summaries.0
+        };
+        self.title.set_text(summary);
+        self.toggle
+            .update_property(&[gtk::accessible::Property::Label(summary)]);
+        self.toggle
+            .set_tooltip_text(is_hidden.then(|| gettext("Show the value to edit it")));
+        let can_expand = !is_hidden && self.value.borrow().is_some();
+        self.toggle.set_sensitive(can_expand);
+        self.arrow.set_visible(can_expand);
+        self.show_expanded(can_expand && row.id().is_some_and(|id| editor.is_expanded(id)));
+    }
+
+    pub(super) fn is_expanded(&self) -> bool {
+        self.revealer.reveals_child()
     }
 
     fn show_expanded(&self, is_expanded: bool) {
+        self.revealer.set_reveal_child(is_expanded);
+        if is_expanded {
+            if let Some(value) = self.value.borrow().as_ref() {
+                self.set_text(&gtk_safe(value.expose()));
+            }
+        } else {
+            self.set_text("");
+        }
         self.toggle
             .update_state(&[gtk::accessible::State::Expanded(Some(is_expanded))]);
         self.arrow.set_icon_name(Some(if is_expanded {
@@ -177,7 +221,8 @@ impl MultilineEditor {
         } else {
             "pan-end-symbolic"
         }));
-        self.revealer.set_reveal_child(is_expanded);
+        self.toggle.set_active(is_expanded);
+        self.apply.set_sensitive(false);
     }
 
     pub(super) fn focus_field(&self) -> bool {

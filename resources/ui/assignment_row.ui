@@ -43,6 +43,15 @@
       </object>
     </child>
     <child>
+      <object class="GtkButton" id="reveal_button">
+        <property name="visible">False</property>
+        <property name="valign">center</property>
+        <style>
+          <class name="flat"/>
+        </style>
+      </object>
+    </child>
+    <child>
       <object class="GtkButton" id="delete_button">
         <property name="icon-name">user-trash-symbolic</property>
         <property name="tooltip-text" translatable="yes">Delete variable</property>
