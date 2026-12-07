@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 57 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 58 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005 y ENV-T055. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1676,16 +1676,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T054, ENV-T004 |
 | Bloquea a | ENV-T056, ENV-T057, ENV-T064 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/domain/project.rs, src/infrastructure/project_store.rs |
 
 **Descripción.** Modelo Project/Service con id, nombre visual, URI, etiquetas por archivo y última vista; TOML con schema_version=1 en $XDG_CONFIG_HOME/envy/projects.toml (o ruta del sandbox); validación al cargar, deduplicación por URI, versión desconocida => no sobrescribir; escritura segura; nunca valores.
 
 **Criterios de aceptación**
-- [ ] El archivo de catálogo nunca contiene valores de variables (test con centinela).
-- [ ] Un catálogo corrupto o de versión futura no se sobrescribe y se informa.
-- [ ] Los proyectos se restauran tras reiniciar.
+- [x] El archivo de catálogo nunca contiene valores de variables (test con centinela).
+- [x] Un catálogo corrupto o de versión futura no se sobrescribe y se informa.
+- [x] Los proyectos se restauran tras reiniciar.
 
 **Pruebas:** Tests unitarios de serialización/validación; test de integración con tempdir.
 
