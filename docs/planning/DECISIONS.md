@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43** y **D-44** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10** y **D-29** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -42,11 +42,12 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **Fecha límite:** S07 (ENV-T033), 2027-01-04. Propuesta de cambio al TD en §3.
 
 <a id="d-10"></a>
-#### D-10 — Almacenamiento de configuración: TOML y/o GSettings
+#### D-10 — Almacenamiento de configuración: TOML y/o GSettings — **RESUELTA**
 - **Contexto:** TD §3 dice "`serde` + `toml` **o** GSettings" y TD §4 incluye un `gschema.xml`; TD §11.2 recomienda TOML para el catálogo y GSettings para preferencias simples.
 - **Opciones:** (a) TOML para catálogo y última vista, GSettings solo para estado de ventana; (b) solo TOML (sin gschema); (c) solo GSettings.
 - **Recomendación:** (b) si no hay preferencias reales en v0.1 (ver D-28); (a) si se quiere recordar el tamaño de ventana. Menos piezas = menos riesgo en Flatpak.
 - **Fecha límite:** S10 (ENV-T055), 2027-01-25; afecta a ENV-T078 (S13).
+- **Resolución (2026-12-06, usuario):** (b) solo TOML. El catálogo y la última vista van en un archivo TOML bajo el directorio de configuración XDG; no hay `gschema.xml`.
 
 <a id="d-14"></a>
 #### D-14 — ¿Se ofrece "Sobrescribir disco" en un conflicto? — **RESUELTA**
@@ -106,11 +107,12 @@ Cada decisión indica: contexto, opciones, recomendación, impacto si se retrasa
 - **Fecha límite:** S07, 2027-01-04.
 
 <a id="d-29"></a>
-#### D-29 — Patrón `.env.*` frente a la exclusión de `.env.example.txt` (contradicción interna del PRD)
+#### D-29 — Patrón `.env.*` frente a la exclusión de `.env.example.txt` (contradicción interna del PRD) — **RESUELTA**
 - **Contexto:** PRD US-06 admite "exactamente `.env`, `.env.*`, `*.env`" y a la vez dice que no se confunde `.env.example.txt`, que **sí** coincide literalmente con `.env.*`. (`.envrc` no coincide, sin conflicto.)
 - **Opciones:** (a) `.env.*` excepto nombres cuya última extensión esté en una lista corta documentada (p. ej. `.txt`, `.md`, `.bak`, `.orig`, `.swp`); (b) `.env.*` sin excepciones y retirar el ejemplo del PRD; (c) limitar `.env.*` a sufijos sin punto adicional (rompe `.env.production.local`).
 - **Recomendación:** (a), con la lista registrada en el PRD.
 - **Fecha límite:** S10 (ENV-T057), 2027-01-25.
+- **Resolución (2026-12-06, usuario):** (a). `.env.*` coincide salvo cuando la última extensión está en una lista corta documentada (`.txt`, `.md`, `.bak`, `.orig`, `.swp`); la lista se propone para el PRD en C-01.
 
 ### 2.2 Decisiones pendientes declaradas en PRD §13 / TD §16
 
