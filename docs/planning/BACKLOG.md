@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 56 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 57 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -289,16 +289,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T003, ENV-T033 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Workflow de CI |
 
 **Descripción.** Job adicional con dependencias GTK4/libadwaita que compila la UI y ejecuta las pruebas que requieren display (xvfb o compositor headless). Las pruebas GTK sin display se reportan como omitidas, nunca como aprobadas.
 
 **Criterios de aceptación**
-- [ ] La UI compila en CI con las versiones fijadas en Cargo.lock.
-- [ ] Las pruebas GTK se ejecutan con display virtual y su resultado es visible.
-- [ ] Sin display, el job marca las pruebas GTK como skipped de forma explícita.
+- [x] La UI compila en CI con las versiones fijadas en Cargo.lock.
+- [x] Las pruebas GTK se ejecutan con display virtual y su resultado es visible.
+- [x] Sin display, el job marca las pruebas GTK como skipped de forma explícita.
 
 **Pruebas:** Ejecución del job en rama de prueba, incluyendo un caso que falla a propósito.
 
