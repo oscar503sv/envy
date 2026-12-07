@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 49 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T046. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 50 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043 y ENV-T046. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1335,15 +1335,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T034, ENV-T027 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/window.rs, src/application.rs |
 
 **Descripción.** Al abrir un enlace simbólico se informa de que no se edita por defecto y se ofrece abrir el selector para elegir expresamente el archivo destino regular, sujeto a permisos.
 
 **Criterios de aceptación**
-- [ ] Abrir un enlace simbólico nunca lo reemplaza por un archivo regular.
-- [ ] El usuario puede seleccionar el destino mediante el selector y editarlo.
+- [x] Abrir un enlace simbólico nunca lo reemplaza por un archivo regular.
+- [x] El usuario puede seleccionar el destino mediante el selector y editarlo.
 
 **Pruebas:** Prueba manual con enlace simbólico a un .env; regresión en T067.
 
