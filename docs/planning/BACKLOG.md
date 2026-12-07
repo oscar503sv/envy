@@ -1713,7 +1713,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T055, ENV-T033 |
 | Bloquea a | ENV-T059 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/project_service.rs, src/ui/workspace.rs |
 
@@ -1724,6 +1724,14 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El nombre de servicio deriva de la carpeta y es renombrable.
 
 **Pruebas:** Tests del servicio; prueba manual de diálogos.
+
+**Heredado de ENV-T056 (2026-12-06), para ENV-T059, ENV-T061, ENV-T064 y ENV-T082:**
+- **Acciones:** `win.add-project`, `win.rename-project`, `win.remove-project` y `win.add-service` (parámetro `s`, el id del proyecto); `win.rename-service` y `win.remove-service` (parámetro `(ss)`, ids del proyecto y del servicio). Están en `src/ui/workspace.rs`. ENV-T059 debe conectar las filas de la barra lateral a estas acciones. Hoy la única entrada visible es el botón «Add Project…» de la bienvenida, y la vista no se refresca tras un cambio, porque aún no hay lista.
+- **D-19.9 en Flatpak:** el aviso no salta. La carpeta llega como ruta del document portal, que nunca coincide con `$HOME`, y la raíz de un montaje no se puede detectar desde el sandbox. Para cumplirlo hay que leer el xattr `document-portal.host-path` (D-19.8), que aún no tiene ninguna tarea, y compararlo con `glib::home_dir()`. Si falta el xattr, avisar siempre o documentar la limitación. Hay que comprobarlo a mano en Flatpak (ENV-T082) eligiendo `~` y una memoria USB.
+- **Ruta registrada:** fuera del portal se registra la ruta resuelta de la carpeta, así que un enlace simbólico a una carpeta ya registrada cuenta como duplicado. Dentro del portal se guarda la ruta del portal (D-19.2). La canonización solo cubre la barra final, el esquema y `localhost`. Un catálogo editado a mano puede seguir colando duplicados con `//`, `.`, `..` o `%7E`, pero ninguno de esos casos lleva a otra carpeta.
+- **Nombres:** no admiten caracteres de control, bidi (U+202A–202E, U+2066–2069), U+200B, U+200E, U+200F, U+2028, U+2029 ni U+FEFF. ZWJ y ZWNJ sí se admiten. Los nombres de un catálogo cargado no pasan por esta validación: ENV-T059 debe aislarlos al mostrarlos (FSI/PDI, como D-19.8) y no usar nunca markup Pango.
+- **Ids de un catálogo cargado:** pueden contener texto del usuario. El dominio no rechaza ids repetidos ni con caracteres de control. Antes de pasarlos a `to_variant` en la barra lateral hay que validarlos o rechazarlos en `Catalog::validate`.
+- **Ediciones externas:** cada cambio parte del catálogo en disco, así que una edición externa válida se conserva y no se pisa. Una carga fallida queda guardada en el servicio toda la sesión, igual que el estado de solo lectura del almacén.
 
 <a id="env-t057"></a>
 #### ENV-T057 — Implementar el descubrimiento de archivos dotenv en carpetas registradas
@@ -1737,7 +1745,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T055, ENV-T027 |
 | Bloquea a | ENV-T058, ENV-T059 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/environment_service.rs, src/infrastructure/filesystem.rs |
 
@@ -1748,6 +1756,23 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] No se abre el contenido de ningún archivo durante el listado.
 
 **Pruebas:** Tests de integración con tempdir que incluyen negativos.
+
+**Heredado de ENV-T057 (2026-12-06), para ENV-T058 y ENV-T059:**
+- **Uso:** `EnvironmentService::discover(&Project)` es síncrono y no guarda estado. Hay que ejecutarlo con `gio::spawn_blocking`. Hoy no se puede cancelar, y una carpeta en un montaje colgado retiene el listado completo. ENV-T058 debería pasar un `Cancellable` o una bandera al `DirectoryLister` y publicar cada carpeta en cuanto termine.
+- **Qué debe mostrar ENV-T059:**
+  - el aviso de enlace simbólico (`DiscoveredFile::is_symlink`), que es solo orientativo: la comprobación real es la de `GioStorage` al abrir (`check_regular` y `O_NOFOLLOW`);
+  - `FolderListing::Failed(...)` por carpeta, con mensajes distintos para `Missing` (acceso retirado, D-19.3) y `Unavailable`;
+  - el aviso de truncado (`is_truncated`). El tope cuenta todos los hijos de la carpeta, no solo los dotenv, así que en carpetas enormes algún dotenv puede quedar fuera.
+- **Cómo abrir:** siempre por `GioStorage` con la URI, nunca con `load_contents` ni `File::open`. Los nombres se muestran como texto plano y aislados (FSI/PDI).
+- **Límites conocidos:**
+  - los hijos con nombres que no son UTF-8 se omiten sin aviso;
+  - si la carpeta raíz es un enlace simbólico, se sigue;
+  - las extensiones excluidas por D-29 se comparan en minúsculas, así que `.env.TXT` sí se lista; es coherente con que `.ENV` no cuente como dotenv;
+  - `.env..` y `.env.local.` se aceptan;
+  - los enlaces duros no se detectan aquí; los resuelve el pre-vuelo de ENV-T028 al guardar.
+
+  Estos cuatro primeros casos conviene fijarlos en la propuesta C-01 del PRD.
+- **Pendiente de probar en Flatpak:** cómo informa el FUSE del portal de los enlaces simbólicos hijos y de `st_mode` (ENV-T082).
 
 <a id="env-t058"></a>
 #### ENV-T058 — Implementar el refresco del descubrimiento por monitor y acción Refrescar
