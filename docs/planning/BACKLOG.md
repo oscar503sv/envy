@@ -1627,6 +1627,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T043 (2026-12-06):** con D-41, abrir un enlace muestra una ventana de aviso sin sesión registrada con la ruta del enlace. Si el enlace se sustituye por un archivo regular mientras el aviso está abierto, reabrir esa ruta solo enfoca el aviso hasta cerrarlo (aceptado: falla hacia el lado seguro). Tras elegir el destino, el aviso sigue abierto; valorar cerrarlo o enfocar el editor. La rama `Err(Symlink)` de `application::open_file` no tiene prueba automática (el test construye el aviso directamente); el `FileDialog` (elegir destino, el propio enlace, otro enlace, cancelar) se prueba a mano.
 
+**Heredado de QA y seguridad de ENV-T048 y ENV-T049 (2026-12-06):** pendiente la pasada manual con Orca y Accerciser: una fila oculta debe anunciar «Hidden value», y una fila multilínea plegada u oculta no debe exponer el valor por AT-SPI (el campo enmascarado sigue ofreciendo los caracteres de máscara por la interfaz Text, como cualquier campo de contraseña de GTK). Los secretos dentro de comentarios (`#DATABASE_PASSWORD=…`) y de líneas `Raw` se ven en claro y se pueden seleccionar: ENV-T048 solo enmascara asignaciones; decidir si se enmascaran o se documenta como límite. En solo lectura se puede revelar un secreto (coherente con «la máscara es solo visual»); confirmarlo como UX. Copiar valor y Copiar documento solo se probaron con X11; falta comprobar el portapapeles en Wayland. El botón de borrar sí toma el foco al hacer clic y descarta un borrador abierto de otra fila con el toast; el de copiar ya no lo hace (`focus-on-click=False`).
+
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
 
