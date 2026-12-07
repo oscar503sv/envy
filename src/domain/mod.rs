@@ -11,6 +11,7 @@ pub mod error;
 pub mod history;
 pub mod parser;
 pub mod paste;
+pub mod project;
 pub mod redact;
 pub mod secrets;
 pub mod syntax;
