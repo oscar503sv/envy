@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 50 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043 y ENV-T046. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 52 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T046, ENV-T048 y ENV-T049. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1473,16 +1473,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T022, ENV-T038 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/assignment_row.rs |
 
 **Descripción.** Filas clasificadas por la heurística se muestran ocultas por defecto; conmutador revelar/ocultar por fila (alcance según D-17); los valores multilínea ocultos muestran un marcador hasta revelarse; etiquetas accesibles sin leer el valor.
 
 **Criterios de aceptación**
-- [ ] DATABASE_PASSWORD aparece oculto al abrir; DEBUG no.
-- [ ] El lector de pantalla anuncia Valor oculto, no el contenido.
-- [ ] La interfaz no promete cifrado ni borrado de memoria.
+- [x] DATABASE_PASSWORD aparece oculto al abrir; DEBUG no.
+- [x] El lector de pantalla anuncia Valor oculto, no el contenido.
+- [x] La interfaz no promete cifrado ni borrado de memoria.
 
 **Pruebas:** Prueba manual con Orca; test unitario de la clasificación ya en T022.
 
@@ -1500,15 +1500,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T036, ENV-T014 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/window.rs |
 
 **Descripción.** Copiar valor copia el valor editable actual decodificado; Copiar documento copia la serialización actual con cambios sin guardar, comentarios y Raw; solo por acción explícita, con aviso de que el portapapeles puede conservar secretos.
 
 **Criterios de aceptación**
-- [ ] Copiar documento con cambios sin guardar devuelve exactamente serialize() en memoria.
-- [ ] No existe ninguna copia automática.
+- [x] Copiar documento con cambios sin guardar devuelve exactamente serialize() en memoria.
+- [x] No existe ninguna copia automática.
 
 **Pruebas:** Test que compara portapapeles con serialize (GTK con display); prueba manual.
 
