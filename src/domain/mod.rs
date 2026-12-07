@@ -4,6 +4,7 @@
 
 pub mod codec;
 pub mod compare;
+pub mod display_name;
 pub mod document;
 pub mod dotenv_name;
 pub mod edit;

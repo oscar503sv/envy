@@ -8,7 +8,7 @@
 use gio::{FileQueryInfoFlags, FileType, IOErrorEnum, glib, prelude::*};
 
 use crate::services::environment_service::{
-    DirectoryEntry, DirectoryLister, DirectoryListing, EntryKind, FolderError,
+    CancelFlag, DirectoryEntry, DirectoryLister, DirectoryListing, EntryKind, FolderError,
 };
 
 const ATTRIBUTES: &str = "standard::name,standard::type,standard::is-symlink";
@@ -22,7 +22,11 @@ impl DirectoryLister for GioDirectoryLister {
         &self,
         folder_uri: &str,
         limit: usize,
+        cancel: &CancelFlag,
     ) -> Result<DirectoryListing, FolderError> {
+        if cancel.is_cancelled() {
+            return Err(FolderError::Cancelled);
+        }
         let folder = gio::File::for_uri(folder_uri);
         // The catalog already restricts folders to local `file:` URIs; checking
         // here too keeps a hand-built Project from sending gvfs to the network.
@@ -40,10 +44,17 @@ impl DirectoryLister for GioDirectoryLister {
         let mut entries = Vec::new();
         let mut inspected = 0_usize;
         let mut truncated = false;
-        while let Some(info) = enumerator
-            .next_file(gio::Cancellable::NONE)
-            .map_err(map_folder_error)?
-        {
+        loop {
+            if cancel.is_cancelled() {
+                let _ = enumerator.close(gio::Cancellable::NONE);
+                return Err(FolderError::Cancelled);
+            }
+            let Some(info) = enumerator
+                .next_file(gio::Cancellable::NONE)
+                .map_err(map_folder_error)?
+            else {
+                break;
+            };
             // Count every child, skipped ones included, so names that are not
             // UTF-8 cannot stretch the enumeration past the cap.
             if inspected >= limit {
@@ -64,6 +75,9 @@ impl DirectoryLister for GioDirectoryLister {
         }
         let _ = enumerator.close(gio::Cancellable::NONE);
 
+        if cancel.is_cancelled() {
+            return Err(FolderError::Cancelled);
+        }
         Ok(DirectoryListing::new(entries, truncated))
     }
 }
@@ -95,16 +109,27 @@ mod tests {
 
     use gio::prelude::FileExt;
 
-    use super::{DirectoryLister, FolderError, GioDirectoryLister};
+    use super::{CancelFlag, DirectoryLister, FolderError, GioDirectoryLister};
 
     #[test]
     fn rejects_non_local_folders_without_enumerating() {
+        let cancel = CancelFlag::new();
         for uri in ["sftp://host/work", "smb://host/share", "http://host/work"] {
             assert!(matches!(
-                GioDirectoryLister.list_children(uri, 10),
+                GioDirectoryLister.list_children(uri, 10, &cancel),
                 Err(FolderError::Unavailable)
             ));
         }
+    }
+
+    #[test]
+    fn a_cancelled_flag_skips_enumeration() {
+        let cancel = CancelFlag::new();
+        cancel.cancel();
+        assert!(matches!(
+            GioDirectoryLister.list_children("file:///does-not-exist", 10, &cancel),
+            Err(FolderError::Cancelled)
+        ));
     }
 
     #[test]
@@ -119,7 +144,7 @@ mod tests {
         assert!(fs::write(root.join(".env"), b"").is_ok());
 
         let uri = gio::File::for_path(&root).uri();
-        let listing = GioDirectoryLister.list_children(&uri, 3);
+        let listing = GioDirectoryLister.list_children(&uri, 3, &CancelFlag::new());
         let _ = fs::remove_dir_all(&root);
         assert!(listing.is_ok_and(|listing| listing.is_truncated()));
     }

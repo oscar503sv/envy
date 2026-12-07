@@ -12,3 +12,4 @@ mod key_search;
 mod multiline_row;
 mod value_edit;
 pub(crate) mod window;
+pub(crate) mod workspace_refresh;

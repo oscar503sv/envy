@@ -1,0 +1,288 @@
+use std::collections::HashSet;
+
+use adw::prelude::*;
+use envy::{
+    domain::project::Project,
+    infrastructure::{directory_monitor::DirectoryMonitor, filesystem::GioDirectoryLister},
+    services::{
+        document_service::DocumentSession,
+        environment_service::{CancelFlag, EnvironmentService, FolderListing, ProjectListing},
+    },
+};
+use glib::subclass::prelude::ObjectSubclassIsExt;
+use gtk::{gio, glib};
+
+use super::{Window, gettext, welcome, workspace::error_message, workspace_sidebar::WorkspacePage};
+use crate::{application::open_file, ui::workspace_refresh::install_refresh_action};
+
+pub(super) const PAGE: &str = "workspace";
+/// Spacing between chained listing passes, which bounds the work a folder
+/// with constant activity can cause.
+const MIN_RELIST_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+/// Each watch costs an inotify slot shared with every other app of the user.
+const MAX_WATCHED_FOLDERS: usize = 256;
+
+impl Window {
+    pub(crate) fn install_workspace_page(&self) {
+        let weak = self.downgrade();
+        let page = WorkspacePage::new(move |row| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let uri = window
+                .imp()
+                .workspace_page
+                .borrow_mut()
+                .as_mut()
+                .and_then(|page| page.activate(row));
+            if let Some(uri) = uri {
+                window.open_workspace_file(&uri);
+            }
+        });
+        let mut page = page;
+        page.show_loading();
+        self.stack().add_named(&page.split, Some(PAGE));
+        self.imp().workspace_page.replace(Some(page));
+
+        let weak = self.downgrade();
+        install_refresh_action(self, move || {
+            if let Some(window) = weak.upgrade() {
+                window.refresh_listing();
+            }
+        });
+        let weak = self.downgrade();
+        self.imp()
+            .workspace_monitor
+            .replace(Some(DirectoryMonitor::new(
+                Vec::<String>::new(),
+                move |_| {
+                    if let Some(window) = weak.upgrade() {
+                        window.refresh_listing();
+                    }
+                },
+            )));
+        self.connect_destroy(|window| {
+            if let Some(cancel) = window.imp().listing_cancel.take() {
+                cancel.cancel();
+            }
+            window.imp().workspace_monitor.take();
+        });
+        self.refresh_listing();
+    }
+
+    pub(crate) fn is_workspace_visible(&self) -> bool {
+        self.stack().visible_child_name().as_deref() == Some(PAGE)
+    }
+
+    /// Re-lists the current catalog. A request during discovery supersedes
+    /// the result in flight and schedules one more pass.
+    pub(crate) fn refresh_listing(&self) {
+        if self.imp().workspace_page.borrow().is_none() {
+            return;
+        }
+        let Some(workspace) = self.workspace() else {
+            return;
+        };
+        if self.imp().is_listing.replace(true) {
+            self.imp().should_relist.set(true);
+            return;
+        }
+
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            loop {
+                let started = std::time::Instant::now();
+                let workspace = workspace.clone();
+                let cancel = CancelFlag::new();
+                if let Some(window) = weak.upgrade() {
+                    window.imp().listing_cancel.replace(Some(cancel.clone()));
+                }
+                let result = gio::spawn_blocking(move || {
+                    let projects = workspace.projects()?;
+                    let discovery = EnvironmentService::new(GioDirectoryLister);
+                    Ok(projects
+                        .into_iter()
+                        .map(|project| {
+                            let listing = discovery.discover_with_cancel(&project, &cancel);
+                            (project, listing)
+                        })
+                        .collect::<Vec<_>>())
+                })
+                .await;
+                let Some(window) = weak.upgrade().filter(|window| !window.is_destroyed()) else {
+                    return;
+                };
+                window.imp().listing_cancel.take();
+                let listing = match result {
+                    Ok(Ok(listing)) => Ok(listing),
+                    Ok(Err(error)) => Err(error_message(error)),
+                    Err(_) => Err(gettext("The Workspace could not be listed.")),
+                };
+                let has_workspace = !listing.as_ref().is_ok_and(Vec::is_empty);
+                if let (Ok(projects), Some(monitor)) =
+                    (&listing, window.imp().workspace_monitor.borrow().as_ref())
+                {
+                    monitor.set_folders(watched_folders(projects));
+                }
+                let focus = GtkWindowExt::focus(&window);
+                if let Some(page) = window.imp().workspace_page.borrow_mut().as_mut() {
+                    page.render(listing, &window.dirty_workspace_uris(), focus.as_ref());
+                }
+                if has_workspace && window.is_welcome() {
+                    window.stack().set_visible_child_name(PAGE);
+                } else if !has_workspace
+                    && window.is_workspace_visible()
+                    && window.session().is_none()
+                {
+                    window.stack().set_visible_child_name(welcome::PAGE);
+                }
+                // Render every finished pass, even a superseded one, so a
+                // folder that never stops changing cannot freeze the sidebar.
+                if !window.imp().should_relist.replace(false) {
+                    window.imp().is_listing.set(false);
+                    return;
+                }
+                drop(window);
+                if let Some(wait) = MIN_RELIST_INTERVAL.checked_sub(started.elapsed()) {
+                    glib::timeout_future(wait).await;
+                }
+            }
+        });
+    }
+
+    pub(super) fn publish_workspace_dirty_state(&self, session: Option<&DocumentSession>) {
+        let uri = session
+            .filter(|session| session.is_dirty())
+            .map(|session| session.resource().uri().to_owned());
+        if *self.imp().workspace_dirty_uri.borrow() != uri {
+            self.imp().workspace_dirty_uri.replace(uri);
+            if let Some(app) = self.application() {
+                Self::refresh_workspace_modified(&app);
+            }
+        }
+    }
+
+    pub(crate) fn refresh_workspace_modified(app: &impl IsA<gtk::Application>) {
+        let windows: Vec<_> = app
+            .windows()
+            .into_iter()
+            .filter_map(|window| window.downcast::<Self>().ok())
+            .collect();
+        let dirty = windows
+            .iter()
+            .filter_map(Self::workspace_dirty_uri)
+            .collect();
+        for window in windows {
+            if let Some(page) = window.imp().workspace_page.borrow().as_ref() {
+                page.refresh_modified(&dirty);
+            }
+        }
+    }
+
+    fn dirty_workspace_uris(&self) -> HashSet<String> {
+        self.application()
+            .into_iter()
+            .flat_map(|app| app.windows())
+            .filter_map(|window| window.downcast::<Self>().ok()?.workspace_dirty_uri())
+            .collect()
+    }
+
+    fn workspace_dirty_uri(&self) -> Option<String> {
+        self.imp().workspace_dirty_uri.borrow().clone()
+    }
+
+    fn open_workspace_file(&self, uri: &str) {
+        let Some(app) = self.application().and_downcast::<adw::Application>() else {
+            return;
+        };
+        let (Some(registry), Some(workspace)) = (self.registry(), self.workspace()) else {
+            return;
+        };
+        let file = gio::File::for_uri(uri);
+        let window = self.clone();
+        glib::spawn_future_local(async move {
+            open_file(&app, &registry, &workspace, &file, Some(&window)).await;
+        });
+    }
+}
+
+fn watched_folders(projects: &[(Project, ProjectListing)]) -> Vec<String> {
+    // A folder whose listing failed may sit on a hung mount, and creating a
+    // monitor resolves its path on the main thread.
+    let is_listed = |folder: Option<&FolderListing>| folder.is_some_and(|f| f.error().is_none());
+    projects
+        .iter()
+        .flat_map(|(project, listing)| {
+            let root = is_listed(Some(listing.root())).then(|| project.uri().to_owned());
+            let services = project
+                .services()
+                .iter()
+                .filter(|service| is_listed(listing.service(service.id())))
+                .map(|service| service.uri().to_owned());
+            root.into_iter().chain(services)
+        })
+        .take(MAX_WATCHED_FOLDERS)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use envy::{
+        domain::project::{Project, Service},
+        services::environment_service::{
+            CancelFlag, DirectoryLister, DirectoryListing, EnvironmentService, FolderError,
+        },
+    };
+
+    use super::{MAX_WATCHED_FOLDERS, watched_folders};
+
+    const MISSING: &str = "file:///work/missing";
+
+    struct FakeLister;
+
+    impl DirectoryLister for FakeLister {
+        fn list_children(
+            &self,
+            folder_uri: &str,
+            _limit: usize,
+            _cancel: &CancelFlag,
+        ) -> Result<DirectoryListing, FolderError> {
+            if folder_uri == MISSING {
+                Err(FolderError::Missing)
+            } else {
+                Ok(DirectoryListing::new(Vec::new(), false))
+            }
+        }
+    }
+
+    fn listed(projects: Vec<Project>) -> Vec<String> {
+        let discovery = EnvironmentService::new(FakeLister);
+        let listings: Vec<_> = projects
+            .into_iter()
+            .map(|project| {
+                let listing = discovery.discover(&project);
+                (project, listing)
+            })
+            .collect();
+        watched_folders(&listings)
+    }
+
+    #[test]
+    fn skips_folders_whose_listing_failed() {
+        let watched = listed(vec![
+            Project::new("a", "A", "file:///work/a")
+                .with_service(Service::new("ok", "Ok", "file:///work/a/ok"))
+                .with_service(Service::new("gone", "Gone", MISSING)),
+            Project::new("b", "B", MISSING),
+        ]);
+        assert!(watched == ["file:///work/a", "file:///work/a/ok"]);
+    }
+
+    #[test]
+    fn caps_the_number_of_watched_folders() {
+        let projects = (0..=MAX_WATCHED_FOLDERS)
+            .map(|index| Project::new(format!("p{index}"), "P", format!("file:///work/{index}")))
+            .collect();
+        assert!(listed(projects).len() == MAX_WATCHED_FOLDERS);
+    }
+}

@@ -78,8 +78,8 @@ impl Catalog {
 
     /// Checks required fields, URI references and duplicates.
     ///
-    /// Duplicates keep the first entry; the count of dropped entries is
-    /// returned for the caller to surface.
+    /// Duplicate URIs keep the first entry and contribute to the load report.
+    /// IDs must uniquely identify a project or a service within its project.
     pub fn validate(self) -> Result<ValidatedCatalog, CatalogError> {
         if self.schema_version != SCHEMA_VERSION {
             return Err(CatalogError::UnsupportedSchemaVersion {
@@ -89,15 +89,16 @@ impl Catalog {
 
         let mut dropped_duplicates = 0;
         let mut seen_projects = BTreeSet::new();
+        let mut project_ids = BTreeSet::new();
         let mut projects = Vec::with_capacity(self.projects.len());
 
         for (project_index, mut project) in self.projects.into_iter().enumerate() {
-            if project.id.trim().is_empty() {
-                return Err(CatalogError::EmptyId {
-                    project_index,
-                    item: ItemRef::Project,
-                });
-            }
+            validate_id(
+                &project.id,
+                &mut project_ids,
+                project_index,
+                ItemRef::Project,
+            )?;
             if project.name.trim().is_empty() {
                 return Err(CatalogError::EmptyName {
                     project_index,
@@ -123,14 +124,15 @@ impl Catalog {
 
             let services = std::mem::take(&mut project.services);
             let mut seen_services = BTreeSet::new();
+            let mut service_ids = BTreeSet::new();
             let mut kept_services = Vec::with_capacity(services.len());
             for (service_index, service) in services.into_iter().enumerate() {
-                if service.id.trim().is_empty() {
-                    return Err(CatalogError::EmptyId {
-                        project_index,
-                        item: ItemRef::Service(service_index),
-                    });
-                }
+                validate_id(
+                    &service.id,
+                    &mut service_ids,
+                    project_index,
+                    ItemRef::Service(service_index),
+                )?;
                 if service.name.trim().is_empty() {
                     return Err(CatalogError::EmptyName {
                         project_index,
@@ -190,6 +192,33 @@ impl Catalog {
             dropped_duplicates,
         })
     }
+}
+
+fn validate_id(
+    id: &str,
+    seen: &mut BTreeSet<String>,
+    project_index: usize,
+    item: ItemRef,
+) -> Result<(), CatalogError> {
+    if id.trim().is_empty() {
+        return Err(CatalogError::EmptyId {
+            project_index,
+            item,
+        });
+    }
+    if id.chars().any(char::is_control) {
+        return Err(CatalogError::ControlInId {
+            project_index,
+            item,
+        });
+    }
+    if !seen.insert(id.to_owned()) {
+        return Err(CatalogError::DuplicateId {
+            project_index,
+            item,
+        });
+    }
+    Ok(())
 }
 
 impl Default for Catalog {
@@ -411,6 +440,10 @@ pub enum CatalogError {
     UnsupportedSchemaVersion { found: u32 },
     #[error("project {project_index}: {item:?} has an empty id")]
     EmptyId { project_index: usize, item: ItemRef },
+    #[error("project {project_index}: {item:?} has a control character in its id")]
+    ControlInId { project_index: usize, item: ItemRef },
+    #[error("project {project_index}: {item:?} has a duplicate id")]
+    DuplicateId { project_index: usize, item: ItemRef },
     #[error("project {project_index}: {item:?} has an empty name")]
     EmptyName { project_index: usize, item: ItemRef },
     #[error("project {project_index}: environment label {label_index} is empty")]
@@ -681,6 +714,54 @@ uri = \"file:///work/shared\"
         assert!(projects[0].services()[0].name() == "API");
         assert!(projects[0].environment_labels().len() == 1);
         assert!(projects[0].environment_labels()[0].kind() == "production");
+    }
+
+    #[test]
+    fn rejects_control_characters_in_project_and_service_ids() {
+        let control_id = format!("{SENTINEL}\0");
+        let project = Project::new(SENTINEL, SENTINEL, "file:///work/project");
+        let invalid_project = Project::new(&control_id, SENTINEL, "file:///work/project");
+        let invalid_service = Service::new(&control_id, SENTINEL, "file:///work/project/service");
+        for catalog in [
+            Catalog::with_projects(vec![invalid_project]),
+            Catalog::with_projects(vec![project.with_service(invalid_service)]),
+        ] {
+            let result = catalog.validate();
+            assert!(matches!(result, Err(CatalogError::ControlInId { .. })));
+            assert!(!format!("{result:?}").contains(SENTINEL));
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_action_targets_within_their_scope() {
+        let first = Project::new(SENTINEL, SENTINEL, "file:///work/first");
+        let second = Project::new(SENTINEL, SENTINEL, "file:///work/second");
+        assert!(matches!(
+            Catalog::with_projects(vec![first.clone(), second]).validate(),
+            Err(CatalogError::DuplicateId { .. })
+        ));
+
+        let service = Service::new(SENTINEL, SENTINEL, "file:///work/first/service");
+        let duplicate = Service::new(SENTINEL, SENTINEL, "file:///work/first/duplicate");
+        assert!(matches!(
+            Catalog::with_projects(vec![
+                first
+                    .clone()
+                    .with_service(service.clone())
+                    .with_service(duplicate)
+            ])
+            .validate(),
+            Err(CatalogError::DuplicateId { .. })
+        ));
+
+        let second = Project::new("second", SENTINEL, "file:///work/second").with_service(
+            Service::new(SENTINEL, SENTINEL, "file:///work/second/service"),
+        );
+        assert!(
+            Catalog::with_projects(vec![first.with_service(service), second])
+                .validate()
+                .is_ok()
+        );
     }
 
     #[test]

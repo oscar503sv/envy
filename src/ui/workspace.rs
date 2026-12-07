@@ -252,14 +252,27 @@ impl Window {
             return;
         };
         let weak = self.downgrade();
+        let app = self.application().map(|app| app.downgrade());
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || operation(&workspace)).await;
+            let message = match result {
+                Ok(Ok(())) => {
+                    if let Some(app) = app.and_then(|app| app.upgrade()) {
+                        for window in app
+                            .windows()
+                            .into_iter()
+                            .filter_map(|window| window.downcast::<Self>().ok())
+                        {
+                            window.refresh_listing();
+                        }
+                    }
+                    success
+                }
+                Ok(Err(error)) => error_message(error),
+                Err(_) => gettext("The Workspace operation failed."),
+            };
             if let Some(window) = weak.upgrade().filter(|window| !window.is_destroyed()) {
-                window.toast(match result {
-                    Ok(Ok(())) => success,
-                    Ok(Err(error)) => error_message(error),
-                    Err(_) => gettext("The Workspace operation failed."),
-                });
+                window.toast(message);
             }
         });
     }
@@ -385,7 +398,7 @@ fn name_error(error: InvalidName) -> &'static str {
     }
 }
 
-fn error_message(error: ProjectServiceError) -> &'static str {
+pub(super) fn error_message(error: ProjectServiceError) -> &'static str {
     match error {
         ProjectServiceError::NotFound => gettext("This Workspace entry no longer exists."),
         ProjectServiceError::AlreadyRegistered => gettext("This folder is already registered."),

@@ -1,0 +1,368 @@
+use std::collections::{HashMap, HashSet};
+
+use adw::prelude::*;
+use envy::{
+    domain::{display_name::is_spoofing_char, project::Project},
+    services::environment_service::{FolderError, FolderListing, ProjectListing},
+};
+use gtk::{gio, glib};
+
+use super::gettext;
+
+pub(super) struct WorkspacePage {
+    pub(super) split: adw::NavigationSplitView,
+    pub(super) content: gtk::Stack,
+    list: gtk::ListBox,
+    rows: Vec<Row>,
+    collapsed: HashSet<RowKey>,
+}
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+enum RowKey {
+    Project(String),
+    Service(String, String),
+    File(Box<RowKey>, String),
+}
+
+enum RowKind {
+    Group(gtk::Image),
+    File { uri: String, is_symlink: bool },
+    Notice,
+}
+
+struct Row {
+    widget: adw::ActionRow,
+    key: Option<RowKey>,
+    parent: Option<RowKey>,
+    kind: RowKind,
+}
+
+impl WorkspacePage {
+    pub(super) fn new(on_activate: impl Fn(&gtk::ListBoxRow) + 'static) -> Self {
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .build();
+        list.add_css_class("navigation-sidebar");
+        list.update_property(&[gtk::accessible::Property::Label(gettext("Workspace files"))]);
+        list.connect_row_activated(move |_, row| on_activate(row));
+
+        let add = gtk::Button::with_label(gettext("Add Project…"));
+        add.set_action_name(Some("win.add-project"));
+        let tools = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        tools.set_margin_top(6);
+        tools.set_margin_bottom(6);
+        tools.set_margin_start(6);
+        tools.set_margin_end(6);
+        tools.append(&add);
+        let refresh = gtk::Button::from_icon_name("view-refresh-symbolic");
+        refresh.set_action_name(Some("win.refresh-workspace"));
+        refresh.set_tooltip_text(Some(gettext("Refresh")));
+        refresh.update_property(&[gtk::accessible::Property::Label(gettext("Refresh"))]);
+        refresh.add_css_class("flat");
+        refresh.set_hexpand(true);
+        refresh.set_halign(gtk::Align::End);
+        tools.append(&refresh);
+
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&list)
+            .build();
+        let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        sidebar.append(&tools);
+        sidebar.append(&scroll);
+
+        let content = gtk::Stack::new();
+        let placeholder = adw::StatusPage::builder()
+            .icon_name("text-x-generic-symbolic")
+            .title(gettext("Select a file"))
+            .build();
+        content.add_named(&placeholder, Some("select-file"));
+
+        let split = adw::NavigationSplitView::builder()
+            .sidebar_width_fraction(0.32)
+            .sidebar(&adw::NavigationPage::new(&sidebar, gettext("Workspace")))
+            .content(&adw::NavigationPage::new(&content, gettext("Editor")))
+            .build();
+        Self {
+            split,
+            content,
+            list,
+            rows: Vec::new(),
+            collapsed: HashSet::new(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn list(&self) -> gtk::ListBox {
+        self.list.clone()
+    }
+
+    pub(super) fn render(
+        &mut self,
+        listing: Result<Vec<(Project, ProjectListing)>, &'static str>,
+        dirty: &HashSet<String>,
+        focus: Option<&gtk::Widget>,
+    ) {
+        let selected = self
+            .list
+            .selected_row()
+            .and_then(|row| self.key_for(&row).cloned());
+        let focused = focus.and_then(|focus| {
+            self.rows.iter().find_map(|row| {
+                (focus == row.widget.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&row.widget))
+                    .then(|| row.key.clone())
+                    .flatten()
+            })
+        });
+
+        self.list.remove_all();
+        self.rows.clear();
+        match listing {
+            Ok(projects) if projects.is_empty() => self.add_notice(None, 0, gettext("No projects")),
+            Ok(projects) => {
+                for (project, listing) in projects {
+                    self.add_project(&project, &listing);
+                }
+            }
+            Err(message) => self.add_notice(None, 0, message),
+        }
+
+        self.refresh_visibility();
+        self.refresh_modified(dirty);
+        if let Some(row) = self.visible_row(selected.as_ref()) {
+            self.list.select_row(Some(row));
+        }
+        if let Some(row) = self.visible_row(focused.as_ref()) {
+            row.grab_focus();
+        }
+    }
+
+    /// Shown until the first listing arrives, so a slow or hung folder does
+    /// not look like an empty Workspace.
+    pub(super) fn show_loading(&mut self) {
+        self.list.remove_all();
+        self.rows.clear();
+        self.add_notice(None, 0, gettext("Loading…"));
+    }
+
+    pub(super) fn activate(&mut self, row: &gtk::ListBoxRow) -> Option<String> {
+        let index = usize::try_from(row.index()).ok()?;
+        let entry = self.rows.get(index)?;
+        match &entry.kind {
+            RowKind::Group(_) => {
+                let key = entry.key.as_ref()?;
+                if !self.collapsed.remove(key) {
+                    self.collapsed.insert(key.clone());
+                }
+                self.refresh_visibility();
+                None
+            }
+            RowKind::File { uri, .. } => Some(uri.clone()),
+            RowKind::Notice => None,
+        }
+    }
+
+    pub(super) fn refresh_modified(&self, dirty: &HashSet<String>) {
+        for row in &self.rows {
+            if let RowKind::File { uri, is_symlink } = &row.kind {
+                let subtitle = match (dirty.contains(uri), is_symlink) {
+                    (true, true) => gettext("Modified · Symbolic link"),
+                    (true, false) => gettext("Modified"),
+                    (false, true) => gettext("Symbolic link"),
+                    (false, false) => "",
+                };
+                row.widget.set_subtitle(subtitle);
+            }
+        }
+    }
+
+    fn add_project(&mut self, project: &Project, listing: &ProjectListing) {
+        let key = RowKey::Project(project.id().to_owned());
+        // Catalog validation guarantees that IDs can safely identify action targets.
+        let target = project.id().to_variant();
+        self.add_group(
+            key.clone(),
+            None,
+            project.name(),
+            &target,
+            gettext("Project actions"),
+            &[
+                (gettext("Add Service Folder…"), "win.add-service"),
+                (gettext("Rename Project…"), "win.rename-project"),
+                (gettext("Remove Project…"), "win.remove-project"),
+            ],
+        );
+        self.add_folder(&key, 1, listing.root());
+        for service in project.services() {
+            let service_key = RowKey::Service(project.id().to_owned(), service.id().to_owned());
+            let target = (project.id(), service.id()).to_variant();
+            self.add_group(
+                service_key.clone(),
+                Some(key.clone()),
+                service.name(),
+                &target,
+                gettext("Service actions"),
+                &[
+                    (gettext("Rename Service…"), "win.rename-service"),
+                    (gettext("Remove Service…"), "win.remove-service"),
+                ],
+            );
+            if let Some(folder) = listing.service(service.id()) {
+                self.add_folder(&service_key, 2, folder);
+            }
+        }
+    }
+
+    fn add_group(
+        &mut self,
+        key: RowKey,
+        parent: Option<RowKey>,
+        name: &str,
+        target: &glib::Variant,
+        menu_label: &str,
+        actions: &[(&str, &str)],
+    ) {
+        let title = isolated_name(name);
+        let widget = make_row(&title, i32::from(parent.is_some()));
+        let arrow = gtk::Image::new();
+        widget.add_prefix(&arrow);
+
+        let menu = gio::Menu::new();
+        for (label, action) in actions {
+            let item = gio::MenuItem::new(Some(label), None);
+            item.set_action_and_target_value(Some(action), Some(target));
+            menu.append_item(&item);
+        }
+        let button = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .tooltip_text(menu_label)
+            .menu_model(&menu)
+            .valign(gtk::Align::Center)
+            .build();
+        let accessible_label = format!("{menu_label}: {title}");
+        button.update_property(&[gtk::accessible::Property::Label(&accessible_label)]);
+        button.add_css_class("flat");
+        widget.add_suffix(&button);
+
+        self.append(Row {
+            widget,
+            key: Some(key),
+            parent,
+            kind: RowKind::Group(arrow),
+        });
+    }
+
+    fn add_folder(&mut self, parent: &RowKey, depth: i32, folder: &FolderListing) {
+        if let Some(error) = folder.error() {
+            let message = match error {
+                FolderError::Missing => {
+                    gettext("Folder access was removed or the folder is missing.")
+                }
+                FolderError::PermissionDenied => {
+                    gettext("Permission to list this folder was denied.")
+                }
+                FolderError::NotADirectory => gettext("This location is no longer a folder."),
+                _ => gettext("This folder is unavailable."),
+            };
+            self.add_notice(Some(parent.clone()), depth, message);
+        }
+        for file in folder.entries() {
+            let uri = file.uri().to_owned();
+            self.append(Row {
+                widget: make_row(&isolated_name(file.name()), depth),
+                key: Some(RowKey::File(Box::new(parent.clone()), uri.clone())),
+                parent: Some(parent.clone()),
+                kind: RowKind::File {
+                    uri,
+                    is_symlink: file.is_symlink(),
+                },
+            });
+        }
+        if folder.is_truncated() {
+            self.add_notice(
+                Some(parent.clone()),
+                depth,
+                gettext("Some files could not be listed because this folder has too many entries."),
+            );
+        }
+    }
+
+    fn add_notice(&mut self, parent: Option<RowKey>, depth: i32, message: &str) {
+        let widget = make_row(message, depth);
+        widget.set_activatable(false);
+        widget.set_selectable(false);
+        widget.set_focusable(false);
+        widget.add_css_class("dim-label");
+        self.append(Row {
+            widget,
+            key: None,
+            parent,
+            kind: RowKind::Notice,
+        });
+    }
+
+    fn append(&mut self, row: Row) {
+        self.list.append(&row.widget);
+        self.rows.push(row);
+    }
+
+    fn refresh_visibility(&mut self) {
+        let mut groups = HashMap::new();
+        for row in &self.rows {
+            let is_visible = row
+                .parent
+                .as_ref()
+                .is_none_or(|parent| groups.get(parent).copied().unwrap_or(false));
+            row.widget.set_visible(is_visible);
+            if let (RowKind::Group(arrow), Some(key)) = (&row.kind, &row.key) {
+                let is_expanded = !self.collapsed.contains(key);
+                groups.insert(key, is_visible && is_expanded);
+                arrow.set_icon_name(Some(if is_expanded {
+                    "pan-down-symbolic"
+                } else {
+                    "pan-end-symbolic"
+                }));
+                row.widget
+                    .upcast_ref::<gtk::Widget>()
+                    .update_state(&[gtk::accessible::State::Expanded(Some(is_expanded))]);
+            }
+        }
+        self.collapsed.retain(|key| groups.contains_key(key));
+    }
+
+    fn key_for(&self, row: &gtk::ListBoxRow) -> Option<&RowKey> {
+        self.rows
+            .get(usize::try_from(row.index()).ok()?)?
+            .key
+            .as_ref()
+    }
+
+    fn visible_row(&self, key: Option<&RowKey>) -> Option<&adw::ActionRow> {
+        let key = key?;
+        self.rows.iter().find_map(|row| {
+            (row.key.as_ref() == Some(key) && row.widget.is_visible()).then_some(&row.widget)
+        })
+    }
+}
+
+fn make_row(title: &str, depth: i32) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .margin_start(depth * 16)
+        .activatable(true)
+        .focusable(true)
+        .build();
+    row.set_use_markup(false);
+    row.set_use_underline(false);
+    // Names may be long; one line keeps every row the same height.
+    row.set_title_lines(1);
+    row.set_title(title);
+    row
+}
+
+fn isolated_name(name: &str) -> String {
+    // Embedded direction controls could end or override the outer isolate, and
+    // invisible characters could make two rows look identical.
+    let name = name.replace(is_spoofing_char, "\u{fffd}");
+    format!("\u{2068}{name}\u{2069}")
+}

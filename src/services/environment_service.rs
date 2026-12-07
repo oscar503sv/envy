@@ -8,7 +8,13 @@
 //! A failure in one folder is reported for that folder only; the remaining
 //! folders are still listed (D-19.3).
 
-use std::fmt;
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use crate::domain::{
     dotenv_name::{compare_dotenv_names, is_dotenv_name},
@@ -17,6 +23,30 @@ use crate::domain::{
 
 /// Upper bound on children inspected per folder before reporting truncation.
 pub const MAX_FOLDER_CHILDREN: usize = 10_000;
+
+/// Cooperative cancellation for a directory listing.
+///
+/// The UI cancels the flag when a newer refresh replaces the previous one or
+/// when the window goes away; listers check it between children so a slow
+/// mount cannot hold the refresh forever.
+#[derive(Clone, Debug, Default)]
+pub struct CancelFlag {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancelFlag {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+}
 
 /// Kind of an immediate child as reported by a directory lister.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,18 +143,22 @@ pub enum FolderError {
     NotADirectory,
     #[error("folder is unavailable")]
     Unavailable,
+    #[error("listing cancelled")]
+    Cancelled,
 }
 
 /// Synchronous port for listing the immediate children of a folder URI.
 ///
 /// Implementations must not follow symlinks and must not open children for
 /// reading. `limit` stops enumeration once that many entries are collected;
-/// `truncated` reports that more children existed.
+/// `truncated` reports that more children existed. Implementations must return
+/// [`FolderError::Cancelled`] as soon as `cancel` is set.
 pub trait DirectoryLister: Send + Sync {
     fn list_children(
         &self,
         folder_uri: &str,
         limit: usize,
+        cancel: &CancelFlag,
     ) -> Result<DirectoryListing, FolderError>;
 }
 
@@ -193,6 +227,11 @@ impl FolderListing {
             Self::Listed { .. } => None,
             Self::Failed(error) => Some(*error),
         }
+    }
+
+    /// A cancelled listing is not an error to show: the caller replaced it.
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self, Self::Failed(FolderError::Cancelled))
     }
 }
 
@@ -284,20 +323,54 @@ impl<L: DirectoryLister> EnvironmentService<L> {
 
     /// Lists the project root and every service folder independently.
     pub fn discover(&self, project: &Project) -> ProjectListing {
-        let root = self.list_folder(project.uri());
+        self.discover_with_cancel(project, &CancelFlag::new())
+    }
+
+    /// Lists every folder of a project, stopping early if `cancel` is set.
+    ///
+    /// Folders skipped because of cancellation are reported as
+    /// [`FolderError::Cancelled`] instead of being enumerated.
+    pub fn discover_with_cancel(&self, project: &Project, cancel: &CancelFlag) -> ProjectListing {
+        let root = self.discover_folder(project.uri(), cancel);
         let services = project
             .services()
             .iter()
             .map(|service| ServiceListing {
                 service_id: service.id().to_owned(),
-                folder: self.list_folder(service.uri()),
+                folder: self.discover_folder(service.uri(), cancel),
             })
             .collect();
         ProjectListing { root, services }
     }
 
-    fn list_folder(&self, folder_uri: &str) -> FolderListing {
-        let listing = match self.lister.list_children(folder_uri, MAX_FOLDER_CHILDREN) {
+    /// Re-lists only the project root, for a directory monitor event.
+    pub fn discover_root(&self, project: &Project, cancel: &CancelFlag) -> FolderListing {
+        self.discover_folder(project.uri(), cancel)
+    }
+
+    /// Re-lists only one registered service folder, for a monitor event.
+    pub fn discover_service(
+        &self,
+        project: &Project,
+        service_id: &str,
+        cancel: &CancelFlag,
+    ) -> Option<FolderListing> {
+        project
+            .services()
+            .iter()
+            .find(|service| service.id() == service_id)
+            .map(|service| self.discover_folder(service.uri(), cancel))
+    }
+
+    /// Re-lists one folder URI already known to belong to the project.
+    pub fn discover_folder(&self, folder_uri: &str, cancel: &CancelFlag) -> FolderListing {
+        if cancel.is_cancelled() {
+            return FolderListing::Failed(FolderError::Cancelled);
+        }
+        let listing = match self
+            .lister
+            .list_children(folder_uri, MAX_FOLDER_CHILDREN, cancel)
+        {
             Ok(listing) => listing,
             Err(error) => return FolderListing::Failed(error),
         };
@@ -305,6 +378,9 @@ impl<L: DirectoryLister> EnvironmentService<L> {
         let mut truncated = listing.is_truncated();
         let mut entries = Vec::new();
         for entry in listing.into_entries() {
+            if cancel.is_cancelled() {
+                return FolderListing::Failed(FolderError::Cancelled);
+            }
             if !matches!(entry.kind(), EntryKind::Regular | EntryKind::Symlink)
                 || !is_dotenv_name(entry.name())
             {
@@ -333,8 +409,8 @@ mod tests {
     };
 
     use super::{
-        DirectoryEntry, DirectoryLister, DirectoryListing, EntryKind, EnvironmentService,
-        FolderError, FolderListing, MAX_FOLDER_CHILDREN,
+        CancelFlag, DirectoryEntry, DirectoryLister, DirectoryListing, EntryKind,
+        EnvironmentService, FolderError, FolderListing, MAX_FOLDER_CHILDREN,
     };
     use crate::domain::project::{Project, Service};
 
@@ -375,6 +451,7 @@ mod tests {
             &self,
             folder_uri: &str,
             limit: usize,
+            _cancel: &CancelFlag,
         ) -> Result<DirectoryListing, FolderError> {
             let mut state = self.state.lock().unwrap();
             state.requests.push((folder_uri.to_owned(), limit));
@@ -553,5 +630,107 @@ mod tests {
                 .service("backend")
                 .is_some_and(|folder| folder.entries().len() == 1)
         );
+    }
+
+    #[test]
+    fn cancel_flag_is_shared_between_clones() {
+        let flag = CancelFlag::new();
+        let clone = flag.clone();
+        assert!(!clone.is_cancelled());
+        flag.cancel();
+        assert!(clone.is_cancelled());
+    }
+
+    #[test]
+    fn single_folder_discovery_lists_only_the_requested_folder() {
+        let root = "file:///project";
+        let backend = "file:///project/backend";
+        let fake = FakeLister::new([
+            (
+                root,
+                Ok(DirectoryListing::new(
+                    vec![entry(".env", EntryKind::Regular)],
+                    false,
+                )),
+            ),
+            (
+                backend,
+                Ok(DirectoryListing::new(
+                    vec![entry(".env.backend", EntryKind::Regular)],
+                    false,
+                )),
+            ),
+        ]);
+        let project = project(&[("backend", backend)]);
+        let service = EnvironmentService::new(fake.clone());
+        let cancel = CancelFlag::new();
+
+        let listing = service.discover_root(&project, &cancel);
+        assert!(listing.entries().len() == 1);
+        assert!(fake.requests() == [(root.to_owned(), MAX_FOLDER_CHILDREN)]);
+
+        let listing = service.discover_service(&project, "backend", &cancel);
+        assert!(listing.is_some_and(|folder| folder.entries().len() == 1));
+        assert!(
+            fake.requests()
+                == [
+                    (root.to_owned(), MAX_FOLDER_CHILDREN),
+                    (backend.to_owned(), MAX_FOLDER_CHILDREN),
+                ]
+        );
+
+        assert!(
+            service
+                .discover_service(&project, "missing", &cancel)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn cancelled_discovery_does_not_call_the_lister() {
+        let fake = FakeLister::new([(
+            "file:///project",
+            Ok(DirectoryListing::new(
+                vec![entry(".env", EntryKind::Regular)],
+                false,
+            )),
+        )]);
+        let cancel = CancelFlag::new();
+        cancel.cancel();
+
+        let listing =
+            EnvironmentService::new(fake.clone()).discover_folder("file:///project", &cancel);
+        assert!(listing.is_cancelled());
+        assert!(fake.requests().is_empty());
+    }
+
+    #[test]
+    fn cancellation_during_a_listing_discards_the_partial_result() {
+        struct CancellingLister {
+            cancel: CancelFlag,
+        }
+
+        impl DirectoryLister for CancellingLister {
+            fn list_children(
+                &self,
+                _folder_uri: &str,
+                _limit: usize,
+                _cancel: &CancelFlag,
+            ) -> Result<DirectoryListing, FolderError> {
+                self.cancel.cancel();
+                Ok(DirectoryListing::new(
+                    vec![entry(".env", EntryKind::Regular)],
+                    false,
+                ))
+            }
+        }
+
+        let cancel = CancelFlag::new();
+        let service = EnvironmentService::new(CancellingLister {
+            cancel: cancel.clone(),
+        });
+        let listing = service.discover_folder("file:///project", &cancel);
+        assert!(listing.is_cancelled());
+        assert!(listing.entries().is_empty());
     }
 }

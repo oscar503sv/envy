@@ -70,6 +70,16 @@ pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Appli
     let workspace = Arc::new(ProjectService::new(store));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
 
+    app.connect_window_removed(|app, _| {
+        // Recompute after GTK has removed the closing document from its list.
+        let weak = app.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(app) = weak.upgrade() {
+                Window::refresh_workspace_modified(&app);
+            }
+        });
+    });
+
     let quit = gio::SimpleAction::new("quit", None);
     let weak_app = app.downgrade();
     let is_quit_pending = Rc::new(Cell::new(false));
@@ -213,19 +223,22 @@ fn present_window(
     sessions: &WindowRegistry,
     workspace: &Arc<ProjectService>,
 ) -> gtk::Window {
-    let existing = app.active_window().or_else(|| {
-        app.windows().into_iter().find(|window| {
+    let existing = app
+        .windows()
+        .into_iter()
+        .find(|window| {
             window
                 .downcast_ref::<Window>()
-                .is_some_and(Window::is_welcome)
+                .is_some_and(|window| window.is_welcome() || window.is_workspace_visible())
         })
-    });
+        .or_else(|| app.active_window());
     if let Some(window) = existing {
         window.present();
         return window;
     }
     let window = workspace_window(app, workspace);
     window.attach_registry(Rc::clone(sessions));
+    window.install_workspace_page();
     window.present();
     window.upcast()
 }

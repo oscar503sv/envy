@@ -8,7 +8,10 @@ use std::{
     },
 };
 
-use crate::domain::project::{Catalog, Project, Service, is_absolute_uri};
+use crate::domain::{
+    display_name::is_spoofing_char,
+    project::{Catalog, Project, Service, is_absolute_uri},
+};
 
 use super::project_store::{ProjectStore, ProjectStoreError};
 
@@ -199,31 +202,13 @@ pub fn validate_name(name: &str) -> Result<&str, InvalidName> {
     if trimmed.is_empty() {
         return Err(InvalidName::Empty);
     }
-    if trimmed.chars().any(is_disallowed_in_name) {
+    if trimmed.chars().any(is_spoofing_char) {
         return Err(InvalidName::ControlCharacter);
     }
     if trimmed.chars().count() > MAX_NAME_LENGTH {
         return Err(InvalidName::TooLong);
     }
     Ok(trimmed)
-}
-
-/// Control characters, bidi overrides and invisible separators can make one
-/// project look like another in the sidebar. ZWJ and ZWNJ stay allowed because
-/// several scripts and emoji sequences need them.
-fn is_disallowed_in_name(ch: char) -> bool {
-    ch.is_control()
-        || matches!(
-            ch,
-            '\u{200B}'
-                | '\u{200E}'
-                | '\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
 }
 
 fn canonical_uri(uri: &str) -> Result<String, ProjectServiceError> {
@@ -266,7 +251,7 @@ fn folder_name(uri: &str, fallback: &str) -> String {
     let decoded = String::from_utf8_lossy(&decoded);
     let name: String = decoded
         .chars()
-        .map(|ch| if is_disallowed_in_name(ch) { '�' } else { ch })
+        .map(|ch| if is_spoofing_char(ch) { '�' } else { ch })
         .take(MAX_NAME_LENGTH)
         .collect();
     let name = name.trim();

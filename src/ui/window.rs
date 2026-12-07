@@ -25,6 +25,16 @@ mod welcome;
 #[path = "workspace.rs"]
 mod workspace;
 
+#[path = "workspace_sidebar.rs"]
+mod workspace_sidebar;
+
+#[cfg(test)]
+#[path = "workspace_sidebar_test.rs"]
+mod workspace_sidebar_test;
+
+#[path = "workspace_view.rs"]
+mod workspace_view;
+
 #[path = "paste_dialog.rs"]
 mod paste_dialog;
 
@@ -46,6 +56,13 @@ mod imp {
         #[template_child]
         pub(super) save_status: TemplateChild<gtk::Label>,
         pub(super) workspace: RefCell<Option<Arc<ProjectService>>>,
+        pub(super) workspace_page: RefCell<Option<workspace_sidebar::WorkspacePage>>,
+        pub(super) workspace_dirty_uri: RefCell<Option<String>>,
+        pub(super) is_listing: Cell<bool>,
+        pub(super) should_relist: Cell<bool>,
+        pub(super) listing_cancel: RefCell<Option<envy::services::environment_service::CancelFlag>>,
+        pub(super) workspace_monitor:
+            RefCell<Option<envy::infrastructure::directory_monitor::DirectoryMonitor>>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
         pub(super) registry_key: RefCell<Option<envy::services::session_registry::SessionKey>>,
         pub(super) registry_id: Cell<usize>,
@@ -125,11 +142,24 @@ impl Window {
 
         if let Some(previous) = self.imp().editor.borrow_mut().take() {
             previous.dismiss_deletion_toast();
-            self.imp().stack.remove(&previous);
+            if let Some(parent) = previous.parent().and_downcast::<gtk::Stack>() {
+                parent.remove(&previous);
+            }
         }
         *self.imp().session.borrow_mut() = Some(session);
-        self.imp().stack.add_named(&editor, Some("editor"));
-        self.imp().stack.set_visible_child_name("editor");
+        let workspace_content = self
+            .is_workspace_visible()
+            .then(|| {
+                self.imp()
+                    .workspace_page
+                    .borrow()
+                    .as_ref()
+                    .map(|page| page.content.clone())
+            })
+            .flatten();
+        let content = workspace_content.as_ref().unwrap_or_else(|| self.stack());
+        content.add_named(&editor, Some("editor"));
+        content.set_visible_child_name("editor");
         *self.imp().editor.borrow_mut() = Some(editor);
         self.refresh_status();
     }
@@ -141,6 +171,7 @@ impl Window {
         self.refresh_history_actions(session.as_deref());
         self.refresh_copy_actions(session.as_deref());
         self.refresh_paste_action(session.as_deref());
+        self.publish_workspace_dirty_state(session.as_deref());
         let Some(session) = session else {
             return;
         };
@@ -242,6 +273,7 @@ mod tests {
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
         check_welcome();
         check_workspace_actions();
+        workspace_sidebar_test::check_workspace_sidebar();
         check_situation_a();
         check_situation_d();
         check_chosen_symlink_target();
@@ -861,6 +893,10 @@ mod tests {
         assert!(std::fs::write(&file, SENTINEL).is_ok());
 
         let store = Arc::new(TomlProjectStore::with_path(&catalog_path));
+        let service = ProjectService::new(store.clone());
+        let uri = gio::File::for_path(&folder).uri();
+        let project = service.add_project(&uri).expect("seed project");
+        let id = project.id();
         let app = crate::application::new_with_project_store(store);
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         assert!(app.register(gio::Cancellable::NONE).is_ok());
@@ -869,17 +905,7 @@ mod tests {
             .active_window()
             .and_downcast::<Window>()
             .expect("workspace window");
-        let workspace = window.workspace().expect("injected service");
-        let uri = gio::File::for_path(&folder).uri();
-        let id = Rc::new(RefCell::new(None));
-        let pending = id.clone();
-        glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || workspace.add_project(&uri)).await;
-            let project = result.expect("worker result").expect("seed project");
-            pending.replace(Some(project.id().to_owned()));
-        });
-        drain_until(|| id.borrow().is_some());
-        let id = id.take().expect("project id");
+        drain_until(|| window.is_workspace_visible());
 
         for (name, variant_type) in [
             ("add-project", None),
@@ -945,6 +971,7 @@ mod tests {
             pending.set(result.is_ok_and(|is_removed| is_removed));
         });
         drain_until(|| removed.get());
+        drain_until(|| window.is_welcome());
         assert!(std::fs::read(&file).is_ok_and(|bytes| bytes == SENTINEL.as_bytes()));
         window.destroy();
     }
@@ -2234,7 +2261,7 @@ mod tests {
 
     /// Dialog close animations run on the frame clock, so on a slow headless
     /// display one pass over pending events is not enough.
-    fn drain_until(mut is_done: impl FnMut() -> bool) {
+    pub(super) fn drain_until(mut is_done: impl FnMut() -> bool) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while std::time::Instant::now() < deadline {
             drain_ui_events();
