@@ -1375,6 +1375,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de la QA de ENV-T038 (2026-12-06):** Ctrl+S con un borrador sin confirmar (de una línea o multilínea) guarda el documento sin ese borrador y muestra «Saved», aunque el borrador sigue en el campo; si después el foco sale de la fila, se descarta con el toast. Interpretamos que el «Guardar» del editor multilínea de D-13 es su botón de aplicar (implementado como «Apply» y Ctrl+Enter). Al cerrar la ventana y al guardar, decidir con el usuario si un borrador pendiente se confirma, se avisa o se descarta, y que el toast no diga «Saved» si queda un borrador fuera.
 
+**Heredado de QA de ENV-T043 (2026-12-06):** la entrada del `WindowRegistry` se elimina en la señal `destroy`, que GTK emite al liberar la última referencia fuerte, no al llamar a `destroy()`. Hoy nadie retiene una ventana cerrada, pero un future que guarde `window.clone()` (por ejemplo, un diálogo de cierre) retrasaría la limpieza y bloquearía reabrir el archivo; usar referencias débiles en los futures del diálogo de cierre.
+
 <a id="env-t045"></a>
 #### ENV-T045 — Implementar agregar y eliminar asignaciones en la UI
 
@@ -1622,6 +1624,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de QA y seguridad de ENV-T042 (2026-12-06):** si el archivo se sustituye por un symlink, la lectura falla, `external` queda vacío y el banner de conflicto desaparece; las ediciones siguen a salvo y el estado guía a Guardar como, pero falta un indicador visible del conflicto. Con el aviso de permisos activo, una petición Recargar, Continuar o Descartar se descarta sin aviso. Las URI que no son `file:` no tienen monitor ni sondeo al enfocar, así que no detectan cambios externos. Pendiente de probar a mano: ediciones externas con un editor y con un script, `touch`, `chmod`, borrar y recrear, symlink y Flatpak (solo temporizador).
 
 **Heredado de QA de ENV-T046 (2026-12-06):** falta la prueba manual de teclado de ENV-T046 en un escritorio real: Ctrl+Z, Ctrl+Shift+Z y Ctrl+Y con y sin borrador, con el foco en una fila, en la búsqueda y en el editor multilínea; en CI no se puede sintetizar la pulsación física (el acelerador corre antes que el controlador de captura y `activate_history` reenvía la tecla al borrador). Un borrador abierto en una fila sin foco se descarta sin aviso al deshacer o rehacer, porque las filas se reconstruyen. El servicio sigue aceptando ediciones, undo y redo en memoria en una sesión de solo lectura; solo la UI lo impide (decisión pendiente de ENV-T037).
+
+**Heredado de ENV-T043 (2026-12-06):** con D-41, abrir un enlace muestra una ventana de aviso sin sesión registrada con la ruta del enlace. Si el enlace se sustituye por un archivo regular mientras el aviso está abierto, reabrir esa ruta solo enfoca el aviso hasta cerrarlo (aceptado: falla hacia el lado seguro). Tras elegir el destino, el aviso sigue abierto; valorar cerrarlo o enfocar el editor. La rama `Err(Symlink)` de `application::open_file` no tiene prueba automática (el test construye el aviso directamente); el `FileDialog` (elegir destino, el propio enlace, otro enlace, cancelar) se prueba a mano.
 
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
@@ -2373,6 +2377,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de ENV-T070 (2026-11-29):** `gio::File::for_uri` se crea antes de rechazar esquemas que no son `file` y carga el cliente GVfs (`libgvfsdbus.so`) sin leer de la red (P-2). Validar en Flatpak que no emite logs con la URI; endurecimiento opcional: comprobar el esquema con `glib::Uri` antes de crear el `File`.
 
 **Heredado de seguridad de ENV-T040 (2026-12-06):** en Flatpak, `GtkFileDialog` puede devolver una ruta del portal (`/run/user/<uid>/doc/...`) con otro dispositivo e inodo que el archivo original abierto por la ruta del host; la comprobación anti-alias de Guardar como («Reemplazar» sobre el propio original) podría no detectarlo. Verificarlo y, si ocurre, resolver la ruta del host o rechazar el reemplazo cuando la identidad venga del portal.
+
+**Heredado de ENV-T043 (2026-12-06):** comprobar en Flatpak qué devuelve el selector del portal al elegir un enlace (probablemente el destino ya resuelto en `/run/user/…/doc/`, lo que encaja con D-41 porque es una elección explícita) y qué carpeta inicial recibe el selector del aviso.
 
 <a id="env-t083"></a>
 #### ENV-T083 — Redactar README, añadir la licencia y documentar limitaciones
