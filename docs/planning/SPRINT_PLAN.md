@@ -1,7 +1,7 @@
 # Envy v0.1.0 — Plan de sprints
 
 > **Estado:** plan provisional; las fechas son **estimadas**, no compromisos aprobados.  
-> **Progreso real (2026-12-06):** S01–S08 completados entre el 2026-11-20 y el 2026-12-06, muy por delante del calendario estimado (S08 terminaba el 2027-01-15). Las 48 tareas de S01–S08 están en `Done` en Orbit, Linear y [BACKLOG.md](BACKLOG.md). Siguiente: S09. Las fechas de los sprints restantes no se han replanificado; ver §5 (regla de replanificación) y la sección de progreso al final.  
+> **Progreso real (2026-12-06):** S01–S09 completados entre el 2026-11-20 y el 2026-12-06, muy por delante del calendario estimado (S09 terminaba el 2027-01-22). Las 56 tareas de S01–S09 están en `Done` en Orbit, Linear y [BACKLOG.md](BACKLOG.md). Siguiente: S10. Las fechas de los sprints restantes no se han replanificado; ver §5 (regla de replanificación) y la sección de progreso al final.  
 > **Fuente de tareas:** [BACKLOG.md](BACKLOG.md). Hitos en [MILESTONES.md](MILESTONES.md).
 
 ## 1. Supuestos de capacidad
@@ -403,6 +403,7 @@ Las estimaciones de cada tarea ya incluyen sus pruebas unitarias, revisión e in
 | S06 | Completado | 2026-11-29 | Pegado (PastePlan), resumen de conflicto sin valores, suites de edición y de conflictos/monitor, y auditoría de secretos sin `tracing` (D-36, [SECRETS_AUDIT](../testing/SECRETS_AUDIT.md)). |
 | S07 | Completado | 2026-12-06 | Aplicación y ventana GTK (D-07), apertura por CLI, EditorView de solo lectura, una ventana por documento (D-15), indicadores de estado (D-33) y spike de undo con D-13 resuelta. CI con pantalla virtual (xvfb) para las pruebas de GTK. |
 | S08 | Completado | 2026-12-06 | Edición de valores de una línea con conversión explícita (D-13), filas multilínea, guardado desde la UI, búsqueda por clave, detección de cambios externos con banners y resolución de conflictos (D-37, D-38), y añadir y borrar variables con Deshacer (D-39, D-40). |
+| S09 | Completado | 2026-12-06 | Undo/redo en la UI, aviso de enlace simbólico (D-41), ocultación de secretos y copia (D-17), protección al cerrar y al salir (D-16, D-42, D-43), bienvenida con Abrir archivo, y diálogo de pegado con vista previa y resolución de duplicados (D-44). |
 
 ## 7. Historial del plan
 

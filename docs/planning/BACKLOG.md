@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 55 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T044, ENV-T046, ENV-T048, ENV-T049, ENV-T050 y ENV-T052. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 56 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1550,15 +1550,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T050 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/paste_dialog.rs |
 
 **Descripción.** Por cada clave existente: Añadir, Reemplazar ocurrencia elegida (selección explícita si hay varias) o Cancelar; las líneas no interpretables se listan con su número; Insertar solo válidas requiere confirmación explícita.
 
 **Criterios de aceptación**
-- [ ] Con varias ocurrencias, el reemplazo exige elegir cuál.
-- [ ] Nunca se aplica un pegado parcial sin confirmación.
+- [x] Con varias ocurrencias, el reemplazo exige elegir cuál.
+- [x] Nunca se aplica un pegado parcial sin confirmación.
 
 **Pruebas:** Prueba manual; tests del PastePlan ya en T021.
 
