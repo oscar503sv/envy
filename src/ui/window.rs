@@ -5,12 +5,15 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use envy::services::document_service::DocumentSession;
 use gtk::glib;
-use gtk::{CompositeTemplate, TemplateChild};
+use gtk::{CompositeTemplate, TemplateChild, gio};
 
 use crate::{application::WindowRegistry, i18n::gettext, ui::editor::EditorView};
 
 #[path = "conflict_view.rs"]
 mod conflict_view;
+
+#[path = "symlink_notice.rs"]
+mod symlink_notice;
 
 #[path = "window_save.rs"]
 mod save;
@@ -30,6 +33,7 @@ mod imp {
         #[template_child]
         pub(super) save_status: TemplateChild<gtk::Label>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
+        pub(super) link: RefCell<Option<(gio::File, envy::services::storage::ResourceRef)>>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) external: conflict_view::ExternalState,
@@ -180,6 +184,10 @@ impl Window {
     pub(crate) fn session(&self) -> Option<Rc<RefCell<DocumentSession>>> {
         self.imp().session.borrow().clone()
     }
+
+    pub(crate) fn registry(&self) -> Option<WindowRegistry> {
+        self.imp().registry.borrow().clone()
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +319,7 @@ mod tests {
         check_add_variable();
         check_delete_variable();
         check_undo_redo();
+        check_symlink_notice();
     }
 
     fn check_undo_redo() {
@@ -1032,6 +1041,52 @@ mod tests {
         assert!(!read_only.test_delete_button().is_sensitive());
         editor.open_add_variable();
         assert!(window.visible_dialog().is_none());
+        window.destroy();
+    }
+
+    /// Exercises the symlink notice directly, without a real link or dialog.
+    fn check_symlink_notice() {
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+
+        let window: Window = glib::Object::new();
+        window.present();
+        let link = gio::File::for_uri(&format!("file:///{SENTINEL}/link.env"));
+        let resource = envy::services::storage::ResourceRef::from_uri(link.uri().as_str());
+        window.show_symlink_notice(&link, resource.clone());
+        assert!(window.notice_resource().as_ref() == Some(&resource));
+
+        let stack = window.stack();
+        assert!(stack.visible_child_name().as_deref() == Some("symlink-notice"));
+        let page = stack
+            .child_by_name("symlink-notice")
+            .and_downcast::<adw::StatusPage>()
+            .expect("symlink status page");
+        assert!(page.is_visible());
+        let title = page.title();
+        let description = page.description().expect("status page description");
+        assert!(title.as_str() == gettext("Symbolic link"));
+        assert!(
+            description.as_str()
+                == gettext(
+                    "This file is a symbolic link. Envy does not edit links directly. Choose the file it points to."
+                )
+        );
+        assert!(!title.contains(SENTINEL) && !description.contains(SENTINEL));
+        assert!(!title.contains('/') && !description.contains('/'));
+        let button = page
+            .child()
+            .and_downcast::<gtk::Button>()
+            .expect("choose target button");
+        assert!(button.label().as_deref() == Some(gettext("Choose Target…")));
+
+        let is_enabled = |action: &str| {
+            window
+                .lookup_action(action)
+                .is_some_and(|action| action.is_enabled())
+        };
+        assert!(window.session().is_none() && window.imp().editor.borrow().is_none());
+        assert!(!is_enabled("save") && !is_enabled("save-as"));
+        assert!(!is_enabled("undo") && !is_enabled("redo"));
         window.destroy();
     }
 

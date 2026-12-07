@@ -26,6 +26,8 @@ impl Window {
         self.connect_destroy(move |window| {
             if let Some(session) = window.session() {
                 registry.borrow_mut().remove(session.borrow().resource());
+            } else if let Some(resource) = window.notice_resource() {
+                registry.borrow_mut().remove(&resource);
             }
         });
     }

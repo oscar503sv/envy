@@ -213,6 +213,27 @@ fn symlink_document_and_dangling_save_as_are_refused() {
 }
 
 #[test]
+fn opening_the_symlink_target_directly_is_editable_and_keeps_the_link() {
+    let root = TempDir::new();
+    let path = root.0.join(SENTINEL);
+    let link = path.with_extension("link");
+    fs::write(&path, original()).unwrap();
+    symlink(&path, &link).unwrap();
+
+    let mut session = open(&path);
+    assert!(!session.is_read_only());
+    let edited = edit(&mut session, "LOCAL");
+    check_saved(
+        session.save(),
+        &session,
+        &root.0,
+        &[(&path, &edited), (&link, &edited)],
+    );
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert!(fs::read_link(&link).unwrap() == path);
+}
+
+#[test]
 fn unobserved_disk_changes_require_review_or_metadata_acceptance() {
     let initial = original();
     let external = format!("{SENTINEL}={}\n", SENTINEL.to_ascii_lowercase());

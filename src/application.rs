@@ -1,7 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
-use envy::services::session_registry::{OpenStatus, SessionRegistry};
+use envy::services::{
+    document_service::SessionError,
+    session_registry::{OpenStatus, SessionRegistry},
+    storage::StorageError,
+};
 use gtk::glib;
 
 use crate::{cli, i18n::gettext, ui::window::Window};
@@ -57,7 +61,7 @@ pub(crate) fn new() -> adw::Application {
     app
 }
 
-async fn open_file(app: &adw::Application, sessions: &WindowRegistry, file: &gio::File) {
+pub(crate) async fn open_file(app: &adw::Application, sessions: &WindowRegistry, file: &gio::File) {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
@@ -90,6 +94,17 @@ async fn open_file(app: &adw::Application, sessions: &WindowRegistry, file: &gio
             sessions.borrow_mut().register(resource, window.downgrade());
             window.attach_registry(Rc::clone(sessions));
             window.show_document(Rc::new(RefCell::new(session)));
+            window.present();
+        }
+        // A link never reads its target on open. Show a notice with no content
+        // and let the user pick the file explicitly.
+        Err(SessionError::Storage(StorageError::Symlink)) => {
+            let window = Window::new(app);
+            sessions
+                .borrow_mut()
+                .register(resource.clone(), window.downgrade());
+            window.attach_registry(Rc::clone(sessions));
+            window.show_symlink_notice(file, resource);
             window.present();
         }
         Err(error) => {
