@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-07:** 62 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-07:** 65 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1786,15 +1786,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T057 |
 | Bloquea a | ENV-T063 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/environment_service.rs, src/ui/workspace.rs |
 
 **Descripción.** Monitores de directorio en carpetas registradas cuando estén disponibles y acción manual Refrescar; actualiza la lista sin perder sesiones abiertas.
 
 **Criterios de aceptación**
-- [ ] Crear un .env.local en la carpeta lo muestra tras evento o Refrescar.
-- [ ] Las sesiones abiertas con cambios no se ven afectadas.
+- [x] Crear un .env.local en la carpeta lo muestra tras evento o Refrescar.
+- [x] Las sesiones abiertas con cambios no se ven afectadas.
 
 **Pruebas:** Test de integración con tempdir; prueba manual.
 
@@ -1810,15 +1810,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T056, ENV-T057 |
 | Bloquea a | ENV-T060, ENV-T061, ENV-T062, ENV-T064 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, resources/ui/workspace.ui |
 
 **Descripción.** Panel lateral con proyectos, servicios y archivos en filas nativas, indicador Modificado por archivo y zona de contenido que aloja el EditorView compartido.
 
 **Criterios de aceptación**
-- [ ] La jerarquía proyecto > servicio > archivo es navegable con teclado.
-- [ ] El indicador Modificado es visible en la fila del archivo.
+- [x] La jerarquía proyecto > servicio > archivo es navegable con teclado.
+- [x] El indicador Modificado es visible en la fila del archivo.
 
 **Pruebas:** Prueba manual; test GTK si hay display.
 
@@ -2201,15 +2201,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Resultados en la tarea y en docs/testing/ |
 
 **Descripción.** Cronometrar abrir-localizar-guardar en hardware de referencia y medir carga/render con archivos sintéticos de 1 000 y 5 000 líneas; documentar resultados y proponer objetivos numéricos.
 
 **Criterios de aceptación**
-- [ ] Mediciones reproducibles con hardware y versión anotados.
-- [ ] Objetivos propuestos para aprobación, sin prometer cifras no medidas.
+- [x] Mediciones reproducibles con hardware y versión anotados.
+- [x] Objetivos propuestos para aprobación, sin prometer cifras no medidas.
 
 **Pruebas:** Medición manual y script de generación de archivos sintéticos (sin secretos reales).
 
