@@ -1786,7 +1786,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T057 |
 | Bloquea a | ENV-T063 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/environment_service.rs, src/ui/workspace.rs |
 
@@ -1810,7 +1810,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T056, ENV-T057 |
 | Bloquea a | ENV-T060, ENV-T061, ENV-T062, ENV-T064 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, resources/ui/workspace.ui |
 
@@ -1821,6 +1821,19 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El indicador Modificado es visible en la fila del archivo.
 
 **Pruebas:** Prueba manual; test GTK si hay display.
+
+**Heredado de ENV-T059 y ENV-T058 (2026-12-07), para ENV-T060, ENV-T061, ENV-T062, ENV-T063 y ENV-T064:**
+- **Estructura:** la página del Workspace está en `src/ui/workspace_sidebar.rs` (`WorkspacePage`, construida en código, sin `workspace.ui`) y `src/ui/workspace_view.rs` (`install_workspace_page`, `refresh_listing`, monitores e indicador Modificado). La lista es un `GtkListBox` plano con filas sangradas; Intro pliega o despliega un grupo. Las flechas izquierda y derecha no pliegan ni despliegan (ENV-T072/ENV-T073).
+- **Abrir un archivo (ENV-T060):** hoy activar una fila llama a `open_file`, que enfoca la ventana existente o abre una ventana de Quick Edit nueva. El panel de contenido muestra siempre «Select a file». `show_document` ya sabe alojar el editor en `WorkspacePage::content` si la página está visible, pero en producción no se llega a esa rama. ENV-T060 debe sustituir `open_workspace_file` por la conmutación en la propia ventana.
+- **Indicador Modificado (ENV-T060):** compara la URI de la sesión con la del descubrimiento como texto. Un archivo abierto por otra ruta (`/home` frente a `/var/home`, una carpeta enlazada o un enlace duro) no se marca. Hay que compararlo por (dispositivo, inodo), como `SessionKey` (D-47).
+- **Catálogo:** `Catalog::validate` rechaza ahora ids vacíos, con caracteres de control o repetidos (los de proyecto en todo el catálogo; los de servicio dentro de su proyecto). Un catálogo así no carga y queda en solo lectura con un aviso en la barra. Los nombres se muestran con `domain::display_name::is_spoofing_char` sustituido por U+FFFD y aislados con FSI/PDI; esa misma regla valida los renombrados.
+- **Refresco:** el botón Refrescar usa `win.refresh-workspace`, todavía sin atajo (ENV-T072). Cada ventana con Workspace vigila con `DirectoryMonitor` las carpetas raíz y de servicio que se listaron bien (como máximo 256). Un evento vuelve a listar todo el Workspace. Todo pase terminado se pinta, y entre dos pases encadenados hay al menos 500 ms. Cada guardado de Envy provoca un re-listado (solo metadatos).
+- **Límites conocidos:**
+  - Todo el catálogo se lista en un solo `spawn_blocking`. Un `next_file` bloqueado en un montaje colgado (FUSE, NFS) deja la barra en «Loading…» o con el listado anterior hasta que el montaje responda; la `CancelFlag` solo actúa entre hijos. ENV-T063 debería listar cada carpeta por separado, con un plazo, y publicar cada una al terminar.
+  - Crear un monitor resuelve la ruta en el hilo principal. Solo se vigilan carpetas que acaban de listarse bien, pero no se comprueba si son FUSE.
+  - Hasta 10 000 filas por carpeta en un `GtkListBox` no virtualizado, reconstruido entero en cada refresco. Valorar un tope de filas mostradas o `GtkListView` (ENV-T074 midió la población de filas).
+  - Una carpeta borrada deja de vigilarse; si se recrea, hace falta un refresco (manual o por otro evento) para volver a vigilarla.
+  - Faltan pruebas GTK del aviso de truncado, del subtítulo «Modified · Symbolic link» y de dos ventanas con cambios a la vez.
 
 <a id="env-t060"></a>
 #### ENV-T060 — Implementar la selección de archivo y la conmutación de sesiones
@@ -2188,7 +2201,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Resultados en la tarea y en docs/testing/ |
 
@@ -2205,6 +2218,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de la revisión de seguridad de ENV-T042 (2026-12-06):** la lectura y el hash de una observación ya corren en un worker, pero `install_reload` sigue parseando hasta 8 MiB en el hilo de GTK (`load_content`) y después se reconstruyen todas las filas; medirlo con el archivo de 8 MiB.
 
 **Heredado de QA de ENV-T046 (2026-12-06):** la medición pendiente del historial (nota del QA de ENV-T019: ciclos de insertar y deshacer crecen de forma cuadrática, 5000 ≈ 29 s, sin límite de profundidad) se mide aquí; decidir con datos si se limita la profundidad o se compacta.
+
+**Heredado de ENV-T074 (2026-12-07), para ENV-T075 y las tareas de rendimiento:**
+- **Línea base:** `docs/testing/PERFORMANCE_BASELINE.md`, con el generador `scripts/gen-synthetic-env.py` y las sondas `examples/perf_baseline.rs` y `examples/perf_ui.rs`. Los objetivos de su §7 son una **propuesta pendiente de aprobación del usuario**. La tabla de la métrica principal (abrir → localizar → editar → guardar, con cronómetro) sigue «Pendiente» y la tiene que rellenar una persona.
+- **Puntos calientes, por orden:**
+  1. Búsqueda con selección: `filtered_position` es lineal. Cuesta unos 715 ms por pulsación con ~163 000 filas (8 MiB) y unos 13 ms con 16 000.
+  2. Cada edición cuesta O(tamaño del documento): `apply_requests` clona el documento e `is_dirty` lo serializa tras cada `record_edit`. Son unos 4 ms por edición con 20 000 líneas y unos 50 ms con 8 MiB. Es lineal con el número de ediciones, no cuadrático.
+  3. Recarga de 8 MiB: unos 90 ms de `install_reload` más unos 400 ms de reconstruir las filas, en el hilo de GTK.
+  4. Población de unas 163 000 filas: unos 120 ms.
+- **Mantenimiento:** `perf_ui` compila los módulos reales de `src/ui/` con una `Window` de mentira (`examples/ui/perf_ui_window_stub.rs`) que debe ofrecer `is_close_pending`, `refresh_status`, `refresh_draft_save_action`, `toast_overlay`, `clipboard` y `session`. Si un cambio de la interfaz usa otro método de `Window` desde esos módulos, clippy `--all-targets` falla hasta que se añada al sustituto. La solución de fondo es que el editor dependa de un trait de anfitrión y no de `Window`.
+- **Por confirmar:** el objetivo de recarga de 8 MiB (≤ 750 ms) tiene poco margen; una muestra de QA con la máquina cargada dio 866 ms. Hay que medirlo varias veces con el equipo en reposo antes de aprobarlo.
 
 <a id="env-t075"></a>
 #### ENV-T075 — Endurecer en nativo con regresión completa y corrección de defectos
