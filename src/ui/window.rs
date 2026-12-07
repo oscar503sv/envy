@@ -1483,13 +1483,17 @@ mod tests {
 
         const ORIGINAL: &[u8] = b"FEATURE=original\n";
 
-        fn mount() -> (Window, Rc<RefCell<DocumentSession>>) {
+        fn mount_document(bytes: &[u8]) -> (Window, Rc<RefCell<DocumentSession>>) {
             let window: Window = glib::Object::new();
             window.present();
-            let (_, session) = open(ORIGINAL);
+            let (_, session) = open(bytes);
             let session = Rc::new(RefCell::new(session));
             window.show_document(Rc::clone(&session));
             (window, session)
+        }
+
+        fn mount() -> (Window, Rc<RefCell<DocumentSession>>) {
+            mount_document(ORIGINAL)
         }
 
         fn enabled(window: &Window) -> bool {
@@ -1584,21 +1588,135 @@ mod tests {
         assert!(!session.borrow().can_undo());
         window.destroy();
 
-        for (text, label) in [
-            (format!("FEATURE={SENTINEL}\n"), "Existing key (1)"),
+        fn decision(dialog: &adw::Dialog, line: usize) -> gtk::DropDown {
+            test_widget(dialog, &format!("envy-paste-decision-{line}"))
+                .and_downcast::<gtk::DropDown>()
+                .expect("row decision")
+        }
+
+        fn can_apply(dialog: &adw::Dialog) -> bool {
+            dialog
+                .downcast_ref::<adw::AlertDialog>()
+                .expect("alert")
+                .is_response_enabled("apply")
+        }
+
+        fn bytes(session: &Rc<RefCell<DocumentSession>>) -> Vec<u8> {
+            session.borrow().document().expect("document").serialize()
+        }
+
+        let single = b"# heading\nFEATURE=original\nOTHER=keep\n";
+        let assignment = format!("FEATURE={SENTINEL}\n");
+        for (choice, expected) in [
             (
-                format!("ALPHA={SENTINEL}\ninvalid\n"),
-                "Line 2 cannot be read",
+                1,
+                format!("# heading\nFEATURE=original\nOTHER=keep\n{assignment}"),
             ),
+            (2, format!("# heading\n{assignment}OTHER=keep\n")),
         ] {
+            let (window, session) = mount_document(single);
+            let dialog = preview(&window, assignment.clone());
+            assert!(has_label(dialog.upcast_ref(), "Existing key (1)"));
+            let control = decision(&dialog, 1);
+            assert_eq!(control.selected(), 0);
+            assert!(!can_apply(&dialog));
+            let options = control
+                .model()
+                .and_downcast::<gtk::StringList>()
+                .expect("options");
+            assert!(options.string(2).as_deref() == Some("Replace line 2"));
+            control.set_selected(choice);
+            assert!(can_apply(&dialog));
+            respond(&dialog, "apply");
+            drain_until(|| bytes(&session) == expected.as_bytes());
+            window.destroy();
+
+            let window: Window = glib::Object::new();
+            window.present();
+            window.show_document(Rc::clone(&session));
+            gio::prelude::ActionGroupExt::activate_action(&window, "undo", None);
+            assert!(bytes(&session) == single);
+            assert!(!session.borrow().can_undo());
+            window.destroy();
+        }
+
+        let multiple = b"FEATURE=first\nNOTE='multi\nline'\nFEATURE=second\n";
+        let (window, session) = mount_document(multiple);
+        let dialog = preview(&window, assignment.clone());
+        let control = decision(&dialog, 1);
+        assert_eq!(control.selected(), 0);
+        assert!(!can_apply(&dialog));
+        let options = control
+            .model()
+            .and_downcast::<gtk::StringList>()
+            .expect("options");
+        assert!(options.string(3).as_deref() == Some("Replace line 4"));
+        control.set_selected(3);
+        assert!(can_apply(&dialog));
+        respond(&dialog, "apply");
+        let expected = format!("FEATURE=first\nNOTE='multi\nline'\n{assignment}");
+        drain_until(|| bytes(&session) == expected.as_bytes());
+        window.destroy();
+
+        let (window, session) = mount();
+        let dialog = preview(&window, assignment.repeat(2));
+        let first = decision(&dialog, 1);
+        let second = decision(&dialog, 2);
+        first.set_selected(2);
+        assert!(!can_apply(&dialog));
+        second.set_selected(2);
+        let conflict = test_widget(&dialog, "envy-paste-replacement-conflict")
+            .and_downcast::<gtk::Label>()
+            .expect("replacement conflict");
+        assert!(conflict.is_visible());
+        assert!(conflict.text() == "Two pasted variables replace the same line");
+        assert!(!can_apply(&dialog));
+        assert_eq!(first.selected(), 2);
+        assert_eq!(second.selected(), 2);
+        second.set_selected(1);
+        assert!(!conflict.is_visible());
+        assert!(can_apply(&dialog));
+        respond(&dialog, "cancel");
+        drain_ui_events();
+        assert!(bytes(&session) == ORIGINAL);
+        assert!(!session.borrow().can_undo());
+        window.destroy();
+
+        let (window, session) = mount();
+        let valid = format!("ALPHA={SENTINEL}\n");
+        let dialog = preview(&window, format!("{valid}invalid\n"));
+        assert!(has_label(dialog.upcast_ref(), "Line 2 cannot be read"));
+        let partial = test_widget(&dialog, "envy-paste-confirm-partial")
+            .and_downcast::<gtk::CheckButton>()
+            .expect("partial confirmation");
+        assert!(!partial.is_active());
+        assert!(!can_apply(&dialog));
+        partial.set_active(true);
+        assert!(can_apply(&dialog));
+        partial.set_active(false);
+        assert!(!can_apply(&dialog));
+        partial.set_active(true);
+        respond(&dialog, "apply");
+        let mut expected = ORIGINAL.to_vec();
+        expected.extend_from_slice(valid.as_bytes());
+        drain_until(|| bytes(&session) == expected);
+        window.destroy();
+
+        let new_assignments = valid.repeat(200);
+        for (last, is_enabled) in [(&assignment, false), (&valid, true)] {
             let (window, session) = mount();
-            let dialog = preview(&window, text);
-            assert!(has_label(dialog.upcast_ref(), label));
-            let alert = dialog.downcast_ref::<adw::AlertDialog>().expect("alert");
-            assert!(!alert.is_response_enabled("apply"));
+            let dialog = preview(&window, format!("{new_assignments}{last}"));
+            assert!(can_apply(&dialog) == is_enabled);
+            assert!(has_label(dialog.upcast_ref(), "Additional assignments: 1"));
+            assert!(
+                has_label(
+                    dialog.upcast_ref(),
+                    "Paste fewer variables to choose how to handle existing keys"
+                ) != is_enabled
+            );
             respond(&dialog, "cancel");
             drain_ui_events();
-            assert!(session.borrow().document().expect("document").serialize() == ORIGINAL);
+            assert!(bytes(&session) == ORIGINAL);
             window.destroy();
         }
 

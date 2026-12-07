@@ -5,7 +5,7 @@ use std::{collections::HashSet, ops::Range};
 use super::{
     error::{LineNumber, NodeKindTag},
     redact::Redacted,
-    syntax::{AssignmentSyntax, LineTerminator},
+    syntax::{AssignmentSyntax, LineTerminator, split_lines},
 };
 
 const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
@@ -155,6 +155,20 @@ impl EnvDocument {
 
     pub fn nodes(&self) -> &[EnvNode] {
         &self.nodes
+    }
+
+    /// Returns the current physical start line of each live node, starting at one.
+    pub fn node_lines(&self) -> impl Iterator<Item = (NodeId, usize)> + '_ {
+        self.nodes
+            .iter()
+            .filter(|node| !node.is_removed())
+            .scan(1, |line, node| {
+                let start = *line;
+                *line += self
+                    .current_bytes(node)
+                    .map_or(0, |bytes| split_lines(bytes, 0).len());
+                Some((node.id(), start))
+            })
     }
 
     pub fn node(&self, id: NodeId) -> Option<&EnvNode> {
@@ -478,6 +492,35 @@ mod tests {
             doc.push_source_node(start + span.start..start + span.end, kind, terminator);
         }
         doc
+    }
+
+    #[test]
+    fn node_lines_use_current_multiline_bytes_and_skip_removed_nodes() {
+        let parsed =
+            crate::domain::parser::parse(b"# note\r\nA='first\r\nsecond'\rB=last".to_vec());
+        assert!(parsed.is_ok());
+        let Ok(mut document) = parsed else { return };
+        let starts = || {
+            document
+                .node_lines()
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(starts(), vec![1, 2, 4]);
+        let mut nodes = document.nodes.iter_mut();
+        if let Some(comment) = nodes.next() {
+            comment.set_removed(true);
+        }
+        if let Some(assignment) = nodes.next() {
+            assignment.set_replacement(Some(b"A=single\r".to_vec()));
+        }
+        assert_eq!(
+            document
+                .node_lines()
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>(),
+            vec![1, 2]
+        );
     }
 
     #[test]
