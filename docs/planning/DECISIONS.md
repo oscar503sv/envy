@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42** y **D-43** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-43 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43** y **D-44** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44 el 2026-12-06). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -396,6 +396,10 @@ Resultados:
 <a id="d-43"></a>
 #### D-43 — Cerrar durante un guardado y salir con varias ventanas — **RESUELTA**
 - **Resolución (2026-12-06, usuario):** mientras se guarda, cerrar no hace nada salvo un toast que pide esperar; no hay tiempo límite, para no abandonar una escritura a medias. Ctrl+Q recorre las ventanas con cambios y muestra el diálogo Guardar / Descartar / Cancelar en cada una; cancelar en cualquiera aborta la salida.
+<a id="d-44"></a>
+#### D-44 — Acceso al pegado de variables y valores en la vista previa — **RESUELTA**
+- **Contexto:** ENV-T050. El PRD no asigna atajo al pegado de asignaciones, y Ctrl+V ya pega texto dentro de los campos; el criterio de la tarea exige que la vista previa no muestre valores en claro por defecto.
+- **Resolución (2026-12-06, usuario):** «Paste Variables…» en el menú del documento con el acelerador Ctrl+Shift+V; Ctrl+V sigue siendo el pegado de texto de los campos. La vista previa oculta los valores y ofrece un interruptor «Mostrar valores», desactivado al abrir el diálogo y sin persistir (como D-17).
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 
 | # | Documento | Sección | Cambio propuesto | Decisión |

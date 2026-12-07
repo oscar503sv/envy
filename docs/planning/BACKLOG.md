@@ -1524,7 +1524,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T021, ENV-T046 |
 | Bloquea a | ENV-T051 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/paste_dialog.rs |
 
@@ -1561,6 +1561,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Nunca se aplica un pegado parcial sin confirmación.
 
 **Pruebas:** Prueba manual; tests del PastePlan ya en T021.
+
+**Heredado de QA y seguridad de ENV-T050 (2026-12-06):** el diálogo (`src/ui/paste_dialog.rs`) deja Aplicar desactivado si hay claves existentes o líneas inválidas; ENV-T051 añade el control por fila (`PreviewRow` está pensado para alojarlo) y la confirmación del pegado parcial. Un borrador abierto se confirma antes de leer el portapapeles (como Ctrl+S, D-42); si no es válido, no se pega. La lectura tiene un tiempo límite de 10 s y la sesión se guarda como referencia débil mientras dura. Las claves y valores mostrados se recortan a 256 caracteres; la vista previa muestra como mucho 200 filas y 12 números de línea inválidos. El commit del pegado y la reconstrucción de filas siguen en el hilo de GTK: con cientos de miles de asignaciones la interfaz se detiene un momento (valorar un límite de entradas por pegado). Con un destino que tiene una comilla sin cerrar, Aplicar aparece activo y falla con el toast genérico. Sin prueba automática: la lectura real del portapapeles (vacío, no texto, sin UTF-8), el tiempo límite, el texto «Additional assignments» con más de 200 filas, la reactivación de la acción al cerrar el diálogo y el acelerador Ctrl+Shift+V. Los caracteres de control bidireccional en valores revelados podrían falsear la vista previa.
 
 <a id="env-t052"></a>
 #### ENV-T052 — Implementar la pantalla de bienvenida y la acción Abrir archivo
