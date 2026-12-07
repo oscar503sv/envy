@@ -1604,7 +1604,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T042, ENV-T044, ENV-T046, ENV-T047, ENV-T048, ENV-T049, ENV-T051, ENV-T052, ENV-T043, ENV-T041, ENV-T038 |
 | Bloquea a | ENV-T071, ENV-T074, ENV-T080 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/; registro de defectos |
 
@@ -2114,7 +2114,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA |
 | Entregables / archivos | docs/testing/MANUAL_TESTS.md |
 
@@ -2240,6 +2240,12 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de QA de ENV-T034 (2026-12-05):** los atajos Ctrl+W (`window.close`) y Ctrl+Q (`app.quit`) solo se verificaron por código y activando `app.quit` por D-Bus; falta pulsar las teclas de verdad (manualmente o en CI con entrada virtual). Lo mismo para Esc en el `AdwAlertDialog` de error de apertura.
 
 **Heredado de QA de ENV-T040/T047 (2026-12-06):** el binario solo puede inicializar GTK una vez por proceso de pruebas, así que todas las pruebas de widgets viven hoy en un único test de `src/ui/window.rs` (ENV-T047 tuvo que retirar la suya). Al añadir más pruebas de UI, crear un arnés común (inicialización compartida en un solo hilo o un binario de pruebas de UI aparte).
+
+**Heredado de ENV-T053 y ENV-T071 (2026-12-07), para ENV-T073, ENV-T075 y ENV-T083:** los defectos abiertos de Quick Edit están en `docs/testing/QUICK_EDIT_DEFECTS.md` (QE-10 a QE-22: seis P1 con plan y siete P2), y el guion manual en `docs/testing/MANUAL_TESTS.md` (MT-001 a MT-065, con la tabla de trazabilidad del PRD).
+- **ENV-T075:** corregir QE-11 y QE-12 (borradores perdidos al deshacer o al reciclar filas), decidir QE-13 («Copy value» con borrador) y QE-22, y pasar el guion completo.
+- **ENV-T073:** ejecutar los casos de Orca y teclado del guion.
+- **ENV-T083:** documentar D-46, QE-15 (URI que no son `file:` sin monitor) y QE-16 (ventana nueva tras una sustitución por rename).
+- **ENV-T082:** usar los casos MT-061 a MT-065 del guion para Flatpak.
 
 <a id="env-t076"></a>
 #### ENV-T076 — Ejecutar la regresión del RC y preparar la evaluación go/no-go
