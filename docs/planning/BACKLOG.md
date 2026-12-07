@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 58 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005 y ENV-T055. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 60 de 88 tareas en `Done`: S01–S09 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S10: ENV-T005, ENV-T055, ENV-T056 y ENV-T057. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1713,15 +1713,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T055, ENV-T033 |
 | Bloquea a | ENV-T059 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/project_service.rs, src/ui/workspace.rs |
 
 **Descripción.** Agregar proyecto con selector de carpeta, renombrar nombre visual, quitar referencia con confirmación que aclara que no se borran archivos; agregar, renombrar y quitar carpetas de servicio de un proyecto.
 
 **Criterios de aceptación**
-- [ ] Quitar un proyecto no toca su carpeta ni sus archivos (verificado con listado antes/después).
-- [ ] El nombre de servicio deriva de la carpeta y es renombrable.
+- [x] Quitar un proyecto no toca su carpeta ni sus archivos (verificado con listado antes/después).
+- [x] El nombre de servicio deriva de la carpeta y es renombrable.
 
 **Pruebas:** Tests del servicio; prueba manual de diálogos.
 
@@ -1745,15 +1745,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T055, ENV-T027 |
 | Bloquea a | ENV-T058, ENV-T059 |
 | Sprint propuesto | S10 (2027-01-25 → 2027-01-29) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/services/environment_service.rs, src/infrastructure/filesystem.rs |
 
 **Descripción.** Enumera solo hijos inmediatos de la raíz y de cada servicio; patrones exactos .env, .env.*, *.env con la regla aprobada para casos como .env.example.txt; excluye no regulares y marca enlaces simbólicos con aviso; orden .env primero y luego orden natural; no lee contenido.
 
 **Criterios de aceptación**
-- [ ] .envrc no aparece; node_modules/.env no se recorre; un enlace simbólico aparece con aviso y sin edición automática.
-- [ ] No se abre el contenido de ningún archivo durante el listado.
+- [x] .envrc no aparece; node_modules/.env no se recorre; un enlace simbólico aparece con aviso y sin edición automática.
+- [x] No se abre el contenido de ningún archivo durante el listado.
 
 **Pruebas:** Tests de integración con tempdir que incluyen negativos.
 
