@@ -71,6 +71,9 @@ impl Window {
         let Some(registry) = self.registry() else {
             return;
         };
+        let Some(workspace) = self.workspace() else {
+            return;
+        };
         let dialog = gtk::FileDialog::builder()
             .title(gettext("Choose Target"))
             .modal(true)
@@ -83,7 +86,7 @@ impl Window {
         let window = self.clone();
         glib::spawn_future_local(async move {
             match dialog.open_future(Some(&window)).await {
-                Ok(file) => open_file(&app, &registry, &file, None).await,
+                Ok(file) => open_file(&app, &registry, &workspace, &file, None).await,
                 Err(error)
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>

@@ -44,6 +44,10 @@ impl Catalog {
         &self.projects
     }
 
+    pub(crate) fn projects_mut(&mut self) -> &mut Vec<Project> {
+        &mut self.projects
+    }
+
     /// Parses, validates and deduplicates a catalog read from disk.
     ///
     /// The returned count lets the caller report dropped duplicates without
@@ -270,6 +274,14 @@ impl Project {
         &self.id
     }
 
+    pub(crate) fn services_mut(&mut self) -> &mut Vec<Service> {
+        &mut self.services
+    }
+
+    pub(crate) fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -321,6 +333,10 @@ impl Service {
 
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    pub(crate) fn set_name(&mut self, name: String) {
+        self.name = name;
     }
 
     pub fn name(&self) -> &str {
@@ -418,7 +434,7 @@ pub enum CatalogError {
 /// GIO reach the network when a project or its last view is restored (D-19.10).
 /// Relative paths, bare paths, drive letters and URIs with control characters
 /// or spaces are rejected as well.
-fn is_absolute_uri(value: &str) -> bool {
+pub(crate) fn is_absolute_uri(value: &str) -> bool {
     if !value.is_ascii() || value.chars().any(|ch| ch.is_ascii_control() || ch == ' ') {
         return false;
     }

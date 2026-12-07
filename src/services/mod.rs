@@ -4,5 +4,7 @@
 //! libadwaita.
 
 pub mod document_service;
+pub mod project_service;
+pub mod project_store;
 pub mod session_registry;
 pub mod storage;

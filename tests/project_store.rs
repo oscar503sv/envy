@@ -4,45 +4,21 @@ use std::{
     fs,
     io::ErrorKind,
     os::unix::fs::{DirBuilderExt, MetadataExt, symlink},
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    path::Path,
 };
 
 use envy::{
     domain::project::{Catalog, CatalogError, FileLabel, Project, Service},
-    infrastructure::project_store::{ProjectStore, ProjectStoreError, TomlProjectStore},
+    infrastructure::project_store::TomlProjectStore,
+    services::project_store::{ProjectStore, ProjectStoreError},
 };
+
+#[path = "common/project_temp_dir.rs"]
+mod project_temp_dir;
+use project_temp_dir::TempDir;
 
 // The library's unit-test constant is private to the crate.
 const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let base = std::env::temp_dir();
-        loop {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let root = base.join(format!("envy-t055-{}-{id}", std::process::id()));
-            match fs::DirBuilder::new().mode(0o700).create(&root) {
-                Ok(()) => return Self(root),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(_) => panic!("cannot create test directory"),
-            }
-        }
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn prepare_file(path: &Path, content: &[u8]) -> Vec<u8> {
     let directory = match path.parent() {

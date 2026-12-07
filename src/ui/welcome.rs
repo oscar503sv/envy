@@ -26,7 +26,15 @@ impl Window {
         button.add_css_class("suggested-action");
         button.add_css_class("pill");
         button.set_action_name(Some("win.open"));
-        page.set_child(Some(&button));
+        let add = gtk::Button::with_label(gettext("Add Project…"));
+        add.add_css_class("pill");
+        add.set_action_name(Some("win.add-project"));
+
+        let actions = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        actions.set_halign(gtk::Align::Center);
+        actions.append(&button);
+        actions.append(&add);
+        page.set_child(Some(&actions));
         self.imp().stack.add_named(&page, Some(PAGE));
     }
 
@@ -61,6 +69,9 @@ impl Window {
         let Some(registry) = self.registry() else {
             return;
         };
+        let Some(workspace) = self.workspace() else {
+            return;
+        };
         let dialog = gtk::FileDialog::builder()
             .title(gettext("Open File"))
             .modal(true)
@@ -81,7 +92,7 @@ impl Window {
         let window = self.clone();
         glib::spawn_future_local(async move {
             match dialog.open_future(Some(&window)).await {
-                Ok(file) => open_file(&app, &registry, &file, Some(&window)).await,
+                Ok(file) => open_file(&app, &registry, &workspace, &file, Some(&window)).await,
                 Err(error)
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>

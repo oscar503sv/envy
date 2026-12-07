@@ -16,7 +16,10 @@ use std::{
 
 use gio::glib;
 
-use crate::domain::project::{Catalog, CatalogError, ValidatedCatalog};
+use crate::{
+    domain::project::{Catalog, ValidatedCatalog},
+    services::project_store::{ProjectStore, ProjectStoreError},
+};
 
 const DEFAULT_DIR_NAME: &str = "envy";
 const DEFAULT_FILE_NAME: &str = "projects.toml";
@@ -30,16 +33,6 @@ const MAX_CATALOG_SIZE: u64 = 1024 * 1024;
 const UNLOADED: u8 = 0;
 const LOADED: u8 = 1;
 const READ_ONLY: u8 = 2;
-
-/// Catalog persistence used by the project service.
-pub trait ProjectStore: Send + Sync {
-    /// Reads and validates the catalog. A missing file is an empty catalog.
-    /// Any other failure blocks later saves for this store instance.
-    fn load(&self) -> Result<ValidatedCatalog, ProjectStoreError>;
-
-    /// Replaces the catalog atomically with a private file.
-    fn save(&self, catalog: &Catalog) -> Result<(), ProjectStoreError>;
-}
 
 /// File-backed store. The path is injectable for tests and for a future
 /// sandbox-specific location; the default follows `glib::user_config_dir()`.
@@ -290,22 +283,4 @@ impl Drop for StagedFile {
             let _ = fs::remove_file(&self.path);
         }
     }
-}
-
-/// Store failures. No variant carries a path, name or URI.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ProjectStoreError {
-    #[error(transparent)]
-    Catalog(#[from] CatalogError),
-    #[error("catalog could not be read ({0:?})")]
-    Read(ErrorKind),
-    #[error("catalog could not be written ({0:?})")]
-    Write(ErrorKind),
-    #[error("catalog path is a symbolic link")]
-    Symlink,
-    #[error("catalog file is too large")]
-    TooLarge,
-    #[error("catalog is read-only for this session")]
-    ReadOnly,
 }

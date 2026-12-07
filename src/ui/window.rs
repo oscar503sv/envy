@@ -1,9 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use envy::services::document_service::DocumentSession;
+use envy::services::{document_service::DocumentSession, project_service::ProjectService};
 use gtk::glib;
 use gtk::{CompositeTemplate, TemplateChild, gio};
 
@@ -20,6 +21,9 @@ mod symlink_notice;
 
 #[path = "welcome.rs"]
 mod welcome;
+
+#[path = "workspace.rs"]
+mod workspace;
 
 #[path = "paste_dialog.rs"]
 mod paste_dialog;
@@ -41,6 +45,7 @@ mod imp {
         pub(super) stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub(super) save_status: TemplateChild<gtk::Label>,
+        pub(super) workspace: RefCell<Option<Arc<ProjectService>>>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
         pub(super) link: RefCell<Option<(gio::File, envy::services::storage::ResourceRef)>>,
         pub(super) is_close_pending: Cell<bool>,
@@ -210,6 +215,10 @@ impl Window {
 }
 
 #[cfg(test)]
+#[path = "../../tests/common/project_temp_dir.rs"]
+mod project_temp_dir;
+
+#[cfg(test)]
 mod tests {
     use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt, AlertDialogExt, EntryRowExt};
     use envy::services::storage::{PostWriteFailure, fake::FakeSettings};
@@ -228,6 +237,7 @@ mod tests {
         assert!(adw::init().is_ok(), "GTK could not initialize: no display");
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
         check_welcome();
+        check_workspace_actions();
 
         let window: Window = glib::Object::new();
         let banner = window.banner();
@@ -538,6 +548,7 @@ mod tests {
         assert!(description.as_str() == gettext(welcome::DESCRIPTION));
         let button = page
             .child()
+            .and_then(|actions| actions.first_child())
             .and_downcast::<gtk::Button>()
             .expect("open button");
         assert!(button.label().as_deref() == Some(gettext("Open File…")));
@@ -553,6 +564,107 @@ mod tests {
         window.show_opened_document(session);
         assert!(!window.is_welcome());
         assert!(stack.visible_child_name().as_deref() == Some("editor"));
+        window.destroy();
+    }
+
+    fn check_workspace_actions() {
+        use crate::test_support::SENTINEL;
+        use envy::infrastructure::project_store::TomlProjectStore;
+        use envy::services::project_store::ProjectStore;
+
+        let temp = project_temp_dir::TempDir::new();
+        let catalog_path = temp.path("config/projects.toml");
+        let folder = temp.path(SENTINEL);
+        assert!(std::fs::create_dir(&folder).is_ok());
+        let file = folder.join(".env");
+        assert!(std::fs::write(&file, SENTINEL).is_ok());
+
+        let store = Arc::new(TomlProjectStore::with_path(&catalog_path));
+        let app = crate::application::new_with_project_store(store);
+        app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
+        assert!(app.register(gio::Cancellable::NONE).is_ok());
+        app.activate();
+        let window = app
+            .active_window()
+            .and_downcast::<Window>()
+            .expect("workspace window");
+        let workspace = window.workspace().expect("injected service");
+        let uri = gio::File::for_path(&folder).uri();
+        let id = Rc::new(RefCell::new(None));
+        let pending = id.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || workspace.add_project(&uri)).await;
+            let project = result.expect("worker result").expect("seed project");
+            pending.replace(Some(project.id().to_owned()));
+        });
+        drain_until(|| id.borrow().is_some());
+        let id = id.take().expect("project id");
+
+        for (name, variant_type) in [
+            ("add-project", None),
+            ("rename-project", Some("s")),
+            ("remove-project", Some("s")),
+            ("add-service", Some("s")),
+            ("rename-service", Some("(ss)")),
+            ("remove-service", Some("(ss)")),
+        ] {
+            let action = window.lookup_action(name).expect("workspace action");
+            assert!(
+                action
+                    .parameter_type()
+                    .as_deref()
+                    .map(glib::VariantTy::as_str)
+                    == variant_type
+            );
+        }
+        let page = window
+            .stack()
+            .child_by_name(welcome::PAGE)
+            .and_downcast::<adw::StatusPage>()
+            .expect("welcome page");
+        let add = page
+            .child()
+            .and_then(|actions| actions.last_child())
+            .and_downcast::<gtk::Button>()
+            .expect("add project button");
+        assert!(add.label().as_deref() == Some(gettext("Add Project…")));
+        assert!(add.action_name().as_deref() == Some("win.add-project"));
+        assert!(add.is_sensitive() && add.has_css_class("pill"));
+
+        gio::prelude::ActionGroupExt::activate_action(
+            &window,
+            "remove-project",
+            Some(&id.to_variant()),
+        );
+        let dialog = window.visible_dialog().expect("remove prompt");
+        let alert = dialog
+            .downcast_ref::<adw::AlertDialog>()
+            .expect("alert dialog");
+        assert!(alert.body() == gettext("The folder and its files stay on disk."));
+        assert!(alert.response_appearance("confirm") == adw::ResponseAppearance::Destructive);
+        respond(&dialog, "confirm");
+        let removed = Rc::new(Cell::new(false));
+        let pending = removed.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || {
+                let observer = TomlProjectStore::with_path(&catalog_path);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+                while std::time::Instant::now() < deadline {
+                    if observer
+                        .load()
+                        .is_ok_and(|loaded| loaded.catalog().projects().is_empty())
+                    {
+                        return true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                false
+            })
+            .await;
+            pending.set(result.is_ok_and(|is_removed| is_removed));
+        });
+        drain_until(|| removed.get());
+        assert!(std::fs::read(&file).is_ok_and(|bytes| bytes == SENTINEL.as_bytes()));
         window.destroy();
     }
 

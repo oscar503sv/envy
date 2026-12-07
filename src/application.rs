@@ -1,8 +1,11 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
+use envy::infrastructure::project_store::TomlProjectStore;
 use envy::services::{
     document_service::SessionError,
+    project_service::ProjectService,
+    project_store::ProjectStore,
     session_registry::{OpenStatus, SessionRegistry},
     storage::StorageError,
 };
@@ -15,6 +18,11 @@ const APP_ID: &str = "io.github.oscar503sv.Envy";
 pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<glib::WeakRef<Window>>>>;
 
 pub(crate) fn new() -> adw::Application {
+    new_with_project_store(Arc::new(TomlProjectStore::new()))
+}
+
+pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Application {
+    let workspace = Arc::new(ProjectService::new(store));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
     gtk::glib::set_application_name(gettext("Envy"));
 
@@ -39,21 +47,23 @@ pub(crate) fn new() -> adw::Application {
 
     app.connect_activate({
         let sessions = Rc::clone(&sessions);
+        let workspace = Arc::clone(&workspace);
         move |app| {
-            present_window(app, &sessions);
+            present_window(app, &sessions, &workspace);
         }
     });
     // GApplication resolves CLI arguments in the invoking process before
     // forwarding their file URIs to the primary instance.
     app.connect_open(move |app, files, _| {
         let app = app.clone();
+        let workspace = Arc::clone(&workspace);
         let files = files.to_vec();
         let sessions = Rc::clone(&sessions);
         let hold = app.hold();
         glib::MainContext::default().spawn_local(async move {
             let _hold = hold;
             for file in files {
-                open_file(&app, &sessions, &file, None).await;
+                open_file(&app, &sessions, &workspace, &file, None).await;
             }
         });
     });
@@ -66,13 +76,14 @@ pub(crate) fn new() -> adw::Application {
 pub(crate) async fn open_file(
     app: &adw::Application,
     sessions: &WindowRegistry,
+    workspace: &Arc<ProjectService>,
     file: &gio::File,
     target: Option<&Window>,
 ) {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
-            show_open_error(&error_window(app, sessions, target), error);
+            show_open_error(&error_window(app, sessions, workspace, target), error);
             return;
         }
     };
@@ -97,7 +108,7 @@ pub(crate) async fn open_file(
 
     match cli::open_resource(resource.clone()).await {
         Ok(session) => {
-            let window = document_window(app, target);
+            let window = document_window(app, workspace, target);
             sessions.borrow_mut().register(resource, window.downgrade());
             window.attach_registry(Rc::clone(sessions));
             window.show_opened_document(session);
@@ -106,7 +117,7 @@ pub(crate) async fn open_file(
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
         Err(SessionError::Storage(StorageError::Symlink)) => {
-            let window = document_window(app, target);
+            let window = document_window(app, workspace, target);
             sessions
                 .borrow_mut()
                 .register(resource.clone(), window.downgrade());
@@ -116,17 +127,21 @@ pub(crate) async fn open_file(
         }
         Err(error) => {
             sessions.borrow_mut().cancel_open(&resource);
-            show_open_error(&error_window(app, sessions, target), error);
+            show_open_error(&error_window(app, sessions, workspace, target), error);
         }
     }
 }
 
 /// A welcome window takes the document it just opened; any other target keeps
 /// its current content and the document lands in a new window.
-fn document_window(app: &adw::Application, target: Option<&Window>) -> Window {
+fn document_window(
+    app: &adw::Application,
+    workspace: &Arc<ProjectService>,
+    target: Option<&Window>,
+) -> Window {
     match target.filter(|window| window.is_welcome()) {
         Some(window) => window.clone(),
-        None => Window::new(app),
+        None => workspace_window(app, workspace),
     }
 }
 
@@ -135,15 +150,20 @@ fn document_window(app: &adw::Application, target: Option<&Window>) -> Window {
 fn error_window(
     app: &adw::Application,
     sessions: &WindowRegistry,
+    workspace: &Arc<ProjectService>,
     target: Option<&Window>,
 ) -> gtk::Window {
     match target.filter(|window| !window.is_destroyed()) {
         Some(window) => window.clone().upcast(),
-        None => present_window(app, sessions),
+        None => present_window(app, sessions, workspace),
     }
 }
 
-fn present_window(app: &adw::Application, sessions: &WindowRegistry) -> gtk::Window {
+fn present_window(
+    app: &adw::Application,
+    sessions: &WindowRegistry,
+    workspace: &Arc<ProjectService>,
+) -> gtk::Window {
     let existing = app.active_window().or_else(|| {
         app.windows().into_iter().find(|window| {
             window
@@ -155,10 +175,16 @@ fn present_window(app: &adw::Application, sessions: &WindowRegistry) -> gtk::Win
         window.present();
         return window;
     }
-    let window = Window::new(app);
+    let window = workspace_window(app, workspace);
     window.attach_registry(Rc::clone(sessions));
     window.present();
     window.upcast()
+}
+
+fn workspace_window(app: &adw::Application, workspace: &Arc<ProjectService>) -> Window {
+    let window = Window::new(app);
+    window.attach_workspace(Arc::clone(workspace));
+    window
 }
 
 fn show_open_error(window: &gtk::Window, error: envy::services::document_service::SessionError) {
