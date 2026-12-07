@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 52 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T046, ENV-T048 y ENV-T049. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 54 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T044, ENV-T046, ENV-T048, ENV-T049 y ENV-T052. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1359,15 +1359,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T040, ENV-T035 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs, src/application.rs |
 
 **Descripción.** close-request de ventana y salida de la aplicación con diálogo Guardar / Descartar / Cancelar; si el guardado falla o hay conflicto, el cierre se aborta.
 
 **Criterios de aceptación**
-- [ ] Cerrar una ventana modificada nunca descarta cambios sin elección explícita.
-- [ ] Un guardado fallido durante el cierre mantiene la ventana abierta.
+- [x] Cerrar una ventana modificada nunca descarta cambios sin elección explícita.
+- [x] Un guardado fallido durante el cierre mantiene la ventana abierta.
 
 **Pruebas:** Prueba manual de cierre con Ctrl+W, botón de cierre y salida de aplicación.
 
@@ -1574,15 +1574,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T034 |
 | Bloquea a | ENV-T053, ENV-T061, ENV-T072 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/window.rs |
 
 **Descripción.** AdwStatusPage de bienvenida con Abrir archivo (Agregar proyecto se conecta en T061) y Ctrl+O con GtkFileDialog.
 
 **Criterios de aceptación**
-- [ ] Ctrl+O abre el selector y el archivo elegido se carga en Quick Edit.
-- [ ] Abrir un archivo no lo registra como proyecto.
+- [x] Ctrl+O abre el selector y el archivo elegido se carga en Quick Edit.
+- [x] Abrir un archivo no lo registra como proyecto.
 
 **Pruebas:** Prueba manual.
 
