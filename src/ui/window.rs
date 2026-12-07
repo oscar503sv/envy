@@ -18,6 +18,9 @@ mod conflict_view;
 #[path = "symlink_notice.rs"]
 mod symlink_notice;
 
+#[path = "welcome.rs"]
+mod welcome;
+
 #[path = "window_save.rs"]
 mod save;
 
@@ -67,6 +70,8 @@ mod imp {
             self.obj().install_external_actions();
             self.obj().install_history_actions();
             self.obj().install_copy_actions();
+            self.obj().install_open_action();
+            self.obj().install_welcome();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -219,6 +224,7 @@ mod tests {
             return;
         }
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
+        check_welcome();
 
         let window: Window = glib::Object::new();
         let banner = window.banner();
@@ -510,6 +516,40 @@ mod tests {
             );
             window.destroy();
         }
+    }
+
+    /// Exercises the welcome page and the document it takes over.
+    fn check_welcome() {
+        let window: Window = glib::Object::new();
+        window.present();
+        assert!(window.is_welcome());
+
+        let stack = window.stack();
+        let page = stack
+            .child_by_name(welcome::PAGE)
+            .and_downcast::<adw::StatusPage>()
+            .expect("welcome status page");
+        assert!(page.title() == gettext("Envy"));
+        let description = page.description().expect("welcome description");
+        assert!(description.as_str() == gettext(welcome::DESCRIPTION));
+        let button = page
+            .child()
+            .and_downcast::<gtk::Button>()
+            .expect("open button");
+        assert!(button.label().as_deref() == Some(gettext("Open File…")));
+        assert!(button.has_css_class("suggested-action") && button.has_css_class("pill"));
+        assert!(button.action_name().as_deref() == Some("win.open"));
+        assert!(
+            window
+                .lookup_action("open")
+                .is_some_and(|action| action.is_enabled())
+        );
+
+        let (_, session) = open(b"A=1\n");
+        window.show_opened_document(session);
+        assert!(!window.is_welcome());
+        assert!(stack.visible_child_name().as_deref() == Some("editor"));
+        window.destroy();
     }
 
     fn check_secret_masking() {

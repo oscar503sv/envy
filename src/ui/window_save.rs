@@ -22,6 +22,9 @@ impl Drop for SaveDestination {
 
 impl Window {
     pub(crate) fn attach_registry(&self, registry: WindowRegistry) {
+        if self.imp().registry.borrow().is_some() {
+            return;
+        }
         *self.imp().registry.borrow_mut() = Some(Rc::clone(&registry));
         self.connect_destroy(move |window| {
             if let Some(session) = window.session() {

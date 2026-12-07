@@ -57,20 +57,7 @@
               </object>
             </child>
             <property name="content">
-              <object class="GtkStack" id="stack">
-                <child>
-                  <object class="GtkStackPage">
-                    <property name="name">empty</property>
-                    <property name="child">
-                      <object class="AdwStatusPage">
-                        <property name="icon-name">text-x-generic-symbolic</property>
-                        <property name="title" translatable="yes">No .env file open</property>
-                        <property name="description" translatable="yes">Open a .env file from the terminal: envy path/to/.env</property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-              </object>
+              <object class="GtkStack" id="stack"/>
             </property>
           </object>
         </property>

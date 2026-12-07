@@ -205,7 +205,7 @@ impl Window {
         self.imp().external.should_save.get()
     }
 
-    pub(super) fn is_destroyed(&self) -> bool {
+    pub(crate) fn is_destroyed(&self) -> bool {
         self.imp().external.is_destroyed.get()
     }
 

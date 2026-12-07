@@ -28,6 +28,7 @@ pub(crate) fn new() -> adw::Application {
     app.add_action(&quit);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
+    app.set_accels_for_action("win.open", &["<Control>o"]);
     app.set_accels_for_action("win.save", &["<Control>s"]);
     app.set_accels_for_action("win.save-as", &["<Control><Shift>s"]);
     app.set_accels_for_action("win.undo", &["<Control>z"]);
@@ -35,8 +36,11 @@ pub(crate) fn new() -> adw::Application {
 
     let sessions: WindowRegistry = Rc::default();
 
-    app.connect_activate(|app| {
-        present_window(app);
+    app.connect_activate({
+        let sessions = Rc::clone(&sessions);
+        move |app| {
+            present_window(app, &sessions);
+        }
     });
     // GApplication resolves CLI arguments in the invoking process before
     // forwarding their file URIs to the primary instance.
@@ -48,18 +52,26 @@ pub(crate) fn new() -> adw::Application {
         glib::MainContext::default().spawn_local(async move {
             let _hold = hold;
             for file in files {
-                open_file(&app, &sessions, &file).await;
+                open_file(&app, &sessions, &file, None).await;
             }
         });
     });
     app
 }
 
-pub(crate) async fn open_file(app: &adw::Application, sessions: &WindowRegistry, file: &gio::File) {
+/// Opens `file` into `target` when that window still has no document, or into
+/// a new window otherwise. Any failure reuses the window that started the
+/// open so repeated errors never stack empty windows.
+pub(crate) async fn open_file(
+    app: &adw::Application,
+    sessions: &WindowRegistry,
+    file: &gio::File,
+    target: Option<&Window>,
+) {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
-            show_open_error(&present_window(app), error);
+            show_open_error(&error_window(app, sessions, target), error);
             return;
         }
     };
@@ -84,16 +96,16 @@ pub(crate) async fn open_file(app: &adw::Application, sessions: &WindowRegistry,
 
     match cli::open_resource(resource.clone()).await {
         Ok(session) => {
-            let window = Window::new(app);
+            let window = document_window(app, target);
             sessions.borrow_mut().register(resource, window.downgrade());
             window.attach_registry(Rc::clone(sessions));
-            window.show_document(Rc::new(RefCell::new(session)));
+            window.show_opened_document(session);
             window.present();
         }
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
         Err(SessionError::Storage(StorageError::Symlink)) => {
-            let window = Window::new(app);
+            let window = document_window(app, target);
             sessions
                 .borrow_mut()
                 .register(resource.clone(), window.downgrade());
@@ -103,17 +115,49 @@ pub(crate) async fn open_file(app: &adw::Application, sessions: &WindowRegistry,
         }
         Err(error) => {
             sessions.borrow_mut().cancel_open(&resource);
-            show_open_error(&present_window(app), error);
+            show_open_error(&error_window(app, sessions, target), error);
         }
     }
 }
 
-fn present_window(app: &adw::Application) -> gtk::Window {
-    let window = app
-        .active_window()
-        .unwrap_or_else(|| Window::new(app).upcast());
+/// A welcome window takes the document it just opened; any other target keeps
+/// its current content and the document lands in a new window.
+fn document_window(app: &adw::Application, target: Option<&Window>) -> Window {
+    match target.filter(|window| window.is_welcome()) {
+        Some(window) => window.clone(),
+        None => Window::new(app),
+    }
+}
+
+/// The window that started the open carries its error unless it was closed
+/// meanwhile.
+fn error_window(
+    app: &adw::Application,
+    sessions: &WindowRegistry,
+    target: Option<&Window>,
+) -> gtk::Window {
+    match target.filter(|window| !window.is_destroyed()) {
+        Some(window) => window.clone().upcast(),
+        None => present_window(app, sessions),
+    }
+}
+
+fn present_window(app: &adw::Application, sessions: &WindowRegistry) -> gtk::Window {
+    let existing = app.active_window().or_else(|| {
+        app.windows().into_iter().find(|window| {
+            window
+                .downcast_ref::<Window>()
+                .is_some_and(Window::is_welcome)
+        })
+    });
+    if let Some(window) = existing {
+        window.present();
+        return window;
+    }
+    let window = Window::new(app);
+    window.attach_registry(Rc::clone(sessions));
     window.present();
-    window
+    window.upcast()
 }
 
 fn show_open_error(window: &gtk::Window, error: envy::services::document_service::SessionError) {

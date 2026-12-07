@@ -83,7 +83,7 @@ impl Window {
         let window = self.clone();
         glib::spawn_future_local(async move {
             match dialog.open_future(Some(&window)).await {
-                Ok(file) => open_file(&app, &registry, &file).await,
+                Ok(file) => open_file(&app, &registry, &file, None).await,
                 Err(error)
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>
