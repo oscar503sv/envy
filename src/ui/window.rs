@@ -21,6 +21,9 @@ mod symlink_notice;
 #[path = "welcome.rs"]
 mod welcome;
 
+#[path = "paste_dialog.rs"]
+mod paste_dialog;
+
 #[path = "window_save.rs"]
 mod save;
 
@@ -42,6 +45,7 @@ mod imp {
         pub(super) link: RefCell<Option<(gio::File, envy::services::storage::ResourceRef)>>,
         pub(super) is_close_pending: Cell<bool>,
         pub(super) is_close_save_waiting: Cell<bool>,
+        pub(super) is_paste_pending: Cell<bool>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) external: conflict_view::ExternalState,
@@ -70,6 +74,7 @@ mod imp {
             self.obj().install_external_actions();
             self.obj().install_history_actions();
             self.obj().install_copy_actions();
+            self.obj().install_paste_action();
             self.obj().install_open_action();
             self.obj().install_welcome();
             let window = self.obj().downgrade();
@@ -127,6 +132,7 @@ impl Window {
         self.refresh_save_status(session.as_deref());
         self.refresh_history_actions(session.as_deref());
         self.refresh_copy_actions(session.as_deref());
+        self.refresh_paste_action(session.as_deref());
         let Some(session) = session else {
             return;
         };
@@ -157,6 +163,7 @@ impl Window {
             let session = window.session();
             let session = session.as_ref().map(|session| session.borrow());
             window.refresh_history_actions(session.as_deref());
+            window.refresh_paste_action(session.as_deref());
         });
     }
 
@@ -333,6 +340,7 @@ mod tests {
         check_add_variable();
         check_delete_variable();
         check_copy();
+        check_paste_dialog();
         check_undo_redo();
         check_symlink_notice();
         check_close_guard();
@@ -1469,6 +1477,180 @@ mod tests {
     }
 
     /// Exercises the symlink notice directly, without a real link or dialog.
+    fn check_paste_dialog() {
+        use crate::test_support::SENTINEL;
+        use crate::ui::add_variable::test_widget;
+
+        const ORIGINAL: &[u8] = b"FEATURE=original\n";
+
+        fn mount() -> (Window, Rc<RefCell<DocumentSession>>) {
+            let window: Window = glib::Object::new();
+            window.present();
+            let (_, session) = open(ORIGINAL);
+            let session = Rc::new(RefCell::new(session));
+            window.show_document(Rc::clone(&session));
+            (window, session)
+        }
+
+        fn enabled(window: &Window) -> bool {
+            window
+                .lookup_action("paste-variables")
+                .is_some_and(|action| action.is_enabled())
+        }
+
+        fn has_label(root: &gtk::Widget, text: &str) -> bool {
+            if root
+                .downcast_ref::<gtk::Label>()
+                .is_some_and(|label| label.text().contains(text))
+            {
+                return true;
+            }
+            let mut child = root.first_child();
+            while let Some(widget) = child {
+                if has_label(&widget, text) {
+                    return true;
+                }
+                child = widget.next_sibling();
+            }
+            false
+        }
+
+        fn preview(window: &Window, text: String) -> adw::Dialog {
+            window.preview_paste_text(text);
+            drain_until(|| window.visible_dialog().is_some());
+            window.visible_dialog().expect("paste preview")
+        }
+
+        let window: Window = glib::Object::new();
+        window.present();
+        assert!(!enabled(&window));
+        let (storage, session) = open(ORIGINAL);
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        assert!(storage.configure(session.resource(), settings).is_ok());
+        let session = Rc::new(RefCell::new(session));
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.show_document(session);
+        assert!(!enabled(&window));
+        window.destroy();
+
+        let (window, session) = mount();
+        assert!(enabled(&window));
+        let assignments = format!("ALPHA={SENTINEL}\nNOTE=\"{SENTINEL}\n{SENTINEL} tail\"\n");
+        let dialog = preview(&window, assignments.clone());
+        assert!(!enabled(&window));
+        assert!(has_label(dialog.upcast_ref(), "ALPHA"));
+        assert!(has_label(dialog.upcast_ref(), "NOTE"));
+        assert!(has_label(dialog.upcast_ref(), "Hidden value"));
+        assert!(!has_label(dialog.upcast_ref(), SENTINEL));
+        let show = test_widget(&dialog, "envy-paste-show-values")
+            .and_downcast::<adw::SwitchRow>()
+            .expect("show values switch");
+        assert!(!show.is_active());
+        show.set_active(true);
+        assert!(has_label(dialog.upcast_ref(), SENTINEL));
+        assert!(has_label(dialog.upcast_ref(), &format!("{SENTINEL}…")));
+        assert!(!has_label(dialog.upcast_ref(), " tail"));
+        show.set_active(false);
+        assert!(!has_label(dialog.upcast_ref(), SENTINEL));
+
+        respond(&dialog, "apply");
+        let mut expected = ORIGINAL.to_vec();
+        expected.extend_from_slice(assignments.as_bytes());
+        drain_until(|| session.borrow().document().expect("document").serialize() == expected);
+        // A fresh window can dispatch the undo action while the old dialog closes.
+        window.destroy();
+        let window: Window = glib::Object::new();
+        window.present();
+        window.show_document(Rc::clone(&session));
+        gio::prelude::ActionGroupExt::activate_action(&window, "undo", None);
+        assert!(session.borrow().document().expect("document").serialize() == ORIGINAL);
+        assert!(!session.borrow().can_undo());
+        window.destroy();
+
+        let (window, session) = mount();
+        window.preview_paste_stream(vec![b'A'; envy::domain::paste::MAX_PASTE_BYTES + 1]);
+        drain_until(|| enabled(&window));
+        assert!(window.visible_dialog().is_none());
+
+        window.preview_paste_stream(format!("ALPHA={SENTINEL}\n").into_bytes());
+        drain_until(|| window.visible_dialog().is_some());
+        let dialog = window.visible_dialog().expect("stream preview");
+        assert!(has_label(dialog.upcast_ref(), "ALPHA"));
+        assert!(!has_label(dialog.upcast_ref(), SENTINEL));
+        respond(&dialog, "cancel");
+        drain_ui_events();
+        assert!(session.borrow().document().expect("document").serialize() == ORIGINAL);
+        assert!(!session.borrow().can_undo());
+        window.destroy();
+
+        for (text, label) in [
+            (format!("FEATURE={SENTINEL}\n"), "Existing key (1)"),
+            (
+                format!("ALPHA={SENTINEL}\ninvalid\n"),
+                "Line 2 cannot be read",
+            ),
+        ] {
+            let (window, session) = mount();
+            let dialog = preview(&window, text);
+            assert!(has_label(dialog.upcast_ref(), label));
+            let alert = dialog.downcast_ref::<adw::AlertDialog>().expect("alert");
+            assert!(!alert.is_response_enabled("apply"));
+            respond(&dialog, "cancel");
+            drain_ui_events();
+            assert!(session.borrow().document().expect("document").serialize() == ORIGINAL);
+            window.destroy();
+        }
+
+        fn longest_label(root: &gtk::Widget) -> usize {
+            let own = root
+                .downcast_ref::<gtk::Label>()
+                .map_or(0, |label| label.text().chars().count());
+            let mut longest = own;
+            let mut child = root.first_child();
+            while let Some(widget) = child {
+                longest = longest.max(longest_label(&widget));
+                child = widget.next_sibling();
+            }
+            longest
+        }
+
+        let (window, _session) = mount();
+        let long = format!("{}={}\n", "K".repeat(5000), "v".repeat(5000));
+        let dialog = preview(&window, long);
+        let show = test_widget(&dialog, "envy-paste-show-values")
+            .and_downcast::<adw::SwitchRow>()
+            .expect("show values switch");
+        show.set_active(true);
+        assert!(longest_label(dialog.upcast_ref()) < 300);
+        respond(&dialog, "cancel");
+        window.destroy();
+
+        // An open draft is confirmed before the paste, never dropped by the rebuild.
+        let (window, session) = mount();
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        drain_until(|| editor.test_first_row().is_some());
+        let row = editor.test_first_row().expect("assignment");
+        row.focus_field();
+        row.test_entry().set_text("drafted");
+        assert!(window.has_open_draft());
+        let dialog = preview(&window, format!("ALPHA={SENTINEL}\n"));
+        assert!(!window.has_open_draft());
+        respond(&dialog, "apply");
+        let expected = format!("FEATURE=drafted\nALPHA={SENTINEL}\n").into_bytes();
+        drain_until(|| session.borrow().document().expect("document").serialize() == expected);
+        window.destroy();
+
+        let (window, session) = mount();
+        let dialog = preview(&window, format!("ALPHA={SENTINEL}\n"));
+        edit(&mut session.borrow_mut());
+        let edited = session.borrow().document().expect("document").serialize();
+        respond(&dialog, "apply");
+        drain_ui_events();
+        assert!(session.borrow().document().expect("document").serialize() == edited);
+        window.destroy();
+    }
+
     fn check_symlink_notice() {
         const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
 

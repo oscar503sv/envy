@@ -8,6 +8,10 @@
         <attribute name="label" translatable="yes">Copy Document</attribute>
         <attribute name="action">win.copy-document</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">Paste Variables…</attribute>
+        <attribute name="action">win.paste-variables</attribute>
+      </item>
     </section>
     <section>
       <item>
