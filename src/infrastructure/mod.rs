@@ -6,6 +6,8 @@
 #[cfg(target_os = "linux")]
 pub mod file_monitor;
 #[cfg(target_os = "linux")]
+pub mod filesystem;
+#[cfg(target_os = "linux")]
 pub mod gio_storage;
 #[cfg(target_os = "linux")]
 pub mod project_store;
