@@ -55,7 +55,7 @@ These rules are non-negotiable, and reviews check them explicitly:
 - Every bug fix comes with a test that reproduces it.
 - Parser and editing changes need fixture-based tests, including CRLF, mixed line endings, BOM, missing trailing newline, multiline values and unsupported syntax. Property-based tests are welcome.
 - File-system behavior is tested against real temporary files, not mocks.
-- Run the whole suite with `cargo test` before opening a pull request. GTK tests that need a display must be reported as skipped when no display is available, never as passed.
+- Run the whole suite with `cargo test` before opening a pull request. GTK tests that need a display are marked `#[ignore]`, so a run without a display reports them as ignored, never as passed; run them with `cargo test --locked --bin envy -- --ignored` in a desktop session or under `xvfb-run`.
 
 ### Commits
 

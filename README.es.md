@@ -81,6 +81,7 @@ cargo build --locked
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
+cargo test --locked --bin envy -- --ignored   # pruebas de GTK; necesita pantalla
 cargo test --locked --doc
 cargo deny check
 ```

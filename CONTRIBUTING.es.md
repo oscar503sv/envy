@@ -55,7 +55,7 @@ Estas reglas no son negociables, y las revisiones las comprueban explícitamente
 - Cada corrección de un bug incluye una prueba que lo reproduce.
 - Los cambios en el parser y en la edición necesitan pruebas basadas en fixtures, incluidos CRLF, saltos de línea mixtos, BOM, ausencia de newline final, valores multilínea y sintaxis no admitida. Las pruebas basadas en propiedades son bienvenidas.
 - El comportamiento con el sistema de archivos se prueba contra archivos temporales reales, no con mocks.
-- Ejecuta la suite completa con `cargo test` antes de abrir un pull request. Las pruebas de GTK que necesitan pantalla deben aparecer como omitidas cuando no hay pantalla disponible, nunca como aprobadas.
+- Ejecuta la suite completa con `cargo test` antes de abrir un pull request. Las pruebas de GTK que necesitan pantalla llevan `#[ignore]`, así que sin pantalla aparecen como ignoradas, nunca como aprobadas; ejecútalas con `cargo test --locked --bin envy -- --ignored` en una sesión de escritorio o con `xvfb-run`.
 
 ### Commits
 

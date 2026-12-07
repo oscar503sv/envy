@@ -219,17 +219,13 @@ mod tests {
     use crate::ui::add_variable;
     use crate::ui::document_status::tests::{edit, open};
 
+    // Ignored by default so a run without a display reports it as ignored,
+    // never as passed; CI runs it with `--ignored` under xvfb.
     #[test]
+    #[ignore = "needs a display: run with `--ignored` under xvfb or a desktop session"]
     fn window_refreshes_read_only_mode_and_persistent_banners() {
-        if adw::init().is_err() {
-            // CI sets this under xvfb so a missing display fails instead of
-            // silently skipping the only GTK coverage.
-            assert!(
-                std::env::var_os("ENVY_REQUIRE_DISPLAY").is_none(),
-                "ENVY_REQUIRE_DISPLAY is set but GTK could not initialize"
-            );
-            return;
-        }
+        // The test only runs on request, so a missing display is a failure.
+        assert!(adw::init().is_ok(), "GTK could not initialize: no display");
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
         check_welcome();
 

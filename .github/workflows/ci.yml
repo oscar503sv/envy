@@ -51,9 +51,12 @@ jobs:
       - name: Run tests
         env:
           ENVY_REQUIRE_FIXTURES: acl
-          # GTK widget tests skip without a display unless this is set.
-          ENVY_REQUIRE_DISPLAY: "1"
-        run: xvfb-run --auto-servernum cargo test --locked --all-targets
+        run: cargo test --locked --all-targets
+      - name: Run GTK tests under a virtual display
+        # Report GTK results even when the core tests fail. The GTK test is
+        # #[ignore]d and fails, never skips, without a display.
+        if: ${{ !cancelled() }}
+        run: xvfb-run --auto-servernum cargo test --locked --bin envy -- --ignored
       - name: Run documentation tests
         run: cargo test --locked --doc
 

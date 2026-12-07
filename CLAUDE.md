@@ -38,6 +38,7 @@ Editor nativo de GNOME para archivos `.env`, en Rust (GTK4/libadwaita). Este arc
 cargo fmt --check
 cargo clippy --all-targets --all-features --locked -- -D warnings
 ENVY_REQUIRE_FIXTURES=acl,selinux cargo test --locked --all-targets   # en Fedora; en CI solo acl
+cargo test --locked --bin envy -- --ignored     # prueba de GTK: lleva #[ignore] y falla sin pantalla (en CI con xvfb-run)
 cargo test --locked --doc
 ```
 
