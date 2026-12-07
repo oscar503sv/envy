@@ -52,6 +52,21 @@
       </object>
     </child>
     <child>
+      <object class="GtkButton" id="copy_button">
+        <property name="icon-name">edit-copy-symbolic</property>
+        <property name="focus-on-click">False</property>
+        <property name="tooltip-text" translatable="yes">Copy value</property>
+        <property name="valign">center</property>
+        <property name="margin-end">6</property>
+        <style>
+          <class name="flat"/>
+        </style>
+        <accessibility>
+          <property name="label" translatable="yes">Copy value</property>
+        </accessibility>
+      </object>
+    </child>
+    <child>
       <object class="GtkButton" id="delete_button">
         <property name="icon-name">user-trash-symbolic</property>
         <property name="tooltip-text" translatable="yes">Delete variable</property>

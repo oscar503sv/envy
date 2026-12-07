@@ -5,6 +5,12 @@
   <menu id="document_menu">
     <section>
       <item>
+        <attribute name="label" translatable="yes">Copy Document</attribute>
+        <attribute name="action">win.copy-document</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
         <attribute name="label" translatable="yes">Save As…</attribute>
         <attribute name="action">win.save-as</attribute>
       </item>

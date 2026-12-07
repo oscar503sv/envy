@@ -51,6 +51,8 @@ mod imp {
         #[template_child]
         pub(super) status_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub(super) copy_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub(super) delete_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(super) reveal_button: TemplateChild<gtk::Button>,
@@ -123,6 +125,18 @@ mod imp {
             let _ = self.multiline.set(multiline);
 
             let weak = self.obj().downgrade();
+            self.copy_button.connect_clicked(move |button| {
+                if let Some(row) = weak.upgrade()
+                    && button.is_sensitive()
+                    && button.is_visible()
+                    && let (Some(editor), Some(id)) = (row.editor(), row.id())
+                    && row.imp().generation.get() == editor.generation()
+                {
+                    editor.copy_value(id);
+                }
+            });
+
+            let weak = self.obj().downgrade();
             self.delete_button.connect_clicked(move |button| {
                 if let Some(row) = weak.upgrade()
                     && button.is_sensitive()
@@ -160,6 +174,7 @@ impl EditorRow {
         self.imp().entry_row.set_editable(false);
         self.imp().entry_row.set_show_apply_button(false);
         self.imp().entry_row.set_text("");
+        self.imp().copy_button.set_visible(false);
         self.imp().delete_button.set_visible(false);
         self.imp().reveal_button.set_visible(false);
         self.reset_property(gtk::AccessibleProperty::Description);
@@ -175,6 +190,9 @@ impl EditorRow {
         self.imp()
             .delete_button
             .set_visible(matches!(&model.kind, RowKind::Assignment(_)));
+        self.imp()
+            .copy_button
+            .set_visible(matches!(&model.kind, RowKind::Assignment(row) if row.value.is_some()));
         self.imp()
             .delete_button
             .set_sensitive(!editor.is_read_only());
@@ -228,7 +246,6 @@ impl EditorRow {
         let Some(value) = assignment.value.as_ref() else {
             self.show_text(&format!("{title} ="), gettext("Value not editable"));
             describe_read_only(&*self.imp().text_box);
-            self.update_mask(is_hidden);
             return;
         };
 
@@ -483,6 +500,11 @@ impl EditorRow {
     #[cfg(test)]
     pub(super) fn test_reveal_button(&self) -> &gtk::Button {
         &self.imp().reveal_button
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_copy_button(&self) -> &gtk::Button {
+        &self.imp().copy_button
     }
 
     #[cfg(test)]

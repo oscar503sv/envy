@@ -61,6 +61,7 @@ mod imp {
             self.obj().install_save_actions();
             self.obj().install_external_actions();
             self.obj().install_history_actions();
+            self.obj().install_copy_actions();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -115,6 +116,7 @@ impl Window {
         let session = session.as_ref().map(|session| session.borrow());
         self.refresh_save_status(session.as_deref());
         self.refresh_history_actions(session.as_deref());
+        self.refresh_copy_actions(session.as_deref());
         let Some(session) = session else {
             return;
         };
@@ -319,6 +321,7 @@ mod tests {
         check_external_changes();
         check_add_variable();
         check_delete_variable();
+        check_copy();
         check_undo_redo();
         check_symlink_notice();
     }
@@ -1175,6 +1178,70 @@ mod tests {
         window.destroy();
     }
 
+    /// Exercises copying one confirmed value and the current document bytes.
+    fn check_copy() {
+        const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
+
+        let window: Window = glib::Object::new();
+        window.present();
+        let is_enabled = |action: &str| {
+            window
+                .lookup_action(action)
+                .is_some_and(|action| action.is_enabled())
+        };
+        assert!(!is_enabled("copy-document"));
+
+        let source = format!("# note\r\nDEBUG=\"{SENTINEL}\"\r\nKEY: value\r\n");
+        let (_, session) = open(source.as_bytes());
+        let session = Rc::new(RefCell::new(session));
+        window.show_document(Rc::clone(&session));
+        assert!(is_enabled("copy-document"));
+
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        let comment = editor.test_row(0).expect("comment row");
+        assert!(!comment.test_copy_button().is_visible());
+        let raw = editor.test_row(2).expect("raw row");
+        assert!(!raw.test_copy_button().is_visible());
+
+        let row = editor.test_row(1).expect("assignment row");
+        let button = row.test_copy_button();
+        assert!(button.is_visible() && button.is_sensitive());
+        row.test_entry().set_text("unconfirmed draft");
+        button.emit_clicked();
+        let clipboard = window.clipboard();
+        assert!(read_clipboard(&clipboard).as_deref() == Some(SENTINEL));
+        assert!(row.discard_draft());
+
+        row.test_activate("changed");
+        let serialized = session.borrow().document().expect("document").serialize();
+        assert!(is_enabled("copy-document"));
+        window
+            .lookup_action("copy-document")
+            .expect("copy action")
+            .activate(None);
+        let text = read_clipboard(&clipboard).expect("document on the clipboard");
+        assert!(serialized == text.as_bytes());
+        assert!(text.contains("# note") && text.contains("KEY: value"));
+        assert!(text.contains("changed") && !text.contains(SENTINEL));
+        assert!(text.contains("\r\n"));
+
+        clipboard.set_text("before");
+        let nul = format!("A=1\nRAW\0{SENTINEL}\nB=2\n");
+        let (_, with_nul) = open(nul.as_bytes());
+        window.show_document(Rc::new(RefCell::new(with_nul)));
+        window
+            .lookup_action("copy-document")
+            .expect("copy action")
+            .activate(None);
+        assert!(read_clipboard(&clipboard).as_deref() == Some("before"));
+
+        let bytes = include_bytes!("../../tests/fixtures/invalid-utf8.bin");
+        let (_, protected) = open(bytes);
+        window.show_document(Rc::new(RefCell::new(protected)));
+        assert!(!is_enabled("copy-document"));
+        window.destroy();
+    }
+
     /// Exercises the symlink notice directly, without a real link or dialog.
     fn check_symlink_notice() {
         const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
@@ -1230,6 +1297,23 @@ mod tests {
             .expect("alert dialog")
             .emit_by_name::<()>("response", &[&response]);
         dialog.force_close();
+    }
+
+    /// Sets nothing and only reads what an explicit action put on the clipboard.
+    fn read_clipboard(clipboard: &gtk::gdk::Clipboard) -> Option<String> {
+        let done = Rc::new(Cell::new(false));
+        let text = Rc::new(RefCell::new(None));
+        let finished = Rc::clone(&done);
+        let result = Rc::clone(&text);
+        let future = clipboard.read_text_future();
+        glib::spawn_future_local(async move {
+            if let Ok(value) = future.await {
+                *result.borrow_mut() = value.map(|text| text.to_string());
+            }
+            finished.set(true);
+        });
+        drain_until(|| done.get());
+        text.borrow().clone()
     }
 
     /// Dialog close animations run on the frame clock, so on a slow headless
