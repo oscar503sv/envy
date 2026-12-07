@@ -1,22 +1,24 @@
+use std::io::ErrorKind;
+
 use adw::prelude::*;
 use envy::services::{
     document_service::{SaveAsTarget, SaveJob, SaveOutcome, SessionError},
-    session_registry::OpenStatus,
+    session_registry::{OpenStatus, SessionKey},
     storage::{PostWriteFailure, ResourceRef, StorageError},
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{DocumentSession, Rc, RefCell, Window, WindowRegistry, gettext, glib};
-use crate::cli;
+use crate::{application::reserve_window, cli};
 
 struct SaveDestination {
     registry: WindowRegistry,
-    resource: ResourceRef,
+    key: SessionKey,
 }
 
 impl Drop for SaveDestination {
     fn drop(&mut self) {
-        self.registry.borrow_mut().cancel_open(&self.resource);
+        self.registry.borrow_mut().cancel_open(&self.key);
     }
 }
 
@@ -27,12 +29,65 @@ impl Window {
         }
         *self.imp().registry.borrow_mut() = Some(Rc::clone(&registry));
         self.connect_destroy(move |window| {
-            if let Some(session) = window.session() {
-                registry.borrow_mut().remove(session.borrow().resource());
-            } else if let Some(resource) = window.notice_resource() {
-                registry.borrow_mut().remove(&resource);
+            if let Some(key) = window.imp().registry_key.take() {
+                registry
+                    .borrow_mut()
+                    .remove_if(&key, |handle| handle.id == window.registry_id());
             }
         });
+    }
+
+    /// Stable for the window's lifetime and never reused, unlike its address,
+    /// so a stale registry handle can never match a newer window.
+    pub(crate) fn registry_id(&self) -> usize {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+        let imp = self.imp();
+        if imp.registry_id.get() == 0 {
+            imp.registry_id
+                .set(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        }
+        imp.registry_id.get()
+    }
+
+    pub(crate) fn set_registry_key(&self, key: SessionKey) {
+        self.imp().registry_key.replace(Some(key));
+    }
+
+    pub(crate) fn session_key(session: &DocumentSession) -> SessionKey {
+        SessionKey::new(session.resource(), session.device_and_inode())
+    }
+
+    fn adopt_registry_key(
+        &self,
+        registry: &WindowRegistry,
+        reserved: &SessionKey,
+        key: SessionKey,
+    ) {
+        let old = self.imp().registry_key.borrow().clone();
+        if !self.is_destroyed()
+            && let Some(old) = old
+            && registry
+                .borrow_mut()
+                .rekey_reserved(&old, reserved, key.clone())
+        {
+            self.set_registry_key(key);
+        }
+    }
+
+    pub(super) fn refresh_registry_key(&self, session: &DocumentSession) {
+        let key = Self::session_key(session);
+        if self
+            .imp()
+            .registry_key
+            .borrow()
+            .as_ref()
+            .is_some_and(|old| old != &key)
+            && let Some(registry) = self.registry()
+            && matches!(reserve_window(&registry, &key), OpenStatus::Reserved)
+        {
+            self.adopt_registry_key(&registry, &key, key.clone());
+            registry.borrow_mut().cancel_open(&key);
+        }
     }
 
     pub(super) fn install_save_actions(&self) {
@@ -154,6 +209,7 @@ impl Window {
         let window = self.clone();
         Some(glib::spawn_future_local(async move {
             let outcome = window.run_save(&session, job).await;
+            window.refresh_registry_key(&session.borrow());
             window.show_save_result(outcome);
             is_successful(outcome)
         }))
@@ -251,8 +307,7 @@ impl Window {
                 return false;
             }
         };
-        let original = session.borrow().resource().clone();
-        if target == original {
+        if target == *session.borrow().resource() {
             self.show_save_result(Err(SessionError::InvalidSaveAs));
             return false;
         }
@@ -260,43 +315,44 @@ impl Window {
             self.toast(gettext("Envy could not save the file."));
             return false;
         };
-        let status = registry.borrow_mut().begin_open(&target);
-        if !matches!(status, OpenStatus::Reserved) {
+        self.save_selected_destination(session, registry, target)
+            .await
+    }
+
+    pub(super) async fn save_selected_destination(
+        &self,
+        session: &RefCell<DocumentSession>,
+        registry: WindowRegistry,
+        resource: ResourceRef,
+    ) -> bool {
+        let identity = match cli::probe_identity(&resource).await {
+            Ok(identity) => Some(identity),
+            Err(ErrorKind::NotFound) => None,
+            Err(kind) => {
+                self.show_save_result(Err(StorageError::Io { kind }.into()));
+                return false;
+            }
+        };
+        let key = SessionKey::new(&resource, identity);
+        if !matches!(reserve_window(&registry, &key), OpenStatus::Reserved) {
             self.toast(gettext(
                 "The destination is already open or in use by another window.",
             ));
             return false;
         }
-        let destination = SaveDestination {
-            registry,
-            resource: target,
-        };
-
-        // The chooser returns a file without telling us whether it confirmed
-        // replacement. Use exclusive creation and ask explicitly before replacing.
-        let mut outcome = self
-            .save_to(session, &destination.resource, SaveAsTarget::New)
-            .await;
-        if outcome == Err(StorageError::AlreadyExists.into()) {
-            self.refresh_status();
-            if !self.confirm_replacement().await {
-                return false;
+        let destination = SaveDestination { registry, key };
+        let target = identity.map_or(SaveAsTarget::New, SaveAsTarget::ReplaceObserved);
+        let outcome = match self.save_to(session, &resource, target).await {
+            Err(SessionError::Storage(StorageError::AlreadyExists)) => {
+                Err(StorageError::Conflict.into())
             }
-            outcome = self
-                .save_to(
-                    session,
-                    &destination.resource,
-                    SaveAsTarget::ReplaceExisting,
-                )
-                .await;
+            outcome => outcome,
+        };
+        if session.borrow().resource() == &resource {
+            let key = Self::session_key(&session.borrow());
+            self.adopt_registry_key(&destination.registry, &destination.key, key);
         }
-        if session.borrow().resource() == &destination.resource {
-            // Even a write with a verification warning can publish the new file.
-            destination
-                .registry
-                .borrow_mut()
-                .rekey_reserved(&original, destination.resource.clone());
-        }
+        self.observe_after_save();
         self.show_save_result(outcome);
         is_successful(outcome)
     }
@@ -322,23 +378,6 @@ impl Window {
         self.run_save(session, job).await
     }
 
-    async fn confirm_replacement(&self) -> bool {
-        let dialog = adw::AlertDialog::new(
-            Some(gettext("Replace Existing File?")),
-            Some(gettext(
-                "The destination already exists. Replacing it will overwrite its contents.",
-            )),
-        );
-        dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("replace", gettext("Replace")),
-        ]);
-        dialog.set_default_response(Some("cancel"));
-        dialog.set_close_response("cancel");
-        dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
-        dialog.choose_future(Some(self)).await == "replace"
-    }
-
     async fn run_save(
         &self,
         session: &RefCell<DocumentSession>,
@@ -347,7 +386,9 @@ impl Window {
         let report = gio::spawn_blocking(move || job.run()).await.ok();
         let outcome = session.borrow_mut().finish_save(report);
         self.refresh_status();
-        self.observe_after_save();
+        if !self.imp().is_choosing_destination.get() {
+            self.observe_after_save();
+        }
         outcome
     }
 

@@ -50,6 +50,10 @@ pub enum SaveAsTarget {
     New,
     /// The file chooser confirmed replacing this destination.
     ReplaceExisting,
+    /// The existing directory entry found by the first probe after the
+    /// chooser returned. A file created in the short gap between the chooser
+    /// and that probe is indistinguishable from one the chooser confirmed.
+    ReplaceObserved((u64, u64)),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,7 +350,12 @@ impl SaveJob {
         if target == SaveAsTarget::New {
             return Ok(self.storage.create_new(destination, bytes));
         }
-        let version = self.storage.read(destination)?.version;
+        let version = match self.storage.read(destination) {
+            Err(StorageError::NotFound) if matches!(target, SaveAsTarget::ReplaceObserved(_)) => {
+                return Err(StorageError::Conflict.into());
+            }
+            result => result?.version,
+        };
         let inode = |version: &DiskVersion| {
             version
                 .identity
@@ -357,6 +366,11 @@ impl SaveJob {
         let Some(destination_inode) = inode(&version) else {
             return Err(SessionError::InvalidSaveAs);
         };
+        if let SaveAsTarget::ReplaceObserved(expected) = target
+            && expected != destination_inode
+        {
+            return Err(StorageError::Conflict.into());
+        }
         if inode(baseline) == Some(destination_inode)
             || self
                 .storage
@@ -478,6 +492,23 @@ impl DocumentSession {
 
     pub fn baseline(&self) -> &DiskVersion {
         &self.baseline
+    }
+
+    /// Identity of the file now at the session's path, as last observed.
+    ///
+    /// The window registry keys on it, so it follows external replacements and
+    /// drops to `None` (URI key) when the file is gone: a freed inode that the
+    /// filesystem reuses for another file must not resolve to this window.
+    pub fn device_and_inode(&self) -> Option<(u64, u64)> {
+        if self.is_missing {
+            return None;
+        }
+        let version = match self.external_snapshot() {
+            Some(snapshot) => &snapshot.version,
+            None if self.needs_baseline_recovery => return None,
+            None => self.baseline(),
+        };
+        version.identity.as_ref()?.device_and_inode
     }
 
     pub fn document(&self) -> Option<&EnvDocument> {

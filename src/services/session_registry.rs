@@ -1,19 +1,24 @@
-//! Tracks which documents already have an open window.
-//!
-//! Keys are [`ResourceRef`]s built from the canonical URI of a local file. The
-//! binary derives them from GIO before calling in, and [`ResourceRef`] equality
-//! and hashing use the whole URI string. GIO returns the same canonical URI for
-//! equivalent command-line spellings (relative path, absolute path and
-//! `file:` URI), so equal keys denote the same file while different files stay
-//! independent. The URI itself never leaves this module through `Debug`.
-//!
-//! The registry is generic over the window handle so the core does not depend
-//! on GTK. The binary stores a weak window reference and applies the same
-//! liveness rule when it presents an existing window.
+//! Tracks open documents independently of GTK.
 
 use std::{collections::HashMap, fmt};
 
 use super::storage::ResourceRef;
+
+/// Local files share a key across path aliases. Unavailable identities fall back to the URI.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum SessionKey {
+    File(u64, u64),
+    Uri(ResourceRef),
+}
+
+impl SessionKey {
+    pub fn new(resource: &ResourceRef, identity: Option<(u64, u64)>) -> Self {
+        match identity {
+            Some((device, inode)) => Self::File(device, inode),
+            None => Self::Uri(resource.clone()),
+        }
+    }
+}
 
 /// Outcome of asking the registry to open a document.
 #[derive(Debug)]
@@ -38,7 +43,7 @@ enum Entry<H> {
 
 /// One entry per document, keyed by its canonical resource identity.
 pub struct SessionRegistry<H> {
-    entries: HashMap<ResourceRef, Entry<H>>,
+    entries: HashMap<SessionKey, Entry<H>>,
 }
 
 impl<H> Default for SessionRegistry<H> {
@@ -64,7 +69,7 @@ impl<H> SessionRegistry<H> {
     }
 
     /// Looks up an existing handle without reserving the document.
-    pub fn lookup(&self, resource: &ResourceRef) -> Option<&H> {
+    pub fn lookup(&self, resource: &SessionKey) -> Option<&H> {
         match self.entries.get(resource) {
             Some(Entry::Open(handle)) => Some(handle),
             Some(Entry::Opening) | None => None,
@@ -72,19 +77,26 @@ impl<H> SessionRegistry<H> {
     }
 
     /// Completes a reservation by storing the window handle for `resource`.
-    pub fn register(&mut self, resource: ResourceRef, handle: H) {
+    pub fn register(&mut self, resource: SessionKey, handle: H) {
         self.entries.insert(resource, Entry::Open(handle));
     }
 
     /// Moves an open handle to a destination reserved by the caller.
     /// Both keys are checked before either is changed.
-    pub fn rekey_reserved(&mut self, old: &ResourceRef, new: ResourceRef) -> bool {
-        if !matches!(self.entries.get(&new), Some(Entry::Opening))
+    pub fn rekey_reserved(
+        &mut self,
+        old: &SessionKey,
+        reserved: &SessionKey,
+        new: SessionKey,
+    ) -> bool {
+        if !matches!(self.entries.get(reserved), Some(Entry::Opening))
+            || (&new != reserved && &new != old && self.entries.contains_key(&new))
             || !matches!(self.entries.get(old), Some(Entry::Open(_)))
         {
             return false;
         }
         if let Some(entry) = self.entries.remove(old) {
+            self.entries.remove(reserved);
             self.entries.insert(new, entry);
             return true;
         }
@@ -93,16 +105,17 @@ impl<H> SessionRegistry<H> {
 
     /// Releases a reservation after a failed open. A registered handle is left
     /// untouched so a late failure cannot detach a live window.
-    pub fn cancel_open(&mut self, resource: &ResourceRef) {
+    pub fn cancel_open(&mut self, resource: &SessionKey) {
         if matches!(self.entries.get(resource), Some(Entry::Opening)) {
             self.entries.remove(resource);
         }
     }
 
-    /// Forgets a document, for example when its window is destroyed or its
-    /// stored handle is no longer alive.
-    pub fn remove(&mut self, resource: &ResourceRef) {
-        self.entries.remove(resource);
+    /// Removes the entry only when it still belongs to the closing window.
+    pub fn remove_if(&mut self, resource: &SessionKey, matches: impl FnOnce(&H) -> bool) {
+        if self.lookup(resource).is_some_and(matches) {
+            self.entries.remove(resource);
+        }
     }
 }
 
@@ -114,7 +127,7 @@ impl<H: Clone> SessionRegistry<H> {
     /// [`OpenStatus::AlreadyOpen`] presents that window; one receiving
     /// [`OpenStatus::AlreadyOpening`] drops the request because the in-flight
     /// open will present the window when it finishes.
-    pub fn begin_open(&mut self, resource: &ResourceRef) -> OpenStatus<H> {
+    pub fn begin_open(&mut self, resource: &SessionKey) -> OpenStatus<H> {
         match self.entries.get(resource) {
             Some(Entry::Open(handle)) => OpenStatus::AlreadyOpen(handle.clone()),
             Some(Entry::Opening) => OpenStatus::AlreadyOpening,
@@ -133,8 +146,8 @@ mod tests {
 
     type Registry = SessionRegistry<u32>;
 
-    fn resource(name: &str) -> ResourceRef {
-        ResourceRef::from_uri(format!("file:///{SENTINEL}/{name}"))
+    fn resource(name: &str) -> SessionKey {
+        SessionKey::Uri(ResourceRef::from_uri(format!("file:///{SENTINEL}/{name}")))
     }
 
     #[test]
@@ -217,12 +230,55 @@ mod tests {
         registry.register(document.clone(), 5_u32);
         assert!(registry.lookup(&document).is_some());
 
-        registry.remove(&document);
+        registry.remove_if(&document, |handle| *handle == 5);
 
         assert!(registry.lookup(&document).is_none());
         assert!(matches!(
             registry.begin_open(&document),
             OpenStatus::Reserved
+        ));
+    }
+
+    #[test]
+    fn late_destroy_leaves_replacement_handle_and_reservation_intact() {
+        let mut registry = Registry::new();
+        let document = resource("reopened");
+        registry.register(document.clone(), 1);
+        registry.remove_if(&document, |handle| *handle == 1);
+        assert!(matches!(
+            registry.begin_open(&document),
+            OpenStatus::Reserved
+        ));
+        registry.remove_if(&document, |handle| *handle == 1);
+        assert!(matches!(
+            registry.begin_open(&document),
+            OpenStatus::AlreadyOpening
+        ));
+        registry.register(document.clone(), 2);
+        registry.remove_if(&document, |handle| *handle == 1);
+        assert!(matches!(
+            registry.begin_open(&document),
+            OpenStatus::AlreadyOpen(2)
+        ));
+    }
+
+    #[test]
+    fn rekey_promotes_a_uri_reservation_to_the_published_inode() {
+        let mut registry = Registry::new();
+        let original = SessionKey::File(1, 2);
+        let destination = resource("destination");
+        let published = SessionKey::File(1, 3);
+        registry.register(original.clone(), 7);
+        assert!(matches!(
+            registry.begin_open(&destination),
+            OpenStatus::Reserved
+        ));
+        assert!(registry.rekey_reserved(&original, &destination, published.clone()));
+        assert!(registry.lookup(&original).is_none());
+        assert!(registry.lookup(&destination).is_none());
+        assert!(matches!(
+            registry.begin_open(&published),
+            OpenStatus::AlreadyOpen(7)
         ));
     }
 
@@ -250,7 +306,7 @@ mod tests {
         registry.register(original.clone(), 1);
         registry.register(occupied.clone(), 2);
 
-        assert!(!registry.rekey_reserved(&original, occupied.clone()));
+        assert!(!registry.rekey_reserved(&original, &occupied, occupied.clone()));
         assert!(registry.lookup(&original) == Some(&1) && registry.lookup(&occupied) == Some(&2));
         assert!(matches!(
             registry.begin_open(&destination),
@@ -260,7 +316,7 @@ mod tests {
             registry.begin_open(&destination),
             OpenStatus::AlreadyOpening
         ));
-        assert!(registry.rekey_reserved(&original, destination.clone()));
+        assert!(registry.rekey_reserved(&original, &destination, destination.clone()));
         registry.cancel_open(&destination);
         assert!(registry.lookup(&original).is_none() && registry.lookup(&destination) == Some(&1));
     }

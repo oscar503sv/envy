@@ -277,7 +277,7 @@ impl ChoiceControls {
 }
 
 /// Labels and replacement targets built in one pass, so a skipped occurrence
-/// can never shift a "Replace line N" label onto a different node.
+/// can never shift an occurrence label onto a different node.
 struct DecisionOptions {
     labels: gtk::StringList,
     targets: Rc<[NodeId]>,
@@ -286,9 +286,14 @@ struct DecisionOptions {
 fn decision_options(occurrences: &[NodeId], lines: &HashMap<NodeId, usize>) -> DecisionOptions {
     let labels = gtk::StringList::new(&[gettext("Choose…"), gettext("Add as new")]);
     let mut targets = Vec::new();
-    for id in occurrences.iter().take(MAX_REPLACE_TARGETS) {
+    for (index, id) in occurrences.iter().take(MAX_REPLACE_TARGETS).enumerate() {
         if let Some(line) = lines.get(id) {
-            labels.append(&gettext("Replace line {line}").replace("{line}", &line.to_string()));
+            labels.append(
+                &gettext("Replace occurrence {occurrence} of {total} (line {line})")
+                    .replace("{occurrence}", &(index + 1).to_string())
+                    .replace("{total}", &occurrences.len().to_string())
+                    .replace("{line}", &line.to_string()),
+            );
             targets.push(*id);
         }
     }

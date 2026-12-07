@@ -45,6 +45,10 @@ Envy aims to do exactly that, and nothing more: it is **not** a remote secrets m
 - Envy never executes or expands anything: `$VAR`, `${VAR}` and `$(command)` are shown as literal text.
 - Copying to the clipboard only happens when you ask for it. Keep in mind that the clipboard may retain secrets.
 
+## Known limitations
+
+Envy leaves values inside comments and unparsed lines visible when masking is enabled.
+
 ## Supported syntax
 
 Envy supports a documented subset of dotenv:

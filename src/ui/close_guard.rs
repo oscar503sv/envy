@@ -4,7 +4,7 @@ use adw::prelude::*;
 use envy::domain::{document::NodeId, redact::Redacted};
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{DocumentSession, Rc, RefCell, Window, gettext, gio, glib};
+use super::{Cell, DocumentSession, Rc, RefCell, Window, gettext, gio, glib};
 
 struct ClosePrompt(glib::WeakRef<Window>);
 
@@ -76,15 +76,24 @@ impl Window {
         true
     }
 
-    pub(crate) fn request_quit(app: &adw::Application, action: &gio::SimpleAction) {
-        action.set_enabled(false);
-        let action = action.downgrade();
+    pub(crate) fn request_quit(app: &adw::Application, is_quit_pending: &Rc<Cell<bool>>) {
+        let windows = app.windows();
+        if let Some(window) = windows
+            .iter()
+            .filter_map(|window| window.downcast_ref::<Self>())
+            .find(|window| window.is_close_pending())
+        {
+            window.present();
+            return;
+        }
+        if is_quit_pending.replace(true) {
+            return;
+        }
+        let is_quit_pending = Rc::clone(is_quit_pending);
         let app = app.downgrade();
         glib::spawn_future_local(async move {
             Self::resolve_quit(&app).await;
-            if let Some(action) = action.upgrade() {
-                action.set_enabled(true);
-            }
+            is_quit_pending.set(false);
         });
     }
 
@@ -99,9 +108,11 @@ impl Window {
                 .into_iter()
                 .filter_map(|window| window.downcast::<Self>().ok())
                 .collect::<Vec<_>>();
-            if windows.iter().any(Self::refuse_close_during_save)
-                || windows.iter().any(Self::is_close_pending)
-            {
+            if let Some(window) = windows.iter().find(|window| window.is_close_pending()) {
+                window.present();
+                return;
+            }
+            if windows.iter().any(Self::refuse_close_during_save) {
                 return;
             }
             // Recheck approvals since another window can change while a prompt is open.
@@ -151,7 +162,18 @@ impl Window {
 
     fn refuse_close_during_save(&self) -> bool {
         if self.is_save_active() {
-            self.toast(gettext("Wait for the save to finish"));
+            let active = &self.imp().wait_for_save_toast;
+            if active.borrow().is_none() {
+                let toast = adw::Toast::new(gettext("Wait for the save to finish"));
+                let weak = self.downgrade();
+                toast.connect_dismissed(move |_| {
+                    if let Some(window) = weak.upgrade() {
+                        window.imp().wait_for_save_toast.take();
+                    }
+                });
+                active.replace(Some(toast.clone()));
+                self.toast_overlay().add_toast(toast);
+            }
             return true;
         }
         false

@@ -161,6 +161,24 @@ fn external_different_reloads_clean_or_conflicts_with_dirty() {
 }
 
 #[test]
+fn registry_identity_follows_external_replacement_and_deletion() {
+    let (storage, mut session) = open();
+    edit(&mut session);
+    let mut snapshot = change(&storage, &session, EXTERNAL);
+    snapshot.version.identity.as_mut().unwrap().device_and_inode = Some((7, 77));
+    session.observe_external(Ok(snapshot)).unwrap();
+    assert!(session.is_conflicted());
+    assert!(session.device_and_inode() == Some((7, 77)));
+
+    storage.set_snapshot(session.resource(), None).unwrap();
+    assert_eq!(
+        session.observe_external(storage.read(session.resource())),
+        Ok(ExternalChange::Missing)
+    );
+    assert!(session.device_and_inode().is_none());
+}
+
+#[test]
 fn deleted_or_moved_blocks_save_and_reappearance_keeps_edits() {
     for dirty in [false, true] {
         let (storage, mut session) = open();
@@ -615,6 +633,30 @@ fn save_as_rejects_existing_name_and_inode_alias_then_accepts_distinct_destinati
     assert!(storage.read(&original).unwrap() == alias);
     assert!(storage.read(&destination).unwrap().bytes.expose() == &bytes(&session));
     assert_eq!(session.permission_warning(), None);
+}
+
+#[test]
+fn save_as_replacement_requires_the_observed_destination_inode() {
+    let (storage, mut session) = open();
+    edit(&mut session);
+    let original = session.resource().clone();
+    let destination = ResourceRef::from_uri("copy");
+    let target = SaveAsTarget::ReplaceObserved((1, 42));
+    assert!(session.save_as(destination.clone(), target) == Err(StorageError::Conflict.into()));
+
+    let mut replacement = storage.read(&original).unwrap();
+    replacement
+        .version
+        .identity
+        .as_mut()
+        .unwrap()
+        .device_and_inode = Some((1, 43));
+    storage
+        .set_snapshot(&destination, Some(replacement.clone()))
+        .unwrap();
+    assert!(session.save_as(destination.clone(), target) == Err(StorageError::Conflict.into()));
+    assert!(storage.read(&destination).unwrap() == replacement && storage.replace_calls() == 0);
+    assert!(session.resource() == &original && session.is_dirty());
 }
 
 #[test]

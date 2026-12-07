@@ -33,6 +33,15 @@ pub(crate) async fn open_resource(resource: ResourceRef) -> Result<DocumentSessi
         .into()))
 }
 
+pub(crate) async fn probe_identity(resource: &ResourceRef) -> Result<(u64, u64), ErrorKind> {
+    let resource = resource.clone();
+    gio::spawn_blocking(move || {
+        GioStorage::device_and_inode(&resource).map_err(|error| error.kind())
+    })
+    .await
+    .unwrap_or(Err(ErrorKind::Other))
+}
+
 pub(crate) fn open_error_message(error: SessionError) -> &'static str {
     match error {
         SessionError::Storage(StorageError::NotFound) => gettext("The file could not be found."),

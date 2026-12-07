@@ -44,6 +44,15 @@ const WRITE_BITS: u32 = 0o222;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GioStorage;
 
+impl GioStorage {
+    /// Inspects the directory entry without following its final component.
+    pub fn device_and_inode(resource: &ResourceRef) -> io::Result<(u64, u64)> {
+        let (_, path) = resolve(resource).map_err(|_| io::ErrorKind::InvalidInput)?;
+        let metadata = std::fs::symlink_metadata(path)?;
+        Ok((metadata.dev(), metadata.ino()))
+    }
+}
+
 impl DocumentStorage for GioStorage {
     fn read(&self, resource: &ResourceRef) -> Result<ReadSnapshot, StorageError> {
         let (file, path) = resolve(resource)?;

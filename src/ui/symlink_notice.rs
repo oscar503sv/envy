@@ -46,6 +46,7 @@ impl Window {
 
     /// Resource used by the window registry so a repeat open focuses this
     /// notice instead of creating another one.
+    #[cfg(test)]
     pub(super) fn notice_resource(&self) -> Option<ResourceRef> {
         // The registry key is kept as opened, not re-derived from the file.
         self.imp()
@@ -53,6 +54,18 @@ impl Window {
             .borrow()
             .as_ref()
             .map(|(_, resource)| resource.clone())
+    }
+
+    pub(super) async fn open_chosen_target(
+        &self,
+        app: &adw::Application,
+        registry: &super::WindowRegistry,
+        workspace: &std::sync::Arc<envy::services::project_service::ProjectService>,
+        file: &gio::File,
+    ) {
+        if open_file(app, registry, workspace, file, Some(self)).await {
+            self.destroy();
+        }
     }
 
     fn choose_target(&self) {
@@ -86,7 +99,11 @@ impl Window {
         let window = self.clone();
         glib::spawn_future_local(async move {
             match dialog.open_future(Some(&window)).await {
-                Ok(file) => open_file(&app, &registry, &workspace, &file, None).await,
+                Ok(file) => {
+                    window
+                        .open_chosen_target(&app, &registry, &workspace, &file)
+                        .await
+                }
                 Err(error)
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>

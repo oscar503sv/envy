@@ -15,7 +15,7 @@ use envy::{
     },
     services::{
         document_service::{ExternalChange, SessionError},
-        storage::{DiskVersion, ResourceRef},
+        storage::{DiskVersion, ResourceRef, StorageError},
     },
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
@@ -66,6 +66,9 @@ fn decide(
 }
 
 fn action_for(session: &DocumentSession, has_open_draft: bool, trigger: CheckTrigger) -> Action {
+    if session.last_observation_error() == Some(StorageError::Symlink) {
+        return Action::SaveAs;
+    }
     decide(
         session.external_change(),
         session.is_dirty(),
@@ -201,6 +204,17 @@ impl Window {
         self.queue_observation(Request::Check(CheckTrigger::Monitor));
     }
 
+    #[cfg(test)]
+    pub(super) fn test_request_external_action(&self, request: &str) {
+        let revision = self.session().expect("test session").borrow().revision();
+        self.queue_observation(match request {
+            "reload" => Request::Reload { revision },
+            "continue" => Request::Continue,
+            "discard" => Request::Discard { revision },
+            _ => panic!("unknown test action"),
+        });
+    }
+
     pub(super) fn has_deferred_save(&self) -> bool {
         self.imp().external.should_save.get()
     }
@@ -244,6 +258,16 @@ impl Window {
     fn queue_observation(&self, request: Request) {
         let state = &self.imp().external;
         if state.is_destroyed.get() {
+            return;
+        }
+        if !request.is_check()
+            && self
+                .session()
+                .is_some_and(|session| session.borrow().permission_warning().is_some())
+        {
+            self.toast(gettext(
+                "Acknowledge the verification warning before continuing.",
+            ));
             return;
         }
         if !request.is_check()
@@ -299,8 +323,7 @@ impl Window {
                             .and_then(|report| {
                                 let mut session = session.borrow_mut();
                                 if session.permission_warning().is_some() && !request.is_check() {
-                                    session.observe_external_report(report)?;
-                                    return Ok(false);
+                                    return Err(SessionError::PostWriteWarningUnacknowledged);
                                 }
                                 match request {
                                     Request::Check(_) | Request::Reload { .. } => {
@@ -319,12 +342,17 @@ impl Window {
                             });
                     if matches!(outcome, Ok(true)) {
                         window.toast(gettext("Reloaded"));
+                    } else if outcome == Err(SessionError::PostWriteWarningUnacknowledged) {
+                        window.toast(gettext(
+                            "Acknowledge the verification warning before continuing.",
+                        ));
                     } else if outcome.is_err() && !request.is_check() {
                         window.toast(gettext("The file could not be read."));
                     }
                 } else {
                     window.toast(gettext("The document changed. Review the conflict again."));
                 }
+                window.refresh_registry_key(&session.borrow());
                 window.refresh_status();
             }
             let waiter = state.save_waiter.borrow().clone();
@@ -375,6 +403,14 @@ impl Window {
             )
         } else {
             let (title, button) = match action {
+                Action::SaveAs
+                    if session.last_observation_error() == Some(StorageError::Symlink) =>
+                {
+                    (
+                        gettext("The file was replaced by a symbolic link"),
+                        gettext("Save As…"),
+                    )
+                }
                 Action::SaveAs => (
                     gettext("The file is no longer available"),
                     gettext("Save As…"),

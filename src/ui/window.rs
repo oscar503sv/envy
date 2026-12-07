@@ -47,6 +47,9 @@ mod imp {
         pub(super) save_status: TemplateChild<gtk::Label>,
         pub(super) workspace: RefCell<Option<Arc<ProjectService>>>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
+        pub(super) registry_key: RefCell<Option<envy::services::session_registry::SessionKey>>,
+        pub(super) registry_id: Cell<usize>,
+        pub(super) wait_for_save_toast: RefCell<Option<adw::Toast>>,
         pub(super) link: RefCell<Option<(gio::File, envy::services::storage::ResourceRef)>>,
         pub(super) is_close_pending: Cell<bool>,
         pub(super) is_close_save_waiting: Cell<bool>,
@@ -147,6 +150,7 @@ impl Window {
 
         self.sync_monitor(&session);
         self.refresh_external_banner(&session);
+        self.refresh_registry_key(&session);
     }
 
     fn install_history_actions(&self) {
@@ -238,6 +242,10 @@ mod tests {
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
         check_welcome();
         check_workspace_actions();
+        check_situation_a();
+        check_situation_d();
+        check_chosen_symlink_target();
+        check_external_requests_during_permission_warning();
 
         let window: Window = glib::Object::new();
         let banner = window.banner();
@@ -353,6 +361,243 @@ mod tests {
         check_quit_guard();
     }
 
+    fn quick_edit_app(catalog: &std::path::Path, id: &str) -> adw::Application {
+        use envy::infrastructure::project_store::TomlProjectStore;
+
+        let app = crate::application::new_with_project_store(Arc::new(
+            TomlProjectStore::with_path(catalog),
+        ));
+        app.set_application_id(Some(id));
+        app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
+        assert!(app.register(gio::Cancellable::NONE).is_ok());
+        app
+    }
+
+    fn open_quick_edit(app: &adw::Application, path: &std::path::Path) -> Window {
+        app.open(&[gio::File::for_path(path)], "");
+        drain_until(|| app.active_window().is_some());
+        app.active_window()
+            .and_downcast::<Window>()
+            .expect("opened window")
+    }
+
+    fn check_situation_a() {
+        use crate::test_support::SENTINEL;
+        use std::fs;
+
+        let temp = project_temp_dir::TempDir::new();
+        let catalog = temp.path("config/projects.toml");
+        let path = temp.path(".env");
+        let before =
+            format!("# {SENTINEL}\r\nOTHER=keep\r\nDATABASE_URL='old' # intact\r\nLAST=keep");
+        assert!(fs::write(&path, before.as_bytes()).is_ok());
+        let app = quick_edit_app(&catalog, "io.github.oscar503sv.Envy.TestSituationA");
+        let window = open_quick_edit(&app, &path);
+        let session = window.session().expect("opened document");
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        editor.test_set_search("DATABASE_URL");
+        drain_until(|| {
+            editor
+                .test_row(2)
+                .is_some_and(|row| row.test_entry().text() == "old")
+        });
+        assert!(editor.test_row(1).is_none() && editor.test_row(3).is_none());
+        let row = editor.test_row(2).expect("search result");
+        row.test_activate(SENTINEL);
+        assert!(session.borrow().is_dirty());
+
+        gio::prelude::ActionGroupExt::activate_action(&window, "save", None);
+        drain_until(|| !session.borrow().is_dirty() && !window.is_save_active());
+        let after = before.replace("'old'", &format!("'{SENTINEL}'"));
+        assert!(fs::read(&path).is_ok_and(|bytes| bytes == after.as_bytes()));
+        assert!(!catalog.exists());
+
+        let registry = window.registry().expect("window registry");
+        let workspace = window.workspace().expect("workspace service");
+        let dest = temp.path("copy.env");
+        assert!(fs::write(&dest, SENTINEL).is_ok());
+        let file = gio::File::for_path(&dest);
+        let resource = crate::cli::resource_for(&file).expect("local destination");
+        window.imp().is_choosing_destination.set(true);
+        let context = glib::MainContext::default();
+        assert!(context.block_on(window.save_selected_destination(
+            &session,
+            registry.clone(),
+            resource
+        )));
+        window.imp().is_choosing_destination.set(false);
+        window.resume_pending_observation();
+        assert!(window.visible_dialog().is_none());
+        assert!(fs::read(&dest).is_ok_and(|bytes| bytes == after.as_bytes()));
+        assert!(fs::read(&path).is_ok_and(|bytes| bytes == after.as_bytes()));
+
+        let alias = temp.path("alias.env");
+        assert!(fs::hard_link(&dest, &alias).is_ok());
+        assert!(context.block_on(crate::application::open_file(
+            &app,
+            &registry,
+            &workspace,
+            &gio::File::for_path(&alias),
+            None,
+        )));
+        assert!(app.windows().len() == 1);
+        assert!(context.block_on(crate::application::open_file(
+            &app,
+            &registry,
+            &workspace,
+            &gio::File::for_path(&path),
+            None,
+        )));
+        assert!(app.windows().len() == 2);
+        for window in app.windows() {
+            window.destroy();
+        }
+        assert!(!catalog.exists());
+    }
+
+    fn check_situation_d() {
+        use crate::test_support::SENTINEL;
+        use std::{fs, os::unix::fs::symlink};
+
+        let temp = project_temp_dir::TempDir::new();
+        let path = temp.path(".env");
+        let updated = format!("DATABASE_URL={SENTINEL}-external\n");
+        let local = format!("{SENTINEL}-local");
+        let changed_again = format!("DATABASE_URL={SENTINEL}-external-again\n");
+        assert!(fs::write(&path, b"DATABASE_URL=before\n").is_ok());
+        let app = quick_edit_app(
+            &temp.path("projects.toml"),
+            "io.github.oscar503sv.Envy.TestSituationD",
+        );
+        let window = open_quick_edit(&app, &path);
+        let session = window.session().expect("opened document");
+        let bytes = || session.borrow().document().expect("document").serialize();
+        assert!(fs::write(&path, &updated).is_ok());
+        drain_until(|| bytes() == updated.as_bytes());
+        assert!(!session.borrow().is_dirty() && !window.banner().is_revealed());
+
+        let editor = window.imp().editor.borrow().clone().expect("editor");
+        drain_until(|| editor.test_first_row().is_some());
+        editor
+            .test_first_row()
+            .expect("assignment")
+            .test_activate(&local);
+        assert!(session.borrow().is_dirty());
+        let edited = bytes();
+        assert!(fs::write(&path, &changed_again).is_ok());
+        drain_until(|| session.borrow().is_conflicted() && window.banner().is_revealed());
+        assert!(window.banner().button_label().as_deref() == Some(gettext("Resolve…")));
+        assert!(bytes() == edited);
+        assert!(fs::read(&path).is_ok_and(|bytes| bytes == changed_again.as_bytes()));
+
+        let renamed = temp.path("renamed.env");
+        assert!(fs::rename(&path, &renamed).is_ok());
+        assert!(symlink(&renamed, &path).is_ok());
+        drain_until(|| {
+            window.banner().title() == gettext("The file was replaced by a symbolic link")
+        });
+        window.refresh_status();
+        assert!(window.banner().is_revealed() && bytes() == edited);
+        assert!(window.banner().button_label().as_deref() == Some(gettext("Save As…")));
+        assert!(fs::read(&renamed).is_ok_and(|bytes| bytes == changed_again.as_bytes()));
+        window.destroy();
+    }
+
+    fn check_chosen_symlink_target() {
+        use crate::test_support::SENTINEL;
+        use std::{fs, os::unix::fs::symlink};
+
+        let temp = project_temp_dir::TempDir::new();
+        let path = temp.path("target.env");
+        assert!(fs::write(&path, format!("VALUE={SENTINEL}\n")).is_ok());
+        let app = quick_edit_app(
+            &temp.path("projects.toml"),
+            "io.github.oscar503sv.Envy.TestSymlink",
+        );
+        let context = glib::MainContext::default();
+        for succeeds in [false, true] {
+            let link = temp.path(if succeeds { "good.env" } else { "bad.env" });
+            assert!(symlink(&path, &link).is_ok());
+            let notice = open_quick_edit(&app, &link);
+            assert!(notice.session().is_none() && notice.notice_resource().is_some());
+            let registry = notice.registry().expect("registry");
+            let workspace = notice.workspace().expect("workspace");
+            let selected = if succeeds {
+                path.clone()
+            } else {
+                temp.path("missing.env")
+            };
+            context.block_on(notice.open_chosen_target(
+                &app,
+                &registry,
+                &workspace,
+                &gio::File::for_path(selected),
+            ));
+            if succeeds {
+                assert!(notice.is_destroyed() && app.windows().len() == 1);
+                let window = app
+                    .active_window()
+                    .and_downcast::<Window>()
+                    .expect("target editor");
+                assert!(window.session().is_some());
+                window.destroy();
+            } else {
+                assert!(notice.is_visible() && !notice.is_destroyed());
+                respond(&notice.visible_dialog().expect("open error"), "close");
+                notice.destroy();
+            }
+        }
+    }
+
+    fn check_external_requests_during_permission_warning() {
+        fn has_label(widget: &gtk::Widget, text: &str) -> bool {
+            if widget
+                .downcast_ref::<gtk::Label>()
+                .is_some_and(|label| label.text() == text)
+            {
+                return true;
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                if has_label(&widget, text) {
+                    return true;
+                }
+                child = widget.next_sibling();
+            }
+            false
+        }
+
+        for request in ["reload", "continue", "discard"] {
+            let (storage, mut session) = open(b"");
+            edit(&mut session);
+            assert!(
+                storage
+                    .configure(
+                        session.resource(),
+                        FakeSettings {
+                            post_write_failure: Some(PostWriteFailure::Mode),
+                            ..FakeSettings::default()
+                        }
+                    )
+                    .is_ok()
+            );
+            assert!(session.save().is_ok());
+
+            let window: Window = glib::Object::new();
+            window.show_opened_document(session);
+            window.present();
+            window.test_request_external_action(request);
+            drain_until(|| {
+                has_label(
+                    window.toast_overlay().upcast_ref(),
+                    gettext("Acknowledge the verification warning before continuing."),
+                )
+            });
+            assert!(window.banner().button_label().as_deref() == Some(gettext("Acknowledge")));
+            window.destroy();
+        }
+    }
+
     fn check_close_guard() {
         use std::sync::Arc;
 
@@ -465,6 +710,15 @@ mod tests {
         gio::prelude::ActionGroupExt::activate_action(&window, "save", None);
         assert!(window.is_save_active());
         window.close();
+        let wait_toast = window
+            .imp()
+            .wait_for_save_toast
+            .borrow()
+            .clone()
+            .expect("wait toast");
+        window.close();
+        assert!(window.imp().wait_for_save_toast.borrow().as_ref() == Some(&wait_toast));
+        assert!(wait_toast.title().as_deref() == Some(gettext("Wait for the save to finish")));
         assert!(window.is_visible() && window.visible_dialog().is_none());
         drain_until(|| !window.is_save_active());
         assert!(window.is_visible() && !session.borrow().is_dirty());
@@ -501,8 +755,35 @@ mod tests {
             window.show_document(Rc::new(RefCell::new(session)));
             window.present();
         }
-        let action = gio::SimpleAction::new("quit", None);
-        Window::request_quit(&app, &action);
+        let is_quit_pending = Rc::new(Cell::new(false));
+        let [prompt_window, other_window] = &windows;
+        prompt_window.close();
+        drain_until(|| prompt_window.visible_dialog().is_some());
+        other_window.present();
+        drain_until(|| app.active_window().as_ref() == Some(other_window.upcast_ref()));
+        Window::request_quit(&app, &is_quit_pending);
+        drain_until(|| {
+            !is_quit_pending.get()
+                && app.active_window().as_ref() == Some(prompt_window.upcast_ref())
+        });
+        assert!(prompt_window.is_close_pending() && !other_window.is_close_pending());
+        respond(
+            &prompt_window.visible_dialog().expect("close prompt"),
+            "cancel",
+        );
+        drain_until(|| !prompt_window.is_close_pending());
+        for window in &windows {
+            window.destroy();
+        }
+
+        let windows = [Window::new(&app), Window::new(&app)];
+        for window in &windows {
+            let (_, mut session) = open(b"");
+            edit(&mut session);
+            window.show_opened_document(session);
+            window.present();
+        }
+        Window::request_quit(&app, &is_quit_pending);
         for response in ["discard", "cancel"] {
             let current_dialog = || {
                 windows
@@ -520,7 +801,7 @@ mod tests {
                     == usize::from(response == "discard")
             });
         }
-        drain_until(|| action.is_enabled());
+        drain_until(|| !is_quit_pending.get());
         for window in &windows {
             assert!(window.is_visible());
             assert!(
@@ -1732,7 +2013,7 @@ mod tests {
                 .model()
                 .and_downcast::<gtk::StringList>()
                 .expect("options");
-            assert!(options.string(2).as_deref() == Some("Replace line 2"));
+            assert!(options.string(2).as_deref() == Some("Replace occurrence 1 of 1 (line 2)"));
             control.set_selected(choice);
             assert!(can_apply(&dialog));
             respond(&dialog, "apply");
@@ -1758,7 +2039,8 @@ mod tests {
             .model()
             .and_downcast::<gtk::StringList>()
             .expect("options");
-        assert!(options.string(3).as_deref() == Some("Replace line 4"));
+        assert!(options.string(2).as_deref() == Some("Replace occurrence 1 of 2 (line 1)"));
+        assert!(options.string(3).as_deref() == Some("Replace occurrence 2 of 2 (line 4)"));
         control.set_selected(3);
         assert!(can_apply(&dialog));
         respond(&dialog, "apply");

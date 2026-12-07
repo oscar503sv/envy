@@ -17,7 +17,10 @@ use std::{
 
 use envy::{
     infrastructure::gio_storage::{GioStorage, MAX_FILE_SIZE},
-    services::storage::{DocumentStorage, ResourceRef, StorageError, content_hash},
+    services::{
+        session_registry::{OpenStatus, SessionKey, SessionRegistry},
+        storage::{DocumentStorage, ResourceRef, StorageError, content_hash},
+    },
 };
 use gio::prelude::*;
 
@@ -69,6 +72,64 @@ fn resource(path: &Path) -> ResourceRef {
 
 fn set_mode(path: &Path, mode: u32) {
     assert!(fs::set_permissions(path, Permissions::from_mode(mode)).is_ok());
+}
+
+#[test]
+fn registry_deduplicates_hard_links_and_symlinked_parents_without_following_final_link() {
+    let dir = TempDir::new();
+    let parent = dir.path("parent");
+    assert!(fs::create_dir(&parent).is_ok());
+    let original = parent.join(".env");
+    let hard_link = dir.path("hard.env");
+    let parent_link = dir.path("alias");
+    let final_link = dir.path("symbolic.env");
+    assert!(fs::write(&original, SENTINEL).is_ok());
+    assert!(fs::hard_link(&original, &hard_link).is_ok());
+    assert!(symlink(&parent, &parent_link).is_ok());
+    assert!(symlink(&original, &final_link).is_ok());
+
+    let key = |path: &Path| {
+        let resource = resource(path);
+        SessionKey::new(&resource, GioStorage::device_and_inode(&resource).ok())
+    };
+    let mut registry = SessionRegistry::new();
+    let original_key = key(&original);
+    assert!(matches!(
+        registry.begin_open(&original_key),
+        OpenStatus::Reserved
+    ));
+    for alias in [&hard_link, &parent_link.join(".env")] {
+        assert!(matches!(
+            registry.begin_open(&key(alias)),
+            OpenStatus::AlreadyOpening
+        ));
+    }
+    registry.register(original_key, 7);
+    for alias in [&hard_link, &parent_link.join(".env")] {
+        assert!(matches!(
+            registry.begin_open(&key(alias)),
+            OpenStatus::AlreadyOpen(7)
+        ));
+    }
+    assert!(matches!(
+        registry.begin_open(&key(&final_link)),
+        OpenStatus::Reserved
+    ));
+    for unavailable in [
+        resource(&dir.path("missing.env")),
+        ResourceRef::from_uri("sftp://example.invalid/.env"),
+    ] {
+        assert!(GioStorage::device_and_inode(&unavailable).is_err());
+        let fallback = SessionKey::new(&unavailable, None);
+        assert!(matches!(
+            registry.begin_open(&fallback),
+            OpenStatus::Reserved
+        ));
+        assert!(matches!(
+            registry.begin_open(&fallback),
+            OpenStatus::AlreadyOpening
+        ));
+    }
 }
 
 #[test]

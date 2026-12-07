@@ -1,4 +1,8 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 use adw::prelude::*;
 use envy::infrastructure::project_store::TomlProjectStore;
@@ -6,7 +10,7 @@ use envy::services::{
     document_service::SessionError,
     project_service::ProjectService,
     project_store::ProjectStore,
-    session_registry::{OpenStatus, SessionRegistry},
+    session_registry::{OpenStatus, SessionKey, SessionRegistry},
     storage::StorageError,
 };
 use gtk::glib;
@@ -15,22 +19,63 @@ use crate::{cli, i18n::gettext, ui::window::Window};
 
 const APP_ID: &str = "io.github.oscar503sv.Envy";
 
-pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<glib::WeakRef<Window>>>>;
+pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<WindowHandle>>>;
+
+#[derive(Clone)]
+pub(crate) struct WindowHandle {
+    pub(crate) id: usize,
+    window: glib::WeakRef<Window>,
+}
+
+pub(crate) fn reserve_window(sessions: &WindowRegistry, key: &SessionKey) -> OpenStatus<Window> {
+    loop {
+        let status = sessions.borrow_mut().begin_open(key);
+        match status {
+            OpenStatus::Reserved => return OpenStatus::Reserved,
+            OpenStatus::AlreadyOpening => return OpenStatus::AlreadyOpening,
+            OpenStatus::AlreadyOpen(handle) => {
+                if let Some(window) = handle
+                    .window
+                    .upgrade()
+                    .filter(|window| !window.is_destroyed())
+                {
+                    return OpenStatus::AlreadyOpen(window);
+                }
+                sessions
+                    .borrow_mut()
+                    .remove_if(key, |current| current.id == handle.id);
+            }
+        }
+    }
+}
+
+fn register_window(window: &Window, sessions: &WindowRegistry, key: SessionKey) {
+    window.attach_registry(Rc::clone(sessions));
+    window.set_registry_key(key.clone());
+    sessions.borrow_mut().register(
+        key,
+        WindowHandle {
+            id: window.registry_id(),
+            window: window.downgrade(),
+        },
+    );
+}
 
 pub(crate) fn new() -> adw::Application {
+    glib::set_application_name(gettext("Envy"));
     new_with_project_store(Arc::new(TomlProjectStore::new()))
 }
 
 pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Application {
     let workspace = Arc::new(ProjectService::new(store));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
-    gtk::glib::set_application_name(gettext("Envy"));
 
     let quit = gio::SimpleAction::new("quit", None);
     let weak_app = app.downgrade();
-    quit.connect_activate(move |action, _| {
+    let is_quit_pending = Rc::new(Cell::new(false));
+    quit.connect_activate(move |_, _| {
         if let Some(app) = weak_app.upgrade() {
-            Window::request_quit(&app, action);
+            Window::request_quit(&app, &is_quit_pending);
         }
     });
     app.add_action(&quit);
@@ -79,55 +124,59 @@ pub(crate) async fn open_file(
     workspace: &Arc<ProjectService>,
     file: &gio::File,
     target: Option<&Window>,
-) {
+) -> bool {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
             show_open_error(&error_window(app, sessions, workspace, target), error);
-            return;
+            return false;
         }
     };
 
-    loop {
-        let status = sessions.borrow_mut().begin_open(&resource);
-        match status {
-            OpenStatus::AlreadyOpen(window) => {
-                if let Some(window) = window.upgrade() {
-                    window.present();
-                    return;
-                }
-                // A destroyed window normally removes its own entry. A dead
-                // handle without one means shutdown skipped the signal, so
-                // treat the document as not open and try again.
-                sessions.borrow_mut().remove(&resource);
-            }
-            OpenStatus::AlreadyOpening => return,
-            OpenStatus::Reserved => break,
+    let key = SessionKey::new(&resource, cli::probe_identity(&resource).await.ok());
+    match reserve_window(sessions, &key) {
+        OpenStatus::AlreadyOpen(window) => {
+            window.present();
+            return window.session().is_some();
         }
+        OpenStatus::AlreadyOpening => return false,
+        OpenStatus::Reserved => {}
     }
 
     match cli::open_resource(resource.clone()).await {
         Ok(session) => {
+            let opened_key = Window::session_key(&session);
+            if opened_key != key {
+                sessions.borrow_mut().cancel_open(&key);
+                match reserve_window(sessions, &opened_key) {
+                    OpenStatus::AlreadyOpen(window) => {
+                        window.present();
+                        return window.session().is_some();
+                    }
+                    OpenStatus::AlreadyOpening => return false,
+                    OpenStatus::Reserved => {}
+                }
+            }
+
             let window = document_window(app, workspace, target);
-            sessions.borrow_mut().register(resource, window.downgrade());
-            window.attach_registry(Rc::clone(sessions));
+            register_window(&window, sessions, opened_key);
             window.show_opened_document(session);
             window.present();
+            true
         }
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
         Err(SessionError::Storage(StorageError::Symlink)) => {
             let window = document_window(app, workspace, target);
-            sessions
-                .borrow_mut()
-                .register(resource.clone(), window.downgrade());
-            window.attach_registry(Rc::clone(sessions));
+            register_window(&window, sessions, key);
             window.show_symlink_notice(file, resource);
             window.present();
+            false
         }
         Err(error) => {
-            sessions.borrow_mut().cancel_open(&resource);
+            sessions.borrow_mut().cancel_open(&key);
             show_open_error(&error_window(app, sessions, workspace, target), error);
+            false
         }
     }
 }

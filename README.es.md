@@ -45,6 +45,10 @@ Envy pretende hacer exactamente eso y nada más: **no** es un gestor de secretos
 - Envy nunca ejecuta ni expande nada: `$VAR`, `${VAR}` y `$(command)` se muestran como texto literal.
 - Solo se copia al portapapeles cuando lo pides. Ten en cuenta que el portapapeles puede conservar secretos.
 
+## Limitaciones conocidas
+
+Envy deja visibles los valores dentro de comentarios y líneas sin analizar cuando el enmascarado está activado.
+
 ## Sintaxis admitida
 
 Envy admite un subconjunto documentado de dotenv:
