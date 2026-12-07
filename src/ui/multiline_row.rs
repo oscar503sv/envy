@@ -113,6 +113,7 @@ impl MultilineEditor {
                 && let Some(multiline) = row.multiline()
             {
                 multiline.apply.set_sensitive(row.draft().is_some());
+                row.refresh_draft_actions();
             }
         });
 

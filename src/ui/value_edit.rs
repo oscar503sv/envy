@@ -12,7 +12,7 @@ use envy::{
     },
     services::document_service::SessionError,
 };
-use gtk::glib;
+use gtk::gio;
 
 use super::{
     assignment_row::{BoundValue, EditorRow},
@@ -27,8 +27,8 @@ impl EditorView {
         row: &EditorRow,
         bound: &Rc<BoundValue>,
         text: Redacted<String>,
-    ) {
-        self.apply_value(row, bound, text, ConversionPolicy::Reject);
+    ) -> bool {
+        self.apply_value(row, bound, text, ConversionPolicy::Reject)
     }
 
     fn apply_value(
@@ -37,13 +37,13 @@ impl EditorView {
         bound: &Rc<BoundValue>,
         text: Redacted<String>,
         policy: ConversionPolicy,
-    ) {
+    ) -> bool {
         let Some(session) = self.session() else {
-            return;
+            return false;
         };
         if session.borrow().generation() != bound.generation {
             self.edit_toast(gettext("Edit discarded"));
-            return;
+            return false;
         }
         let outcome = if self.is_read_only() {
             Err(SessionError::Protected)
@@ -68,6 +68,7 @@ impl EditorView {
                         window.refresh_status();
                     }
                 }
+                return true;
             }
             Err(SessionError::Edit(EditError::NeedsConversion(needs)))
                 if policy == ConversionPolicy::Reject =>
@@ -81,6 +82,7 @@ impl EditorView {
             Err(SessionError::Protected) => self.edit_toast(gettext("This value is read-only")),
             Err(_) => self.edit_toast(gettext("The value could not be saved")),
         }
+        false
     }
 
     fn offer_conversion(
@@ -107,12 +109,10 @@ impl EditorView {
         dialog.set_response_appearance("convert", adw::ResponseAppearance::Suggested);
 
         self.track_conversion(&dialog);
-        let response = dialog.choose_future(Some(&window));
         let editor = self.downgrade();
         let row = row.downgrade();
         let bound = Rc::clone(bound);
-        glib::spawn_future_local(async move {
-            let response = response.await;
+        dialog.choose(Some(&window), gio::Cancellable::NONE, move |response| {
             bound.is_converting.set(false);
             if let (Some(editor), Some(row)) = (editor.upgrade(), row.upgrade())
                 && editor.edit_window().is_some()

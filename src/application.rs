@@ -20,15 +20,9 @@ pub(crate) fn new() -> adw::Application {
 
     let quit = gio::SimpleAction::new("quit", None);
     let weak_app = app.downgrade();
-    quit.connect_activate(move |_, _| {
-        if let Some(app) = weak_app.upgrade()
-            && !app.windows().iter().any(|window| {
-                window
-                    .downcast_ref::<Window>()
-                    .is_some_and(Window::is_save_active)
-            })
-        {
-            app.quit();
+    quit.connect_activate(move |action, _| {
+        if let Some(app) = weak_app.upgrade() {
+            Window::request_quit(&app, action);
         }
     });
     app.add_action(&quit);

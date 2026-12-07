@@ -469,19 +469,26 @@ impl EditorView {
         self.imp().conversion.replace(dialog.downgrade());
     }
 
+    pub(super) fn rows_with_drafts(&self) -> impl Iterator<Item = EditorRow> {
+        std::iter::successors(self.imp().list_view.first_child(), |widget| {
+            widget.next_sibling()
+        })
+        .filter_map(|widget| widget.first_child().and_downcast::<EditorRow>())
+        .filter(|row| row.draft().is_some())
+    }
+
     pub(super) fn has_open_draft(&self) -> bool {
-        let mut child = self.imp().list_view.first_child();
-        while let Some(widget) = child {
-            if widget
-                .first_child()
-                .and_downcast::<EditorRow>()
-                .is_some_and(|row| row.draft().is_some())
-            {
-                return true;
-            }
-            child = widget.next_sibling();
+        self.rows_with_drafts().next().is_some()
+    }
+
+    pub(super) fn confirm_open_drafts(&self) -> bool {
+        let mut rows: Vec<_> = self.rows_with_drafts().collect();
+        if let Some(focused) = self.focused_row()
+            && let Some(position) = rows.iter().position(|row| row == &focused)
+        {
+            rows.swap(0, position);
         }
-        false
+        rows.iter().all(EditorRow::confirm) && !self.has_open_draft()
     }
 
     fn discard_open_drafts(&self) {

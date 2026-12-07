@@ -209,12 +209,12 @@ impl Window {
         self.imp().external.is_destroyed.get()
     }
 
-    fn has_open_draft(&self) -> bool {
-        self.imp()
-            .editor
-            .borrow()
-            .as_ref()
-            .is_some_and(|editor| editor.has_open_draft())
+    pub(super) fn has_open_draft(&self) -> bool {
+        self.imp().editor.try_borrow().is_ok_and(|editor| {
+            editor
+                .as_ref()
+                .is_some_and(|editor| editor.has_open_draft())
+        })
     }
 
     pub(super) fn defer_save_if_observing(&self) -> bool {

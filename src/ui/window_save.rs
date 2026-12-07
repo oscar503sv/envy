@@ -56,6 +56,7 @@ impl Window {
 
     pub(crate) fn is_save_active(&self) -> bool {
         self.imp().is_choosing_destination.get()
+            || self.imp().is_close_save_waiting.get()
             || self.has_deferred_save()
             || self
                 .session()
@@ -63,17 +64,8 @@ impl Window {
     }
 
     pub(super) fn refresh_save_status(&self, session: Option<&DocumentSession>) {
-        let is_choosing = self.imp().is_choosing_destination.get();
-        let is_deferred = self.has_deferred_save();
-        let can_save_as = !is_choosing
-            && !is_deferred
-            && session.is_some_and(|session| !session.is_protected() && !session.is_saving());
-        let can_save = can_save_as && session.is_some_and(can_save);
-        for (name, enabled) in [("save", can_save), ("save-as", can_save_as)] {
-            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
-                action.set_enabled(enabled);
-            }
-        }
+        self.refresh_save_actions(session);
+        let is_deferred = self.has_deferred_save() || self.imp().is_close_save_waiting.get();
 
         let Some(session) = session else {
             return;
@@ -97,51 +89,143 @@ impl Window {
         label.set_visible(message.is_some());
     }
 
+    fn refresh_save_actions(&self, session: Option<&DocumentSession>) {
+        let can_save_as = !self.imp().is_choosing_destination.get()
+            && !self.imp().is_close_save_waiting.get()
+            && !self.has_deferred_save()
+            && session.is_some_and(|session| !session.is_protected() && !session.is_saving());
+        let can_save = can_save_as
+            && session.is_some_and(|session| {
+                can_overwrite(session) && (session.is_dirty() || self.has_open_draft())
+            });
+        for (name, enabled) in [("save", can_save), ("save-as", can_save_as)] {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(enabled);
+            }
+        }
+    }
+
+    pub(in crate::ui) fn refresh_draft_save_action(&self) {
+        if let Some(session) = self.session()
+            && let Ok(session) = session.try_borrow()
+        {
+            self.refresh_save_actions(Some(&session));
+        }
+    }
+
     pub(super) fn save_document(&self) {
         let Some(session) = self.session() else {
             return;
         };
-        if self.is_destroyed() || self.is_save_active() || !can_save(&session.borrow()) {
+        if self.is_destroyed() || self.is_save_active() || !can_overwrite(&session.borrow()) {
             return;
         }
-        if self.defer_save_if_observing() {
+        if !self.confirm_drafts_for_save()
+            || !session.borrow().is_dirty()
+            || self.defer_save_if_observing()
+        {
             return;
         }
+        self.start_save(session);
+    }
+
+    fn confirm_drafts_for_save(&self) -> bool {
+        let editor = self.imp().editor.borrow().clone();
+        if editor.is_none_or(|editor| editor.confirm_open_drafts()) {
+            return true;
+        }
+        self.toast(gettext("Finish editing the value before saving."));
+        false
+    }
+
+    fn start_save(&self, session: Rc<RefCell<DocumentSession>>) -> Option<glib::JoinHandle<bool>> {
         let prepared = session.borrow_mut().prepare_save();
         let job = match prepared {
             Ok(job) => job,
             Err(error) => {
                 self.show_save_result(Err(error));
-                return;
+                return None;
             }
         };
         self.refresh_status();
         let window = self.clone();
-        glib::MainContext::default().spawn_local(async move {
+        Some(glib::spawn_future_local(async move {
             let outcome = window.run_save(&session, job).await;
             window.show_save_result(outcome);
-        });
+            is_successful(outcome)
+        }))
+    }
+
+    pub(super) async fn save_for_close(&self, save_as: bool) -> bool {
+        let Some(session) = self.session() else {
+            return false;
+        };
+        if self.is_save_active() {
+            return false;
+        }
+        // Neither Save nor Save As can succeed until the banner is acknowledged,
+        // so say so before the user walks through a file chooser.
+        if session.borrow().permission_warning().is_some() {
+            self.show_save_result(Err(SessionError::PostWriteWarningUnacknowledged));
+            return false;
+        }
+        if !self.confirm_drafts_for_save() {
+            return false;
+        }
+        if save_as {
+            return match self.start_save_as(session) {
+                Some(save) => matches!(save.await, Ok(true)),
+                None => false,
+            };
+        }
+        self.imp().is_close_save_waiting.set(true);
+        self.refresh_status();
+        self.wait_for_observation().await;
+        self.imp().is_close_save_waiting.set(false);
+        self.refresh_status();
+        if self.is_destroyed()
+            || !self
+                .session()
+                .is_some_and(|current| Rc::ptr_eq(&current, &session))
+            || self.has_open_draft()
+        {
+            return false;
+        }
+        match self.start_save(session) {
+            Some(save) => matches!(save.await, Ok(true)),
+            None => false,
+        }
     }
 
     pub(super) fn choose_destination(&self) {
         let Some(session) = self.session() else {
             return;
         };
-        if self.is_save_active() || session.borrow().is_protected() {
-            return;
+        if !self.is_save_active() && self.confirm_drafts_for_save() {
+            self.start_save_as(session);
+        }
+    }
+
+    fn start_save_as(
+        &self,
+        session: Rc<RefCell<DocumentSession>>,
+    ) -> Option<glib::JoinHandle<bool>> {
+        if self.is_destroyed() || self.is_save_active() || session.borrow().is_protected() {
+            return None;
         }
         self.imp().is_choosing_destination.set(true);
         self.refresh_status();
         let window = self.clone();
-        glib::MainContext::default().spawn_local(async move {
-            window.save_copy(&session).await;
+        Some(glib::spawn_future_local(async move {
+            let is_saved = window.save_copy(&session).await;
             window.imp().is_choosing_destination.set(false);
             window.refresh_status();
             window.resume_pending_observation();
-        });
+            is_saved
+        }))
     }
 
-    async fn save_copy(&self, session: &RefCell<DocumentSession>) {
+    async fn save_copy(&self, session: &RefCell<DocumentSession>) -> bool {
         let dialog = gtk::FileDialog::builder()
             .title(gettext("Save As"))
             .modal(true)
@@ -154,31 +238,31 @@ impl Window {
                 {
                     self.toast(gettext("The save dialog could not be opened."));
                 }
-                return;
+                return false;
             }
         };
         let target = match cli::resource_for(&file) {
             Ok(resource) => resource,
             Err(error) => {
                 self.show_save_result(Err(error));
-                return;
+                return false;
             }
         };
         let original = session.borrow().resource().clone();
         if target == original {
             self.show_save_result(Err(SessionError::InvalidSaveAs));
-            return;
+            return false;
         }
         let Some(registry) = self.imp().registry.borrow().clone() else {
             self.toast(gettext("Envy could not save the file."));
-            return;
+            return false;
         };
         let status = registry.borrow_mut().begin_open(&target);
         if !matches!(status, OpenStatus::Reserved) {
             self.toast(gettext(
                 "The destination is already open or in use by another window.",
             ));
-            return;
+            return false;
         }
         let destination = SaveDestination {
             registry,
@@ -193,7 +277,7 @@ impl Window {
         if outcome == Err(StorageError::AlreadyExists.into()) {
             self.refresh_status();
             if !self.confirm_replacement().await {
-                return;
+                return false;
             }
             outcome = self
                 .save_to(
@@ -211,6 +295,7 @@ impl Window {
                 .rekey_reserved(&original, destination.resource.clone());
         }
         self.show_save_result(outcome);
+        is_successful(outcome)
     }
 
     async fn save_to(
@@ -267,7 +352,7 @@ impl Window {
         self.refresh_status();
         match result {
             Ok(SaveOutcome::Reloaded) => self.toast(gettext("Reloaded")),
-            Ok(SaveOutcome::Saved) => self.toast(gettext("Saved")),
+            Ok(SaveOutcome::Saved) if !self.has_open_draft() => self.toast(gettext("Saved")),
             Ok(SaveOutcome::WrittenWithWarning {
                 reason: PostWriteFailure::Content,
                 ..
@@ -286,9 +371,12 @@ impl Window {
     }
 }
 
-fn can_save(session: &DocumentSession) -> bool {
-    session.is_dirty()
-        && !session.is_read_only()
+fn is_successful(outcome: Result<SaveOutcome, SessionError>) -> bool {
+    matches!(outcome, Ok(SaveOutcome::Saved | SaveOutcome::Unchanged))
+}
+
+fn can_overwrite(session: &DocumentSession) -> bool {
+    !session.is_read_only()
         && !session.is_protected()
         && !session.is_conflicted()
         && !session.is_saving()

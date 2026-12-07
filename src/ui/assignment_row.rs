@@ -97,17 +97,19 @@ mod imp {
 
             let weak = self.obj().downgrade();
             self.entry_row.connect_changed(move |entry| {
-                if let Some(row) = weak.upgrade()
-                    && row
+                if let Some(row) = weak.upgrade() {
+                    if row
                         .imp()
                         .value
                         .borrow()
                         .as_ref()
                         .is_some_and(|bound| !bound.is_draft(entry.text().as_str()))
-                    && entry.shows_apply_button()
-                {
-                    entry.set_show_apply_button(false);
-                    entry.set_show_apply_button(true);
+                        && entry.shows_apply_button()
+                    {
+                        entry.set_show_apply_button(false);
+                        entry.set_show_apply_button(true);
+                    }
+                    row.refresh_draft_actions();
                 }
             });
 
@@ -364,8 +366,11 @@ impl EditorRow {
                     .root()
                     .and_downcast::<gtk::Window>()
                     .is_some_and(|window| window.is_active())
-                && row.discard_draft()
                 && let Some(editor) = row.editor()
+                && editor
+                    .edit_window()
+                    .is_none_or(|window| !window.is_close_pending())
+                && row.discard_draft()
             {
                 editor.edit_toast(gettext("Edit discarded"));
             }
@@ -467,13 +472,20 @@ impl EditorRow {
         }
     }
 
-    pub(super) fn confirm(&self) {
-        if let Some(editor) = self.editor()
-            && let Some((bound, text)) = self.draft()
-            && !bound.is_converting.get()
-        {
-            editor.confirm_value(self, &bound, text);
+    pub(super) fn refresh_draft_actions(&self) {
+        if let Some(window) = self.editor().and_then(|editor| editor.edit_window()) {
+            window.refresh_draft_save_action();
         }
+    }
+
+    pub(super) fn confirm(&self) -> bool {
+        let Some((bound, text)) = self.draft() else {
+            return true;
+        };
+        !bound.is_converting.get()
+            && self
+                .editor()
+                .is_some_and(|editor| editor.confirm_value(self, &bound, text))
     }
 
     #[cfg(test)]

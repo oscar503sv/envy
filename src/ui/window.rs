@@ -9,6 +9,9 @@ use gtk::{CompositeTemplate, TemplateChild, gio};
 
 use crate::{application::WindowRegistry, i18n::gettext, ui::editor::EditorView};
 
+#[path = "close_guard.rs"]
+mod close_guard;
+
 #[path = "conflict_view.rs"]
 mod conflict_view;
 
@@ -34,6 +37,8 @@ mod imp {
         pub(super) save_status: TemplateChild<gtk::Label>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
         pub(super) link: RefCell<Option<(gio::File, envy::services::storage::ResourceRef)>>,
+        pub(super) is_close_pending: Cell<bool>,
+        pub(super) is_close_save_waiting: Cell<bool>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) external: conflict_view::ExternalState,
@@ -73,7 +78,7 @@ mod imp {
     impl WidgetImpl for Window {}
     impl WindowImpl for Window {
         fn close_request(&self) -> glib::Propagation {
-            if self.obj().is_save_active() {
+            if self.obj().guard_close() {
                 glib::Propagation::Stop
             } else {
                 self.parent_close_request()
@@ -324,6 +329,187 @@ mod tests {
         check_copy();
         check_undo_redo();
         check_symlink_notice();
+        check_close_guard();
+        check_quit_guard();
+    }
+
+    fn check_close_guard() {
+        use std::sync::Arc;
+
+        use envy::services::storage::{DocumentStorage, StorageError, fake::FakeStorage};
+
+        use crate::test_support::SENTINEL;
+
+        fn mount(is_dirty: bool) -> (Window, Arc<FakeStorage>, Rc<RefCell<DocumentSession>>) {
+            let window: Window = glib::Object::new();
+            let (storage, mut session) = open(b"FEATURE=original\n");
+            if is_dirty {
+                edit(&mut session);
+            }
+            let session = Rc::new(RefCell::new(session));
+            window.show_document(Rc::clone(&session));
+            window.present();
+            (window, storage, session)
+        }
+
+        fn alert(window: &Window, heading: &str) -> adw::AlertDialog {
+            drain_until(|| window.visible_dialog().is_some());
+            let alert = window
+                .visible_dialog()
+                .and_downcast::<adw::AlertDialog>()
+                .expect("alert");
+            assert!(alert.heading().as_deref() == Some(gettext(heading)));
+            alert
+        }
+
+        fn set_draft(window: &Window, text: &str) {
+            let editor = window.imp().editor.borrow().clone().expect("editor");
+            drain_until(|| editor.test_first_row().is_some());
+            let row = editor.test_first_row().expect("assignment");
+            row.focus_field();
+            row.test_entry().set_text(text);
+            assert!(window.has_open_draft());
+        }
+
+        let (window, _, _) = mount(false);
+        window.close();
+        assert!(!window.is_visible() && window.visible_dialog().is_none());
+
+        for response in ["cancel", "discard", "save"] {
+            let (window, storage, session) = mount(true);
+            window.close();
+            let dialog = alert(&window, "Save changes?");
+            assert!(dialog.default_response().as_deref() == Some("cancel"));
+            assert!(dialog.close_response() == "cancel");
+            assert!(dialog.response_appearance("discard") == adw::ResponseAppearance::Destructive);
+            assert!(dialog.response_appearance("save") == adw::ResponseAppearance::Suggested);
+            respond(dialog.upcast_ref(), response);
+            drain_until(|| !window.is_close_pending());
+            assert!(window.is_visible() == (response == "cancel"));
+            assert!(session.borrow().is_dirty() == (response != "save"));
+            assert!(storage.replace_calls() == usize::from(response == "save"));
+            window.destroy();
+        }
+
+        let (window, storage, session) = mount(true);
+        storage
+            .configure(
+                session.borrow().resource(),
+                FakeSettings {
+                    write_error: Some(StorageError::PermissionDenied),
+                    ..FakeSettings::default()
+                },
+            )
+            .expect("set write failure");
+        window.close();
+        respond(alert(&window, "Save changes?").upcast_ref(), "save");
+        drain_until(|| !window.is_close_pending());
+        assert!(window.is_visible() && session.borrow().is_dirty());
+        window.destroy();
+
+        let (window, storage, session) = mount(true);
+        let mut settings = FakeSettings::default();
+        settings.capabilities.is_writable = false;
+        storage
+            .configure(session.borrow().resource(), settings)
+            .expect("set read-only");
+        assert!(session.borrow_mut().refresh_external().is_ok());
+        window.refresh_status();
+        window.close();
+        let dialog = alert(&window, "Save changes?");
+        assert!(dialog.response_label("save") == gettext("Save As…"));
+        respond(dialog.upcast_ref(), "cancel");
+        drain_until(|| !window.is_close_pending());
+        assert!(window.is_visible() && session.borrow().is_dirty());
+        window.destroy();
+
+        let (window, storage, session) = mount(false);
+        set_draft(&window, SENTINEL);
+        assert!(!session.borrow().is_dirty());
+        window.close();
+        respond(alert(&window, "Save changes?").upcast_ref(), "save");
+        drain_until(|| !window.is_close_pending());
+        let expected = format!("FEATURE={SENTINEL}\n");
+        assert!(!window.is_visible() && !session.borrow().is_dirty());
+        assert!(
+            storage
+                .read(session.borrow().resource())
+                .expect("read saved file")
+                .bytes
+                .expose()
+                == expected.as_bytes()
+        );
+
+        let (window, storage, session) = mount(false);
+        set_draft(&window, SENTINEL);
+        gio::prelude::ActionGroupExt::activate_action(&window, "save", None);
+        assert!(window.is_save_active());
+        window.close();
+        assert!(window.is_visible() && window.visible_dialog().is_none());
+        drain_until(|| !window.is_save_active());
+        assert!(window.is_visible() && !session.borrow().is_dirty());
+        assert!(
+            storage
+                .read(session.borrow().resource())
+                .expect("read saved file")
+                .bytes
+                .expose()
+                == expected.as_bytes()
+        );
+        window.destroy();
+
+        let (window, storage, session) = mount(true);
+        let draft = format!(" {SENTINEL}");
+        set_draft(&window, &draft);
+        gio::prelude::ActionGroupExt::activate_action(&window, "save", None);
+        let dialog = alert(&window, "Convert Value to Double Quotes?");
+        assert!(!window.is_save_active() && session.borrow().is_dirty());
+        assert!(window.has_open_draft() && storage.replace_calls() == 0);
+        respond(dialog.upcast_ref(), "cancel");
+        window.destroy();
+    }
+
+    fn check_quit_guard() {
+        let app = adw::Application::builder()
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        assert!(app.register(gio::Cancellable::NONE).is_ok());
+        let windows = [Window::new(&app), Window::new(&app)];
+        for window in &windows {
+            let (_, mut session) = open(b"");
+            edit(&mut session);
+            window.show_document(Rc::new(RefCell::new(session)));
+            window.present();
+        }
+        let action = gio::SimpleAction::new("quit", None);
+        Window::request_quit(&app, &action);
+        for response in ["discard", "cancel"] {
+            let current_dialog = || {
+                windows
+                    .iter()
+                    .find(|window| window.is_close_pending())?
+                    .visible_dialog()
+            };
+            drain_until(|| current_dialog().is_some());
+            respond(&current_dialog().expect("quit prompt"), response);
+            drain_until(|| {
+                windows
+                    .iter()
+                    .filter(|window| window.is_close_pending())
+                    .count()
+                    == usize::from(response == "discard")
+            });
+        }
+        drain_until(|| action.is_enabled());
+        for window in &windows {
+            assert!(window.is_visible());
+            assert!(
+                window
+                    .session()
+                    .is_some_and(|session| session.borrow().is_dirty())
+            );
+            window.destroy();
+        }
     }
 
     fn check_secret_masking() {
