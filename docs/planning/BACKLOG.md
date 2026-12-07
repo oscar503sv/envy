@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 54 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T044, ENV-T046, ENV-T048, ENV-T049 y ENV-T052. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-06:** 55 de 88 tareas en `Done`: S01–S08 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. En S09: ENV-T043, ENV-T044, ENV-T046, ENV-T048, ENV-T049, ENV-T050 y ENV-T052. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1524,15 +1524,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T021, ENV-T046 |
 | Bloquea a | ENV-T051 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/paste_dialog.rs |
 
 **Descripción.** Acción Pegar asignaciones que lee el texto del portapapeles de forma asíncrona y muestra entradas, claves, recuentos y advertencias con valores ocultos; Aplicar genera un único Batch; Cancelar no cambia nada.
 
 **Criterios de aceptación**
-- [ ] La previsualización no muestra valores en claro por defecto.
-- [ ] Aplicar se deshace con un único Ctrl+Z.
+- [x] La previsualización no muestra valores en claro por defecto.
+- [x] Aplicar se deshace con un único Ctrl+Z.
 
 **Pruebas:** Prueba manual con bloques válidos, multilínea y mixtos.
 
@@ -1550,7 +1550,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T050 |
 | Bloquea a | ENV-T053 |
 | Sprint propuesto | S09 (2027-01-18 → 2027-01-22) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/paste_dialog.rs |
 
@@ -1634,6 +1634,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de QA y seguridad de ENV-T044 (2026-12-06):** la etiqueta Guardar/Guardar como del diálogo de cierre se fija al abrirlo; si el archivo se borra o cambia con el diálogo abierto, «Save» falla con un toast, la ventana sigue abierta y el siguiente intento ya ofrece «Save As…» (sin escrituras). Con un aviso de permisos sin confirmar, el cierre no se puede guardar hasta confirmar el banner: se avisa con un toast en lugar de abrir el selector. Ctrl+Q con un diálogo de cierre abierto en otra ventana se ignora sin aviso. Cada Ctrl+W durante un guardado largo apila otro toast «Wait for the save to finish» (con un FUSE colgado la ventana no se puede cerrar, como acepta D-43). Si la ventana se destruyera con el diálogo de Ctrl+Q abierto y libadwaita no llamara al callback, `app.quit` quedaría desactivado (hipótesis sin camino conocido). Los borradores en filas que `GtkListView` recicla fuera de pantalla se pierden y `rows_with_drafts` solo ve filas realizadas (preexistente). En las pruebas solo puede registrarse una `GApplication` anónima por binario: usar un ID único en nuevas pruebas con aplicación. Pendiente de probar a mano: cerrar con el botón de la ventana, Ctrl+W y Ctrl+Q con varias ventanas, Guardar como desde el diálogo (completar y cancelar) y el descarte de borrador al perder el foco con la ventana activa.
 
 **Heredado de QA y seguridad de ENV-T052 (2026-12-06):** abrir un enlace desde la bienvenida convierte esa ventana en el aviso de D-41 (sin estado que perder; `win.open` sigue activo desde el aviso); confirmar la UX a mano. Un error de la CLI con una ventana de documento activa se muestra sobre ella y no sobre una bienvenida (no apila ventanas). La limpieza del registro depende de que `::destroy` se emita al soltar la última referencia: si una referencia fuerte sobreviviera al cierre, la rama `AlreadyOpen` presentaría una ventana cerrada; no basta con filtrar `is_destroyed()` y reabrir, porque el manejador de destrucción borra la entrada por recurso y quitaría la de la ventana nueva: la limpieza debe comprobar que la entrada apunta a esa ventana. El registro identifica los archivos por la URI sin canonicalizar (`/home` frente a `/var/home` en Fedora Atomic, directorios padre enlazados, bind mounts, enlaces duros), así que el mismo archivo podría abrirse en dos ventanas; la comprobación de conflictos al guardar evita la sobrescritura silenciosa. Decidir si la identidad pasa a (dev, inode) o a la ruta canónica del padre sin seguir el enlace final (D-41). Pendiente de probar a mano: el `FileDialog` (elegir, cancelar, filtros `.env*` y `*.env`) y la pulsación real de Ctrl+O.
+
+**Heredado de QA y seguridad de ENV-T051 (2026-12-06):** «Replace line N» usa el número de línea del documento en memoria (con ediciones sin guardar) y el editor no muestra números de línea, así que distinguir entre apariciones duplicadas depende de contar a mano; valorar mostrar la posición («2 de 3») o un fragmento enmascarado del valor. El desplegable ofrece como mucho 100 apariciones por clave. «Existing keys» cuenta filas pegadas que necesitan decisión, no claves distintas. Pendiente de probar a mano: el teclado y Orca en los desplegables (etiqueta «Action for KEY, pasted line N»), volver a «Choose…», un pegado solo con líneas inválidas y la frontera exacta de 200 filas. Sin prueba de interfaz: rehacer un pegado mixto de añadir y reemplazar.
 
 <a id="env-t054"></a>
 #### ENV-T054 — Spike: acceso a carpetas, persistencia de permisos y CLI en Flatpak
