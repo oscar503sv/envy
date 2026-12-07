@@ -1691,6 +1691,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado del spike ENV-T054 (2026-11-22):** la referencia a persistir es la ruta del document portal (`/run/user/UID/doc/<id>/<nombre>`); la ruta que se muestra sale del xattr `document-portal.host-path`. La concesión está ligada al inodo: si la carpeta se borra y se recrea, la referencia falla con `NotFound` y hay que ofrecer «Volver a elegir la carpeta». Política propuesta en D-19.
 
+**Heredado de ENV-T055 (2026-12-06), para ENV-T056, ENV-T057, ENV-T061 y ENV-T064:**
+- `TomlProjectStore::load` y `save` hacen E/S bloqueante: llámalos fuera del hilo de GTK (`gio::spawn_blocking`). Una carga fallida, por catálogo corrupto, de versión futura, enlace simbólico, más de 1 MiB o no regular, deja el catálogo en solo lectura toda la sesión. Cada `save` relee y valida el archivo antes de escribir. La interfaz debe explicar `ReadOnly`, `Catalog(UnsupportedSchemaVersion)` y `Symlink` con mensajes distintos y sin rutas.
+- El catálogo solo acepta URI `file:` locales (sin host o con `localhost`), así que un catálogo hostil no puede llevar a GIO a la red (D-19.10). Las rutas del document portal (`file:///run/user/UID/doc/…`) entran sin problema.
+- La deduplicación compara la URI tal cual: `file:///a`, `file:///a/` y `FILE:///a` cuentan como tres proyectos. ENV-T056 debe canonizar la URI al añadir un proyecto: quitar la barra final, esquema en minúsculas y `localhost` vacío. Coincide con la nota de canonización (`/home` frente a `/var/home`) heredada en ENV-T053.
+- Si `~/.config/envy` es un enlace simbólico, el catálogo carga, pero cada guardado falla con `Write(NotADirectory)`. Es así a propósito por D-12. ENV-T056 debe mostrar un mensaje que se entienda.
+- Al guardar, el directorio `envy` se fuerza a 0700, aunque el usuario lo hubiera dejado en 0555 a propósito. Se prioriza la privacidad.
+- Los temporales `.projects-*.tmp` que deja un proceso muerto no se limpian nunca. Hay que alinearlo con la política de reservas de diez minutos de `save_safety` cuando se toque el almacén.
+- Los campos libres (`name`, `kind`, `id`) los rellena la capa de servicio. ENV-T056 y ENV-T064 deben garantizar que nunca reciben valores de variables.
+- `file:///` (la raíz del sistema) no es una carpeta de proyecto válida. Cualquier otra carpeta amplia, como `$HOME`, pasa la validación, así que el aviso de D-19.9 queda para la interfaz.
+
 <a id="env-t056"></a>
 #### ENV-T056 — Implementar la gestión de proyectos y carpetas de servicio
 
