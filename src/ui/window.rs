@@ -39,6 +39,16 @@ mod duplicate_keys_test;
 #[path = "workspace_view.rs"]
 mod workspace_view;
 
+#[path = "workspace_sessions.rs"]
+mod workspace_sessions;
+
+#[cfg(test)]
+#[path = "workspace_sessions_test.rs"]
+mod workspace_sessions_test;
+
+#[path = "workspace_close.rs"]
+mod workspace_close;
+
 #[path = "paste_dialog.rs"]
 mod paste_dialog;
 
@@ -61,7 +71,9 @@ mod imp {
         pub(super) save_status: TemplateChild<gtk::Label>,
         pub(super) workspace: RefCell<Option<Arc<ProjectService>>>,
         pub(super) workspace_page: RefCell<Option<workspace_sidebar::WorkspacePage>>,
-        pub(super) workspace_dirty_uri: RefCell<Option<String>>,
+        pub(super) workspace_dirty_keys:
+            RefCell<std::collections::HashSet<envy::services::session_registry::SessionKey>>,
+        pub(super) workspace_sessions: workspace_sessions::WorkspaceSessions,
         pub(super) is_listing: Cell<bool>,
         pub(super) should_relist: Cell<bool>,
         pub(super) listing_cancel: RefCell<Option<envy::services::environment_service::CancelFlag>>,
@@ -76,8 +88,8 @@ mod imp {
         pub(super) is_close_save_waiting: Cell<bool>,
         pub(super) is_paste_pending: Cell<bool>,
         pub(super) is_choosing_destination: Cell<bool>,
-        pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
-        pub(super) external: conflict_view::ExternalState,
+        pub(super) is_destroyed: Cell<bool>,
+        pub(super) document: RefCell<Option<Rc<conflict_view::ExternalState>>>,
         pub(super) editor: RefCell<Option<EditorView>>,
     }
 
@@ -141,51 +153,45 @@ impl Window {
     }
 
     pub(crate) fn show_document(&self, session: Rc<RefCell<DocumentSession>>) {
-        self.reset_external_state();
-        let editor = EditorView::new(Rc::clone(&session));
+        self.show_document_state(Rc::new(conflict_view::ExternalState::new(session)));
+    }
 
-        if let Some(previous) = self.imp().editor.borrow_mut().take() {
-            previous.dismiss_deletion_toast();
-            if let Some(parent) = previous.parent().and_downcast::<gtk::Stack>() {
-                parent.remove(&previous);
-            }
-        }
-        *self.imp().session.borrow_mut() = Some(session);
-        let workspace_content = self
-            .is_workspace_visible()
-            .then(|| {
-                self.imp()
-                    .workspace_page
-                    .borrow()
-                    .as_ref()
-                    .map(|page| page.content.clone())
-            })
-            .flatten();
+    fn show_document_state(&self, document: Rc<conflict_view::ExternalState>) {
+        let session = Rc::clone(&document.session);
+        self.imp().document.replace(Some(document));
+        let workspace_content = self.workspace_content();
         let content = workspace_content.as_ref().unwrap_or_else(|| self.stack());
-        content.add_named(&editor, Some("editor"));
+        let previous = self.imp().editor.borrow().clone();
+        if let Some(editor) = previous {
+            editor.bind_session(Some(session));
+        } else {
+            let editor = EditorView::new(session);
+            content.add_named(&editor, Some("editor"));
+            self.imp().editor.replace(Some(editor));
+        }
         content.set_visible_child_name("editor");
-        *self.imp().editor.borrow_mut() = Some(editor);
         self.refresh_status();
     }
 
     pub(crate) fn refresh_status(&self) {
-        let session = self.session();
-        let session = session.as_ref().map(|session| session.borrow());
+        let document = self.document();
+        let session = document.as_ref().map(|document| document.session.borrow());
         self.refresh_save_status(session.as_deref());
         self.refresh_history_actions(session.as_deref());
         self.refresh_copy_actions(session.as_deref());
         self.refresh_paste_action(session.as_deref());
-        self.publish_workspace_dirty_state(session.as_deref());
-        let Some(session) = session else {
-            return;
-        };
-        if let Some(editor) = self.imp().editor.borrow().as_ref() {
-            editor.refresh_status(&session);
+        if let (Some(session), Some(document)) = (session, document.as_ref()) {
+            if let Some(editor) = self.imp().editor.borrow().as_ref() {
+                editor.refresh_status(&session);
+            }
+            self.sync_monitor(document, &session);
+            self.refresh_external_banner(&session);
+            self.refresh_registry_key(document, &session);
+        } else {
+            self.banner().set_revealed(false);
         }
-
-        self.sync_monitor(&session);
-        self.refresh_external_banner(&session);
-        self.refresh_registry_key(&session);
+        self.publish_workspace_dirty_state();
+        self.resume_workspace_redirect();
     }
 
     fn install_history_actions(&self) {
@@ -208,6 +214,7 @@ impl Window {
             let session = session.as_ref().map(|session| session.borrow());
             window.refresh_history_actions(session.as_deref());
             window.refresh_paste_action(session.as_deref());
+            window.resume_workspace_redirect();
         });
     }
 
@@ -245,7 +252,11 @@ impl Window {
     }
 
     pub(crate) fn session(&self) -> Option<Rc<RefCell<DocumentSession>>> {
-        self.imp().session.borrow().clone()
+        self.document().map(|document| Rc::clone(&document.session))
+    }
+
+    fn document(&self) -> Option<Rc<conflict_view::ExternalState>> {
+        self.imp().document.borrow().clone()
     }
 
     pub(crate) fn registry(&self) -> Option<WindowRegistry> {
@@ -279,6 +290,7 @@ mod tests {
         check_workspace_actions();
         workspace_sidebar_test::check_workspace_sidebar();
         duplicate_keys_test::check_duplicate_keys();
+        workspace_sessions_test::check_workspace_sessions();
         check_situation_a();
         check_situation_d();
         check_chosen_symlink_target();
@@ -2239,7 +2251,7 @@ mod tests {
     /// Answers like a button click. Closing through `close()` emits the
     /// response only after the close animation, which a headless display
     /// running libadwaita 1.5 may never finish.
-    fn respond(dialog: &adw::Dialog, response: &str) {
+    pub(super) fn respond(dialog: &adw::Dialog, response: &str) {
         dialog
             .downcast_ref::<adw::AlertDialog>()
             .expect("alert dialog")

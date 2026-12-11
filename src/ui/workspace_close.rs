@@ -1,0 +1,72 @@
+use adw::prelude::*;
+
+use super::{
+    Rc, Window, close_guard::configure_close_responses, conflict_view::ExternalState, gettext, gio,
+    glib, workspace_sidebar::isolated_name,
+};
+
+impl Window {
+    pub(super) fn workspace_close_dialog(&self) -> adw::AlertDialog {
+        let mut names: Vec<_> = self
+            .unsaved_documents()
+            .iter()
+            .map(|document| display_name(document))
+            .collect();
+        names.sort_unstable();
+        let summary = if names.len() == 1 {
+            gettext("1 file has unsaved changes.").to_owned()
+        } else {
+            gettext("{} files have unsaved changes.").replacen("{}", &names.len().to_string(), 1)
+        };
+        let dialog = adw::AlertDialog::new(Some(gettext("Save changes?")), Some(&summary));
+        let list = gtk::Label::builder()
+            .label(names.join("\n"))
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .xalign(0.0)
+            .build();
+        let scrolled = gtk::ScrolledWindow::builder()
+            .max_content_height(180)
+            .propagate_natural_height(true)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&list)
+            .build();
+        dialog.set_extra_child(Some(&scrolled));
+        dialog.add_responses(&[
+            ("cancel", gettext("Cancel")),
+            ("discard", gettext("Discard All")),
+            ("save", gettext("Save All")),
+        ]);
+        configure_close_responses(&dialog);
+        dialog
+    }
+
+    pub(super) async fn save_all_workspace_documents(&self) -> bool {
+        let active = self.document();
+        let mut documents = self.unsaved_documents();
+        // The selected document owns any unconfirmed row draft.
+        documents.sort_by_cached_key(|document| {
+            let is_active = active
+                .as_ref()
+                .is_some_and(|active| Rc::ptr_eq(active, document));
+            (!is_active, display_name(document))
+        });
+        for document in documents {
+            self.show_workspace_document_for_close(document);
+            if !self.save_for_close(false).await || self.has_open_draft() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+fn display_name(document: &ExternalState) -> String {
+    let name = gio::File::for_uri(document.session.borrow().resource().uri())
+        .path()
+        .map_or_else(
+            || gettext("Untitled").into(),
+            glib::filename_display_basename,
+        );
+    isolated_name(&name)
+}

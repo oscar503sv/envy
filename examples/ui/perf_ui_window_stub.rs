@@ -41,6 +41,14 @@ glib::wrapper! {
 }
 
 impl Window {
+    pub(crate) fn is_workspace_visible(&self) -> bool {
+        false
+    }
+
+    pub(in crate::ui) fn has_workspace_sidebar_focus(&self) -> bool {
+        false
+    }
+
     pub(crate) fn is_close_pending(&self) -> bool {
         false
     }

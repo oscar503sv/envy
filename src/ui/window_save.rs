@@ -8,7 +8,10 @@ use envy::services::{
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{DocumentSession, Rc, RefCell, Window, WindowRegistry, gettext, glib};
+use super::{
+    DocumentSession, Rc, RefCell, Window, WindowRegistry, conflict_view::ExternalState, gettext,
+    glib,
+};
 use crate::{application::reserve_window, cli};
 
 struct SaveDestination {
@@ -27,14 +30,25 @@ impl Window {
         if self.imp().registry.borrow().is_some() {
             return;
         }
-        *self.imp().registry.borrow_mut() = Some(Rc::clone(&registry));
-        self.connect_destroy(move |window| {
-            if let Some(key) = window.imp().registry_key.take() {
-                registry
-                    .borrow_mut()
-                    .remove_if(&key, |handle| handle.id == window.registry_id());
-            }
-        });
+        self.imp().registry.replace(Some(registry));
+        // Hiding a toplevel also unrealizes it, which would drop unsaved Workspace
+        // sessions. Windows are only ever destroyed today; keep it that way or
+        // release on destroy alone.
+        self.connect_unrealize(Self::release_registry_entries);
+        self.connect_destroy(Self::release_registry_entries);
+    }
+
+    fn release_registry_entries(&self) {
+        self.release_workspace_documents();
+        self.release_window_registry_key();
+    }
+
+    pub(super) fn release_window_registry_key(&self) {
+        if let (Some(registry), Some(key)) = (self.registry(), self.imp().registry_key.take()) {
+            registry
+                .borrow_mut()
+                .remove_if(&key, |handle| handle.id == self.registry_id());
+        }
     }
 
     /// Stable for the window's lifetime and never reused, unlike its address,
@@ -59,33 +73,45 @@ impl Window {
 
     fn adopt_registry_key(
         &self,
+        document: &Rc<ExternalState>,
         registry: &WindowRegistry,
         reserved: &SessionKey,
         key: SessionKey,
+        resource: &ResourceRef,
     ) {
-        let old = self.imp().registry_key.borrow().clone();
+        let workspace_key = self.workspace_key(document);
+        let old = workspace_key
+            .clone()
+            .or_else(|| self.imp().registry_key.borrow().clone());
         if !self.is_destroyed()
             && let Some(old) = old
             && registry
                 .borrow_mut()
                 .rekey_reserved(&old, reserved, key.clone())
         {
-            self.set_registry_key(key);
+            if workspace_key.is_some() {
+                self.rekey_workspace_document(&old, key, resource);
+            } else {
+                self.set_registry_key(key);
+            }
         }
     }
 
-    pub(super) fn refresh_registry_key(&self, session: &DocumentSession) {
+    pub(super) fn refresh_registry_key(
+        &self,
+        document: &Rc<ExternalState>,
+        session: &DocumentSession,
+    ) {
         let key = Self::session_key(session);
         if self
-            .imp()
-            .registry_key
-            .borrow()
+            .workspace_key(document)
+            .or_else(|| self.imp().registry_key.borrow().clone())
             .as_ref()
             .is_some_and(|old| old != &key)
             && let Some(registry) = self.registry()
             && matches!(reserve_window(&registry, &key), OpenStatus::Reserved)
         {
-            self.adopt_registry_key(&registry, &key, key.clone());
+            self.adopt_registry_key(document, &registry, &key, key.clone(), session.resource());
             registry.borrow_mut().cancel_open(&key);
         }
     }
@@ -125,7 +151,9 @@ impl Window {
         self.refresh_save_actions(session);
         let is_deferred = self.has_deferred_save() || self.imp().is_close_save_waiting.get();
 
+        let label = &self.imp().save_status;
         let Some(session) = session else {
+            label.set_visible(false);
             return;
         };
         let file = gio::File::for_uri(session.resource().uri());
@@ -142,7 +170,6 @@ impl Window {
             (false, true) => Some(gettext("File permissions may have changed.")),
             (false, false) => None,
         };
-        let label = &self.imp().save_status;
         label.set_label(message.unwrap_or_default());
         label.set_visible(message.is_some());
     }
@@ -188,12 +215,16 @@ impl Window {
     }
 
     fn confirm_drafts_for_save(&self) -> bool {
-        let editor = self.imp().editor.borrow().clone();
-        if editor.is_none_or(|editor| editor.confirm_open_drafts()) {
+        if self.confirm_open_drafts() {
             return true;
         }
         self.toast(gettext("Finish editing the value before saving."));
         false
+    }
+
+    pub(super) fn confirm_open_drafts(&self) -> bool {
+        let editor = self.imp().editor.borrow().clone();
+        editor.is_none_or(|editor| editor.confirm_open_drafts())
     }
 
     fn start_save(&self, session: Rc<RefCell<DocumentSession>>) -> Option<glib::JoinHandle<bool>> {
@@ -209,7 +240,6 @@ impl Window {
         let window = self.clone();
         Some(glib::spawn_future_local(async move {
             let outcome = window.run_save(&session, job).await;
-            window.refresh_registry_key(&session.borrow());
             window.show_save_result(outcome);
             is_successful(outcome)
         }))
@@ -348,9 +378,17 @@ impl Window {
             }
             outcome => outcome,
         };
-        if session.borrow().resource() == &resource {
+        if session.borrow().resource() == &resource
+            && let Some(document) = self.document()
+        {
             let key = Self::session_key(&session.borrow());
-            self.adopt_registry_key(&destination.registry, &destination.key, key);
+            self.adopt_registry_key(
+                &document,
+                &destination.registry,
+                &destination.key,
+                key,
+                &resource,
+            );
         }
         self.observe_after_save();
         self.show_save_result(outcome);

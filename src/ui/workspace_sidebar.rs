@@ -3,7 +3,10 @@ use std::collections::{HashMap, HashSet};
 use adw::prelude::*;
 use envy::{
     domain::{display_name::is_spoofing_char, project::Project},
-    services::environment_service::{FolderError, FolderListing, ProjectListing},
+    services::{
+        environment_service::{FolderError, FolderListing, ProjectListing},
+        session_registry::SessionKey,
+    },
 };
 use gtk::{gio, glib};
 
@@ -15,6 +18,7 @@ pub(super) struct WorkspacePage {
     list: gtk::ListBox,
     rows: Vec<Row>,
     collapsed: HashSet<RowKey>,
+    selection: Option<(String, Option<SessionKey>)>,
 }
 
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -26,7 +30,11 @@ enum RowKey {
 
 enum RowKind {
     Group(gtk::Image),
-    File { uri: String, is_symlink: bool },
+    File {
+        uri: String,
+        key: SessionKey,
+        is_symlink: bool,
+    },
     Notice,
 }
 
@@ -90,6 +98,7 @@ impl WorkspacePage {
             list,
             rows: Vec::new(),
             collapsed: HashSet::new(),
+            selection: None,
         }
     }
 
@@ -101,7 +110,7 @@ impl WorkspacePage {
     pub(super) fn render(
         &mut self,
         listing: Result<Vec<(Project, ProjectListing)>, &'static str>,
-        dirty: &HashSet<String>,
+        dirty: &HashSet<SessionKey>,
         focus: Option<&gtk::Widget>,
     ) {
         let selected = self
@@ -130,7 +139,9 @@ impl WorkspacePage {
 
         self.refresh_visibility();
         self.refresh_modified(dirty);
-        if let Some(row) = self.visible_row(selected.as_ref()) {
+        if self.selection.is_some() {
+            self.sync_selection(false);
+        } else if let Some(row) = self.visible_row(selected.as_ref()) {
             self.list.select_row(Some(row));
         }
         if let Some(row) = self.visible_row(focused.as_ref()) {
@@ -156,6 +167,9 @@ impl WorkspacePage {
                     self.collapsed.insert(key.clone());
                 }
                 self.refresh_visibility();
+                if self.selection.is_some() {
+                    self.sync_selection(false);
+                }
                 None
             }
             RowKind::File { uri, .. } => Some(uri.clone()),
@@ -163,10 +177,13 @@ impl WorkspacePage {
         }
     }
 
-    pub(super) fn refresh_modified(&self, dirty: &HashSet<String>) {
+    pub(super) fn refresh_modified(&self, dirty: &HashSet<SessionKey>) {
         for row in &self.rows {
-            if let RowKind::File { uri, is_symlink } = &row.kind {
-                let subtitle = match (dirty.contains(uri), is_symlink) {
+            if let RowKind::File {
+                key, is_symlink, ..
+            } = &row.kind
+            {
+                let subtitle = match (dirty.contains(key), is_symlink) {
                     (true, true) => gettext("Modified · Symbolic link"),
                     (true, false) => gettext("Modified"),
                     (false, true) => gettext("Symbolic link"),
@@ -175,6 +192,54 @@ impl WorkspacePage {
                 row.widget.set_subtitle(subtitle);
             }
         }
+    }
+
+    pub(super) fn select_file(&mut self, uri: &str, key: Option<&SessionKey>, reveal: bool) {
+        self.selection = Some((uri.to_owned(), key.cloned()));
+        self.sync_selection(reveal);
+    }
+
+    pub(super) fn sync_selection(&mut self, reveal: bool) {
+        let Some((uri, key)) = &self.selection else {
+            self.list.unselect_all();
+            return;
+        };
+        let candidates = self.rows.iter().filter_map(|row| match &row.kind {
+            RowKind::File {
+                uri: row_uri,
+                key: row_key,
+                ..
+            } => {
+                let by_uri = row_uri == uri;
+                (by_uri || Some(row_key) == key.as_ref()).then_some((!by_uri, row))
+            }
+            _ => None,
+        });
+        let Some((_, row)) = candidates.min_by_key(|(is_alias, row)| {
+            (
+                *is_alias,
+                !row.widget.is_visible(),
+                self.list.selected_row().as_ref() != Some(row.widget.upcast_ref()),
+            )
+        }) else {
+            self.list.unselect_all();
+            return;
+        };
+        let widget = row.widget.clone();
+        if reveal && let Some(parent) = &row.parent {
+            self.collapsed.remove(parent);
+            if let RowKey::Service(project, _) = parent {
+                self.collapsed.remove(&RowKey::Project(project.clone()));
+            }
+            self.refresh_visibility();
+        }
+        self.list.select_row(widget.is_visible().then_some(&widget));
+    }
+
+    pub(super) fn has_sidebar_focus(&self, focus: &gtk::Widget) -> bool {
+        self.split.sidebar().is_some_and(|sidebar| {
+            focus == sidebar.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&sidebar)
+        })
     }
 
     fn add_project(&mut self, project: &Project, listing: &ProjectListing) {
@@ -275,6 +340,7 @@ impl WorkspacePage {
                 parent: Some(parent.clone()),
                 kind: RowKind::File {
                     uri,
+                    key: file.session_key(),
                     is_symlink: file.is_symlink(),
                 },
             });
@@ -360,7 +426,7 @@ fn make_row(title: &str, depth: i32) -> adw::ActionRow {
     row
 }
 
-fn isolated_name(name: &str) -> String {
+pub(super) fn isolated_name(name: &str) -> String {
     // Embedded direction controls could end or override the outer isolate, and
     // invisible characters could make two rows look identical.
     let name = name.replace(is_spoofing_char, "\u{fffd}");

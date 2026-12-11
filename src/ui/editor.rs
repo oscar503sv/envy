@@ -418,15 +418,27 @@ impl EditorView {
     /// status page when the session cannot be edited structurally.
     pub(crate) fn new(session: Rc<RefCell<DocumentSession>>) -> Self {
         let view: Self = glib::Object::new();
-        *view.imp().session.borrow_mut() = Some(Rc::clone(&session));
-
-        let session = session.borrow();
-        view.imp()
-            .is_read_only
-            .set(session.is_read_only() || session.is_protected());
-        view.reload_document(&session);
-        view.refresh_status(&session);
+        view.bind_session(Some(session));
         view
+    }
+
+    pub(super) fn bind_session(&self, session: Option<Rc<RefCell<DocumentSession>>>) {
+        self.dismiss_deletion_toast();
+        self.imp().last_delete_click.set(None);
+        self.imp().search_bar.set_search_mode(false);
+        self.imp().session.replace(session.clone());
+        if let Some(session) = session {
+            let session = session.borrow();
+            self.imp()
+                .is_read_only
+                .set(session.is_read_only() || session.is_protected());
+            self.reload_document(&session);
+            self.refresh_status(&session);
+        } else {
+            self.rebuild_rows(None);
+            self.show_page("protected");
+        }
+        self.imp().scrolled.vadjustment().set_value(0.0);
     }
 
     pub(super) fn refresh_status(&self, session: &DocumentSession) {

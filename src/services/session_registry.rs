@@ -1,6 +1,6 @@
 //! Tracks open documents independently of GTK.
 
-use std::{collections::HashMap, fmt};
+use std::{collections::HashMap, fmt, task::Waker};
 
 use super::storage::ResourceRef;
 
@@ -30,14 +30,12 @@ pub enum OpenStatus<H> {
     /// A window for this document already exists. Present it instead of
     /// loading the file again.
     AlreadyOpen(H),
-    /// Another open of the same document is still in flight. The caller should
-    /// drop the request: that open presents its window once ready or reports
-    /// its error, so a second window can never appear.
+    /// Another open of the same document is still in flight.
     AlreadyOpening,
 }
 
 enum Entry<H> {
-    Opening,
+    Opening(Vec<Waker>),
     Open(H),
 }
 
@@ -72,13 +70,15 @@ impl<H> SessionRegistry<H> {
     pub fn lookup(&self, resource: &SessionKey) -> Option<&H> {
         match self.entries.get(resource) {
             Some(Entry::Open(handle)) => Some(handle),
-            Some(Entry::Opening) | None => None,
+            Some(Entry::Opening(_)) | None => None,
         }
     }
 
     /// Completes a reservation by storing the window handle for `resource`.
     pub fn register(&mut self, resource: SessionKey, handle: H) {
-        self.entries.insert(resource, Entry::Open(handle));
+        if let Some(Entry::Opening(waiters)) = self.entries.insert(resource, Entry::Open(handle)) {
+            wake_waiters(waiters);
+        }
     }
 
     /// Moves an open handle to a destination reserved by the caller.
@@ -89,15 +89,18 @@ impl<H> SessionRegistry<H> {
         reserved: &SessionKey,
         new: SessionKey,
     ) -> bool {
-        if !matches!(self.entries.get(reserved), Some(Entry::Opening))
+        if !matches!(self.entries.get(reserved), Some(Entry::Opening(_)))
             || (&new != reserved && &new != old && self.entries.contains_key(&new))
             || !matches!(self.entries.get(old), Some(Entry::Open(_)))
         {
             return false;
         }
         if let Some(entry) = self.entries.remove(old) {
-            self.entries.remove(reserved);
+            let reservation = self.entries.remove(reserved);
             self.entries.insert(new, entry);
+            if let Some(Entry::Opening(waiters)) = reservation {
+                wake_waiters(waiters);
+            }
             return true;
         }
         false
@@ -106,8 +109,19 @@ impl<H> SessionRegistry<H> {
     /// Releases a reservation after a failed open. A registered handle is left
     /// untouched so a late failure cannot detach a live window.
     pub fn cancel_open(&mut self, resource: &SessionKey) {
-        if matches!(self.entries.get(resource), Some(Entry::Opening)) {
-            self.entries.remove(resource);
+        if matches!(self.entries.get(resource), Some(Entry::Opening(_)))
+            && let Some(Entry::Opening(waiters)) = self.entries.remove(resource)
+        {
+            wake_waiters(waiters);
+        }
+    }
+
+    /// Wakes the caller when the current reservation becomes open or available.
+    pub fn wait_for_open(&mut self, resource: &SessionKey, waker: &Waker) {
+        if let Some(Entry::Opening(waiters)) = self.entries.get_mut(resource)
+            && !waiters.iter().any(|waiter| waiter.will_wake(waker))
+        {
+            waiters.push(waker.clone());
         }
     }
 
@@ -123,24 +137,34 @@ impl<H: Clone> SessionRegistry<H> {
     /// Reserves `resource` for an open in progress.
     ///
     /// Only one caller can reserve a document, which prevents two concurrent
-    /// opens from creating two windows. A caller receiving
-    /// [`OpenStatus::AlreadyOpen`] presents that window; one receiving
-    /// [`OpenStatus::AlreadyOpening`] drops the request because the in-flight
-    /// open will present the window when it finishes.
+    /// opens from creating two windows.
     pub fn begin_open(&mut self, resource: &SessionKey) -> OpenStatus<H> {
         match self.entries.get(resource) {
             Some(Entry::Open(handle)) => OpenStatus::AlreadyOpen(handle.clone()),
-            Some(Entry::Opening) => OpenStatus::AlreadyOpening,
+            Some(Entry::Opening(_)) => OpenStatus::AlreadyOpening,
             None => {
-                self.entries.insert(resource.clone(), Entry::Opening);
+                self.entries
+                    .insert(resource.clone(), Entry::Opening(Vec::new()));
                 OpenStatus::Reserved
             }
         }
     }
 }
 
+fn wake_waiters(waiters: Vec<Waker>) {
+    for waiter in waiters {
+        waiter.wake();
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use std::task::Wake;
+
     use super::*;
     use crate::test_support::SENTINEL;
 
@@ -198,6 +222,42 @@ mod tests {
             registry.begin_open(&document),
             OpenStatus::Reserved
         ));
+    }
+
+    #[test]
+    fn opening_waiters_wake_when_a_reservation_registers_or_cancels() {
+        #[derive(Default)]
+        struct WakeCount(AtomicUsize);
+
+        impl Wake for WakeCount {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let mut registry = Registry::new();
+        let first = resource("first");
+        let second = resource("second");
+        let first_count = Arc::new(WakeCount::default());
+        let second_count = Arc::new(WakeCount::default());
+        let first_waker = Arc::clone(&first_count).into();
+        let second_waker = Arc::clone(&second_count).into();
+
+        assert!(matches!(registry.begin_open(&first), OpenStatus::Reserved));
+        assert!(matches!(registry.begin_open(&second), OpenStatus::Reserved));
+        registry.wait_for_open(&first, &first_waker);
+        registry.wait_for_open(&first, &first_waker);
+        registry.wait_for_open(&second, &second_waker);
+        registry.register(first.clone(), 9);
+        assert!(first_count.0.load(Ordering::Relaxed) == 1);
+        assert!(second_count.0.load(Ordering::Relaxed) == 0);
+        assert!(matches!(
+            registry.begin_open(&first),
+            OpenStatus::AlreadyOpen(9)
+        ));
+        registry.cancel_open(&second);
+        assert!(second_count.0.load(Ordering::Relaxed) == 1);
+        assert!(matches!(registry.begin_open(&second), OpenStatus::Reserved));
     }
 
     #[test]

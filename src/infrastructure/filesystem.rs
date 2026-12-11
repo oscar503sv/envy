@@ -7,11 +7,13 @@
 
 use gio::{FileQueryInfoFlags, FileType, IOErrorEnum, glib, prelude::*};
 
+use super::gio_storage::device_and_inode;
 use crate::services::environment_service::{
     CancelFlag, DirectoryEntry, DirectoryLister, DirectoryListing, EntryKind, FolderError,
 };
 
-const ATTRIBUTES: &str = "standard::name,standard::type,standard::is-symlink";
+const ATTRIBUTES: &str =
+    "standard::name,standard::type,standard::is-symlink,unix::device,unix::inode";
 
 /// Stateless [`DirectoryLister`] backed by `gio::File::enumerate_children`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -67,11 +69,10 @@ impl DirectoryLister for GioDirectoryLister {
                 continue;
             };
             let child = enumerator.child(&info);
-            entries.push(DirectoryEntry::new(
-                name.to_owned(),
-                child.uri().to_string(),
-                entry_kind(&info),
-            ));
+            entries.push(
+                DirectoryEntry::new(name, child.uri().to_string(), entry_kind(&info))
+                    .with_identity(device_and_inode(&info)),
+            );
         }
         let _ = enumerator.close(gio::Cancellable::NONE);
 

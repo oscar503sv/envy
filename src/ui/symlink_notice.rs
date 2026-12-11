@@ -17,31 +17,45 @@ impl Window {
     /// link is not read, and its parent is only used to seed the chooser.
     pub(crate) fn show_symlink_notice(&self, link: &gio::File, resource: ResourceRef) {
         *self.imp().link.borrow_mut() = Some((link.clone(), resource));
-        self.set_title(Some(gettext("Symbolic link")));
+        let title = gettext("Symbolic link");
+        let description = gettext(
+            "This file is a symbolic link. Envy does not edit links directly. Choose the file it points to.",
+        );
+        if self.is_workspace_visible() {
+            self.show_workspace_status(
+                title,
+                Some(description),
+                Some(&self.choose_target_button()),
+            );
+            return;
+        }
+        self.set_title(Some(title));
 
         if self.imp().stack.child_by_name(PAGE).is_none() {
             let page = adw::StatusPage::builder()
                 .icon_name("emblem-symbolic-link")
-                .title(gettext("Symbolic link"))
-                .description(gettext(
-                    "This file is a symbolic link. Envy does not edit links directly. Choose the file it points to.",
-                ))
+                .title(title)
+                .description(description)
                 .build();
-            let button = gtk::Button::with_label(gettext("Choose Target…"));
-            button.add_css_class("suggested-action");
-            button.add_css_class("pill");
-            let window = self.downgrade();
-            button.connect_clicked(move |_| {
-                if let Some(window) = window.upgrade() {
-                    window.choose_target();
-                }
-            });
-            page.set_child(Some(&button));
+            page.set_child(Some(&self.choose_target_button()));
             self.imp().stack.add_named(&page, Some(PAGE));
         }
         self.imp().stack.set_visible_child_name(PAGE);
         // No session: save, save-as and undo stay unavailable.
         self.refresh_status();
+    }
+
+    fn choose_target_button(&self) -> gtk::Button {
+        let button = gtk::Button::with_label(gettext("Choose Target…"));
+        button.add_css_class("suggested-action");
+        button.add_css_class("pill");
+        let window = self.downgrade();
+        button.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.choose_target();
+            }
+        });
+        button
     }
 
     /// Resource used by the window registry so a repeat open focuses this
@@ -63,7 +77,8 @@ impl Window {
         workspace: &std::sync::Arc<envy::services::project_service::ProjectService>,
         file: &gio::File,
     ) {
-        if open_file(app, registry, workspace, file, Some(self)).await {
+        let is_workspace = self.is_workspace_visible();
+        if open_file(app, registry, workspace, file, Some(self)).await && !is_workspace {
             self.destroy();
         }
     }

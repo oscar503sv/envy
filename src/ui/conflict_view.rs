@@ -101,16 +101,29 @@ impl Request {
     }
 }
 
-#[derive(Default)]
 pub(super) struct ExternalState {
+    pub(super) session: Rc<RefCell<DocumentSession>>,
+    activity: ExternalActivity,
+}
+
+#[derive(Default)]
+struct ExternalActivity {
     monitor: RefCell<Option<(ResourceRef, Option<FileMonitor>)>>,
     is_reading: Cell<bool>,
-    is_destroyed: Cell<bool>,
     pending: Cell<Option<Request>>,
     should_save: Cell<bool>,
     save_waiter: RefCell<Option<Waker>>,
     is_resolving: Cell<bool>,
     review: RefCell<Option<(ReviewKey, Redacted<String>)>>,
+}
+
+impl ExternalState {
+    pub(super) fn new(session: Rc<RefCell<DocumentSession>>) -> Self {
+        Self {
+            session,
+            activity: ExternalActivity::default(),
+        }
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -131,13 +144,9 @@ impl ReviewKey {
 impl Window {
     pub(super) fn install_external_actions(&self) {
         self.connect_is_active_notify(|window| {
-            if window.is_active()
-                && let Some((resource, monitor)) = window.imp().external.monitor.borrow().as_ref()
-            {
-                if let Some(monitor) = monitor {
-                    monitor.poll_now();
-                } else if resource.uri().starts_with("file:") {
-                    window.queue_observation(Request::Check(CheckTrigger::Poll));
+            if window.is_active() {
+                for document in window.open_documents() {
+                    window.poll_document(&document);
                 }
             }
         });
@@ -147,24 +156,30 @@ impl Window {
     }
 
     fn stop_external_actions(&self) {
-        self.imp().external.is_destroyed.set(true);
-        self.reset_external_state();
-    }
-
-    pub(super) fn reset_external_state(&self) {
-        let state = &self.imp().external;
-        state.monitor.take();
-        state.pending.set(None);
-        state.review.take();
-        state.should_save.set(false);
-        if let Some(waiter) = state.save_waiter.take() {
-            waiter.wake();
+        self.imp().is_destroyed.set(true);
+        for document in self.open_documents() {
+            let state = &document.activity;
+            state.monitor.take();
+            state.should_save.set(false);
+            if let Some(waiter) = state.save_waiter.take() {
+                waiter.wake();
+            }
         }
     }
 
-    pub(super) fn sync_monitor(&self, session: &DocumentSession) {
-        let state = &self.imp().external;
-        if state.is_destroyed.get() {
+    pub(super) fn poll_document(&self, document: &Rc<ExternalState>) {
+        if let Some((resource, monitor)) = document.activity.monitor.borrow().as_ref() {
+            if let Some(monitor) = monitor {
+                monitor.poll_now();
+            } else if resource.uri().starts_with("file:") {
+                self.queue_document_observation(document, Request::Check(CheckTrigger::Poll));
+            }
+        }
+    }
+
+    pub(super) fn sync_monitor(&self, document: &Rc<ExternalState>, session: &DocumentSession) {
+        let state = &document.activity;
+        if self.is_destroyed() {
             return;
         }
         let mut binding = state.monitor.borrow_mut();
@@ -177,22 +192,24 @@ impl Window {
                 .path()
                 .is_some_and(|path| portal_relative_path(&path).is_some());
             let weak = self.downgrade();
+            let document = Rc::downgrade(document);
             let monitor = FileMonitor::new(&resource, should_poll_periodically, move |trigger| {
-                if let Some(window) = weak.upgrade() {
-                    window.queue_observation(Request::Check(trigger));
+                if let (Some(window), Some(document)) = (weak.upgrade(), document.upgrade()) {
+                    window.queue_document_observation(&document, Request::Check(trigger));
                 }
             })
             .ok();
             *binding = Some((resource, monitor));
         }
         if let Some((_, Some(monitor))) = binding.as_ref() {
-            monitor.set_polling_paused(session.is_saving() || self.has_deferred_save());
+            monitor.set_polling_paused(session.is_saving() || state.should_save.get());
         }
     }
 
     #[cfg(test)]
     pub(super) fn test_is_observing(&self) -> bool {
-        self.imp().external.is_reading.get()
+        self.document()
+            .is_some_and(|document| document.activity.is_reading.get())
     }
 
     pub(super) fn observe_after_save(&self) {
@@ -216,11 +233,12 @@ impl Window {
     }
 
     pub(super) fn has_deferred_save(&self) -> bool {
-        self.imp().external.should_save.get()
+        self.document()
+            .is_some_and(|document| document.activity.should_save.get())
     }
 
     pub(crate) fn is_destroyed(&self) -> bool {
-        self.imp().external.is_destroyed.get()
+        self.imp().is_destroyed.get()
     }
 
     pub(super) fn has_open_draft(&self) -> bool {
@@ -232,9 +250,10 @@ impl Window {
     }
 
     pub(super) fn defer_save_if_observing(&self) -> bool {
-        let state = &self.imp().external;
-        if state.is_reading.get() {
-            state.should_save.set(true);
+        if let Some(document) = self.document()
+            && document.activity.is_reading.get()
+        {
+            document.activity.should_save.set(true);
             self.refresh_status();
             return true;
         }
@@ -242,9 +261,12 @@ impl Window {
     }
 
     pub(super) async fn wait_for_observation(&self) {
-        let state = &self.imp().external;
+        let Some(document) = self.document() else {
+            return;
+        };
+        let state = &document.activity;
         poll_fn(|cx| {
-            if state.is_reading.get() && !state.is_destroyed.get() {
+            if state.is_reading.get() && !self.is_destroyed() {
                 state.save_waiter.replace(Some(cx.waker().clone()));
                 Poll::Pending
             } else {
@@ -256,15 +278,17 @@ impl Window {
     }
 
     fn queue_observation(&self, request: Request) {
-        let state = &self.imp().external;
-        if state.is_destroyed.get() {
+        if let Some(document) = self.document() {
+            self.queue_document_observation(&document, request);
+        }
+    }
+
+    fn queue_document_observation(&self, document: &Rc<ExternalState>, request: Request) {
+        let state = &document.activity;
+        if self.is_destroyed() {
             return;
         }
-        if !request.is_check()
-            && self
-                .session()
-                .is_some_and(|session| session.borrow().permission_warning().is_some())
-        {
+        if !request.is_check() && document.session.borrow().permission_warning().is_some() {
             self.toast(gettext(
                 "Acknowledge the verification warning before continuing.",
             ));
@@ -277,45 +301,45 @@ impl Window {
         {
             state.pending.set(Some(request));
         }
-        self.start_observation();
+        self.start_observation(document);
     }
 
     pub(super) fn resume_pending_observation(&self) {
-        self.start_observation();
+        if let Some(document) = self.document() {
+            self.start_observation(&document);
+        }
     }
 
-    fn start_observation(&self) {
-        let state = &self.imp().external;
-        if state.is_destroyed.get()
-            || state.is_reading.get()
-            || state.save_waiter.borrow().is_some()
-        {
+    fn start_observation(&self, document: &Rc<ExternalState>) {
+        let state = &document.activity;
+        if self.is_destroyed() || state.is_reading.get() || state.save_waiter.borrow().is_some() {
             return;
         }
-        let Some(session) = self.session() else {
-            return;
-        };
         let Some(request) = state.pending.get() else {
             return;
         };
-        let Ok(job) = session.borrow().prepare_observation() else {
+        let Ok(job) = document.session.borrow().prepare_observation() else {
             return;
         };
         state.pending.set(None);
         state.is_reading.set(true);
         let weak = self.downgrade();
+        let document = Rc::downgrade(document);
         glib::spawn_future_local(async move {
             let report = gio::spawn_blocking(move || job.run()).await;
-            let Some(window) = weak.upgrade() else { return };
-            let state = &window.imp().external;
+            let (Some(window), Some(document)) = (weak.upgrade(), document.upgrade()) else {
+                return;
+            };
+            let state = &document.activity;
+            let session = &document.session;
             state.is_reading.set(false);
-            if state.is_destroyed.get() {
+            if window.is_destroyed() {
                 return;
             }
-            if window
-                .session()
-                .is_some_and(|current| Rc::ptr_eq(&current, &session))
-            {
+            let is_visible = window
+                .document()
+                .is_some_and(|current| Rc::ptr_eq(&current, &document));
+            if is_visible || request.is_check() {
                 if request.matches_revision(session.borrow().revision()) {
                     let outcome =
                         report
@@ -328,7 +352,11 @@ impl Window {
                                 match request {
                                     Request::Check(_) | Request::Reload { .. } => {
                                         session.observe_external_report(report)?;
-                                        window.apply_observation_policy(&mut session, request)
+                                        window.apply_observation_policy(
+                                            &mut session,
+                                            request,
+                                            is_visible && window.has_open_draft(),
+                                        )
                                     }
                                     Request::Continue => {
                                         session.accept_metadata_change(report)?;
@@ -340,7 +368,7 @@ impl Window {
                                     }
                                 }
                             });
-                    if matches!(outcome, Ok(true)) {
+                    if is_visible && matches!(outcome, Ok(true)) {
                         window.toast(gettext("Reloaded"));
                     } else if outcome == Err(SessionError::PostWriteWarningUnacknowledged) {
                         window.toast(gettext(
@@ -352,8 +380,12 @@ impl Window {
                 } else {
                     window.toast(gettext("The document changed. Review the conflict again."));
                 }
-                window.refresh_registry_key(&session.borrow());
-                window.refresh_status();
+                if is_visible {
+                    window.refresh_status();
+                } else {
+                    window.refresh_registry_key(&document, &session.borrow());
+                    window.publish_workspace_dirty_state();
+                }
             }
             let waiter = state.save_waiter.borrow().clone();
             if let Some(waiter) = waiter {
@@ -363,7 +395,7 @@ impl Window {
                     window.save_document();
                     window.refresh_status();
                 }
-                window.start_observation();
+                window.start_observation(&document);
             }
         });
     }
@@ -372,6 +404,7 @@ impl Window {
         &self,
         session: &mut DocumentSession,
         request: Request,
+        has_open_draft: bool,
     ) -> Result<bool, SessionError> {
         if session.permission_warning().is_some() {
             return Ok(false);
@@ -381,7 +414,7 @@ impl Window {
             Request::Reload { .. } => CheckTrigger::Monitor,
             _ => CheckTrigger::Poll,
         };
-        match action_for(session, self.has_open_draft(), trigger) {
+        match action_for(session, has_open_draft, trigger) {
             Action::ReloadNow => session.reload_observed_if_clean(),
             Action::OfferReload if matches!(request, Request::Reload { .. }) => {
                 session.reload_observed_if_clean()
@@ -452,7 +485,7 @@ impl Window {
             !session.is_saving()
                 && !self.has_deferred_save()
                 && !self.imp().is_choosing_destination.get()
-                && !self.imp().external.is_resolving.get(),
+                && !self.is_resolving_external_change(),
         );
         if let Some(title) = title {
             banner.set_title(title);
@@ -461,10 +494,11 @@ impl Window {
     }
 
     pub(super) fn activate_external_banner(&self) {
-        let Some(session) = self.session() else {
+        let Some(document) = self.document() else {
             return;
         };
-        if self.is_save_active() || self.imp().external.is_resolving.get() {
+        let session = &document.session;
+        if self.is_save_active() || document.activity.is_resolving.get() {
             return;
         }
         if session.borrow().permission_warning().is_some() {
@@ -484,12 +518,12 @@ impl Window {
             }
             Action::SaveAs => self.choose_destination(),
             Action::Resolve => {
-                self.imp().external.is_resolving.set(true);
+                document.activity.is_resolving.set(true);
                 self.refresh_status();
                 let window = self.clone();
                 glib::spawn_future_local(async move {
-                    window.resolve_conflict(&session).await;
-                    window.imp().external.is_resolving.set(false);
+                    window.resolve_conflict(&document).await;
+                    document.activity.is_resolving.set(false);
                     window.refresh_status();
                 });
             }
@@ -497,7 +531,13 @@ impl Window {
         }
     }
 
-    async fn resolve_conflict(&self, session: &RefCell<DocumentSession>) {
+    pub(super) fn is_resolving_external_change(&self) -> bool {
+        self.document()
+            .is_some_and(|document| document.activity.is_resolving.get())
+    }
+
+    async fn resolve_conflict(&self, document: &ExternalState) {
+        let session = document.session.as_ref();
         let dialog = adw::AlertDialog::new(Some(gettext("File Changed on Disk")), None);
         dialog.add_responses(&[
             ("cancel", gettext("Cancel")),
@@ -509,7 +549,7 @@ impl Window {
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         match dialog.choose_future(Some(self)).await.as_str() {
-            "review" => self.review_changes(session).await,
+            "review" => self.review_changes(document).await,
             "save-as" => self.choose_destination(),
             "discard"
                 if self.confirm_discard().await
@@ -541,11 +581,11 @@ impl Window {
         dialog.choose_future(Some(self)).await == "discard"
     }
 
-    async fn review_changes(&self, session: &RefCell<DocumentSession>) {
+    async fn review_changes(&self, document: &ExternalState) {
+        let session = &document.session;
         let key = ReviewKey::current(&session.borrow());
-        let cached = self
-            .imp()
-            .external
+        let cached = document
+            .activity
             .review
             .borrow()
             .as_ref()
@@ -567,8 +607,8 @@ impl Window {
                 return;
             }
             let body = review_text(summary);
-            self.imp()
-                .external
+            document
+                .activity
                 .review
                 .replace(Some((key, Redacted::new(body.clone()))));
             body

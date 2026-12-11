@@ -386,23 +386,50 @@ impl EditorRow {
     pub(super) fn watch_focus(&self, area: &impl IsA<gtk::Widget>) {
         let focus = gtk::EventControllerFocus::new();
         let weak = self.downgrade();
-        focus.connect_leave(move |_| {
-            // Switching windows to retrieve a value should preserve the draft.
-            if let Some(row) = weak.upgrade()
-                && row
-                    .root()
-                    .and_downcast::<gtk::Window>()
-                    .is_some_and(|window| window.is_active())
-                && let Some(editor) = row.editor()
-                && editor
-                    .edit_window()
-                    .is_none_or(|window| !window.is_close_pending())
-                && row.discard_draft()
+        focus.connect_leave(move |focus| {
+            let Some(row) = weak.upgrade() else { return };
+            if row
+                .editor()
+                .and_then(|editor| editor.edit_window())
+                .is_some_and(|window| window.is_workspace_visible())
             {
-                editor.edit_toast(gettext("Edit discarded"));
+                // GTK emits leave before the new focus reaches the sidebar.
+                // A file switch needs the old draft until it can confirm it.
+                if let Some((bound, _)) = row.draft() {
+                    let row = row.downgrade();
+                    let focus = focus.downgrade();
+                    glib::idle_add_local_once(move || {
+                        if focus.upgrade().is_some_and(|focus| !focus.contains_focus())
+                            && let Some(row) = row.upgrade()
+                            && row
+                                .draft()
+                                .is_some_and(|(current, _)| Rc::ptr_eq(&bound, &current))
+                        {
+                            row.discard_draft_on_blur();
+                        }
+                    });
+                }
+            } else {
+                row.discard_draft_on_blur();
             }
         });
         area.add_controller(focus);
+    }
+
+    fn discard_draft_on_blur(&self) {
+        // Switching windows to retrieve a value should preserve the draft.
+        if self
+            .root()
+            .and_downcast::<gtk::Window>()
+            .is_some_and(|window| window.is_active())
+            && let Some(editor) = self.editor()
+            && editor.edit_window().is_none_or(|window| {
+                !window.is_close_pending() && !window.has_workspace_sidebar_focus()
+            })
+            && self.discard_draft()
+        {
+            editor.edit_toast(gettext("Edit discarded"));
+        }
     }
 
     pub(super) fn multiline(&self) -> Option<&MultilineEditor> {

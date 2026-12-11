@@ -98,6 +98,7 @@ pub(super) fn check_workspace_sidebar() {
     };
     drain_until(|| editor_window().is_some());
     let editor = editor_window().expect("file window");
+    assert!(editor == window && app.windows().len() == 1);
     let session = editor.session().expect("file session");
     assert!(session.borrow().resource().uri() == uri(&file));
     assert!(window.is_workspace_visible());
@@ -154,7 +155,27 @@ pub(super) fn check_workspace_sidebar() {
     let file_row = row_titled(&file_title).expect("file row after refresh");
     assert!(file_row.subtitle().as_deref() == Some(gettext("Modified")));
 
-    editor.destroy();
-    drain_until(|| file_row.subtitle().as_deref() == Some(""));
+    let link = root.join(".env.link");
+    let link_row = row_titled("\u{2068}.env.link\u{2069}").expect("symlink row");
+    assert!(WidgetExt::activate(&link_row));
+    drain_until(|| {
+        window
+            .workspace_content()
+            .and_then(|content| content.visible_child())
+            .and_downcast::<adw::StatusPage>()
+            .is_some_and(|page| page.title() == gettext("Symbolic link"))
+    });
+    let registry = window.registry().expect("Workspace registry");
+    let workspace = window.workspace().expect("Workspace service");
+    assert!(
+        !glib::MainContext::default().block_on(crate::application::open_file(
+            &app,
+            &registry,
+            &workspace,
+            &gio::File::for_path(&link),
+            None,
+        ))
+    );
+    assert!(app.windows().len() == 1 && session.borrow().is_dirty());
     window.destroy();
 }

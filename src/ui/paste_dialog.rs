@@ -532,6 +532,7 @@ impl Window {
         let session = self.session();
         let session = session.as_ref().map(|session| session.borrow());
         self.refresh_paste_action(session.as_deref());
+        self.resume_workspace_redirect();
     }
 
     fn current_paste_session(&self, original: &Session) -> bool {

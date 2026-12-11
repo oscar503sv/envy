@@ -582,7 +582,7 @@ fn permission_mode(info: &FileInfo) -> Option<u32> {
     uint32(info, "unix::mode").map(|mode| mode & PERMISSIONS_MASK)
 }
 
-fn device_and_inode(info: &FileInfo) -> Option<(u64, u64)> {
+pub(super) fn device_and_inode(info: &FileInfo) -> Option<(u64, u64)> {
     uint32(info, "unix::device").map(u64::from).zip(
         info.has_attribute("unix::inode")
             .then(|| info.attribute_uint64("unix::inode")),

@@ -21,6 +21,8 @@ use crate::domain::{
     project::Project,
 };
 
+use super::{session_registry::SessionKey, storage::ResourceRef};
+
 /// Upper bound on children inspected per folder before reporting truncation.
 pub const MAX_FOLDER_CHILDREN: usize = 10_000;
 
@@ -63,6 +65,7 @@ pub struct DirectoryEntry {
     name: String,
     uri: String,
     kind: EntryKind,
+    identity: Option<(u64, u64)>,
 }
 
 impl DirectoryEntry {
@@ -71,6 +74,7 @@ impl DirectoryEntry {
             name: name.into(),
             uri: uri.into(),
             kind,
+            identity: None,
         }
     }
 
@@ -84,6 +88,11 @@ impl DirectoryEntry {
 
     pub fn kind(&self) -> EntryKind {
         self.kind
+    }
+
+    pub fn with_identity(mut self, identity: Option<(u64, u64)>) -> Self {
+        self.identity = identity;
+        self
     }
 }
 
@@ -166,7 +175,8 @@ pub trait DirectoryLister: Send + Sync {
 #[derive(Clone, PartialEq, Eq)]
 pub struct DiscoveredFile {
     name: String,
-    uri: String,
+    resource: ResourceRef,
+    identity: Option<(u64, u64)>,
     is_symlink: bool,
 }
 
@@ -176,7 +186,11 @@ impl DiscoveredFile {
     }
 
     pub fn uri(&self) -> &str {
-        &self.uri
+        self.resource.uri()
+    }
+
+    pub fn session_key(&self) -> SessionKey {
+        SessionKey::new(&self.resource, self.identity)
     }
 
     /// Symlinks are shown with a notice and are never edited automatically.
@@ -391,9 +405,10 @@ impl<L: DirectoryLister> EnvironmentService<L> {
                 break;
             }
             entries.push(DiscoveredFile {
-                name: entry.name().to_owned(),
-                uri: entry.uri().to_owned(),
-                is_symlink: entry.kind() == EntryKind::Symlink,
+                name: entry.name,
+                resource: ResourceRef::from_uri(entry.uri),
+                identity: entry.identity,
+                is_symlink: entry.kind == EntryKind::Symlink,
             });
         }
         entries.sort_by(|left, right| compare_dotenv_names(left.name(), right.name()));

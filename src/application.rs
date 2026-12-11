@@ -1,17 +1,19 @@
 use std::{
     cell::{Cell, RefCell},
+    future::poll_fn,
     rc::Rc,
     sync::Arc,
+    task::Poll,
 };
 
 use adw::prelude::*;
 use envy::infrastructure::project_store::TomlProjectStore;
 use envy::services::{
-    document_service::SessionError,
+    document_service::{DocumentSession, SessionError},
     project_service::ProjectService,
     project_store::ProjectStore,
     session_registry::{OpenStatus, SessionKey, SessionRegistry},
-    storage::StorageError,
+    storage::{ResourceRef, StorageError},
 };
 use gtk::glib;
 
@@ -25,9 +27,18 @@ pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<WindowHandle>>>;
 pub(crate) struct WindowHandle {
     pub(crate) id: usize,
     window: glib::WeakRef<Window>,
+    is_workspace: bool,
 }
 
-pub(crate) fn reserve_window(sessions: &WindowRegistry, key: &SessionKey) -> OpenStatus<Window> {
+pub(crate) struct WindowOwner {
+    pub(crate) window: Window,
+    is_workspace: bool,
+}
+
+pub(crate) fn reserve_window(
+    sessions: &WindowRegistry,
+    key: &SessionKey,
+) -> OpenStatus<WindowOwner> {
     loop {
         let status = sessions.borrow_mut().begin_open(key);
         match status {
@@ -39,7 +50,10 @@ pub(crate) fn reserve_window(sessions: &WindowRegistry, key: &SessionKey) -> Ope
                     .upgrade()
                     .filter(|window| !window.is_destroyed())
                 {
-                    return OpenStatus::AlreadyOpen(window);
+                    return OpenStatus::AlreadyOpen(WindowOwner {
+                        window,
+                        is_workspace: handle.is_workspace,
+                    });
                 }
                 sessions
                     .borrow_mut()
@@ -49,16 +63,80 @@ pub(crate) fn reserve_window(sessions: &WindowRegistry, key: &SessionKey) -> Ope
     }
 }
 
-fn register_window(window: &Window, sessions: &WindowRegistry, key: SessionKey) {
-    window.attach_registry(Rc::clone(sessions));
-    window.set_registry_key(key.clone());
-    sessions.borrow_mut().register(
-        key,
-        WindowHandle {
-            id: window.registry_id(),
-            window: window.downgrade(),
-        },
-    );
+pub(crate) struct OpenReservation {
+    registry: WindowRegistry,
+    pub(crate) key: SessionKey,
+}
+
+impl OpenReservation {
+    pub(crate) fn register(&self, window: &Window, is_workspace: bool) {
+        self.registry.borrow_mut().register(
+            self.key.clone(),
+            WindowHandle {
+                id: window.registry_id(),
+                window: window.downgrade(),
+                is_workspace,
+            },
+        );
+    }
+}
+
+impl Drop for OpenReservation {
+    fn drop(&mut self) {
+        self.registry.borrow_mut().cancel_open(&self.key);
+    }
+}
+
+pub(crate) enum OpenResult {
+    Document(Box<DocumentSession>, OpenReservation),
+    Occupied(WindowOwner, SessionKey),
+    Symlink(OpenReservation),
+    Failed(SessionError),
+}
+
+async fn wait_for_window(
+    registry: &WindowRegistry,
+    key: &SessionKey,
+) -> Result<OpenReservation, WindowOwner> {
+    poll_fn(|cx| match reserve_window(registry, key) {
+        OpenStatus::AlreadyOpen(owner) => Poll::Ready(Err(owner)),
+        OpenStatus::Reserved => Poll::Ready(Ok(OpenReservation {
+            registry: Rc::clone(registry),
+            key: key.clone(),
+        })),
+        OpenStatus::AlreadyOpening => {
+            registry.borrow_mut().wait_for_open(key, cx.waker());
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+pub(crate) async fn open_registered(
+    registry: &WindowRegistry,
+    resource: &ResourceRef,
+) -> OpenResult {
+    let key = SessionKey::new(resource, cli::probe_identity(resource).await.ok());
+    let mut reservation = match wait_for_window(registry, &key).await {
+        Ok(reservation) => reservation,
+        Err(owner) => return OpenResult::Occupied(owner, key),
+    };
+    let session = match cli::open_resource(resource.clone()).await {
+        Ok(session) => session,
+        Err(SessionError::Storage(StorageError::Symlink)) => {
+            return OpenResult::Symlink(reservation);
+        }
+        Err(error) => return OpenResult::Failed(error),
+    };
+    let opened_key = Window::session_key(&session);
+    if opened_key != key {
+        drop(reservation);
+        reservation = match wait_for_window(registry, &opened_key).await {
+            Ok(reservation) => reservation,
+            Err(owner) => return OpenResult::Occupied(owner, opened_key),
+        };
+    }
+    OpenResult::Document(Box::new(session), reservation)
 }
 
 pub(crate) fn new() -> adw::Application {
@@ -143,48 +221,35 @@ pub(crate) async fn open_file(
         }
     };
 
-    let key = SessionKey::new(&resource, cli::probe_identity(&resource).await.ok());
-    match reserve_window(sessions, &key) {
-        OpenStatus::AlreadyOpen(window) => {
-            window.present();
-            return window.session().is_some();
-        }
-        OpenStatus::AlreadyOpening => return false,
-        OpenStatus::Reserved => {}
-    }
-
-    match cli::open_resource(resource.clone()).await {
-        Ok(session) => {
-            let opened_key = Window::session_key(&session);
-            if opened_key != key {
-                sessions.borrow_mut().cancel_open(&key);
-                match reserve_window(sessions, &opened_key) {
-                    OpenStatus::AlreadyOpen(window) => {
-                        window.present();
-                        return window.session().is_some();
-                    }
-                    OpenStatus::AlreadyOpening => return false,
-                    OpenStatus::Reserved => {}
-                }
+    match open_registered(sessions, &resource).await {
+        OpenResult::Occupied(owner, key) => {
+            owner.window.present();
+            if owner.is_workspace {
+                return owner.window.request_workspace_session(&key, resource.uri());
             }
-
+            owner.window.session().is_some()
+        }
+        OpenResult::Document(session, reservation) => {
             let window = document_window(app, workspace, target);
-            register_window(&window, sessions, opened_key);
-            window.show_opened_document(session);
+            window.attach_registry(Rc::clone(sessions));
+            window.set_registry_key(reservation.key.clone());
+            reservation.register(&window, false);
+            window.show_opened_document(*session);
             window.present();
             true
         }
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
-        Err(SessionError::Storage(StorageError::Symlink)) => {
+        OpenResult::Symlink(reservation) => {
             let window = document_window(app, workspace, target);
-            register_window(&window, sessions, key);
+            window.attach_registry(Rc::clone(sessions));
+            window.set_registry_key(reservation.key.clone());
+            reservation.register(&window, false);
             window.show_symlink_notice(file, resource);
             window.present();
             false
         }
-        Err(error) => {
-            sessions.borrow_mut().cancel_open(&key);
+        OpenResult::Failed(error) => {
             show_open_error(&error_window(app, sessions, workspace, target), error);
             false
         }

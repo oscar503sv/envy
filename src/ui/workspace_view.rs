@@ -5,15 +5,15 @@ use envy::{
     domain::project::Project,
     infrastructure::{directory_monitor::DirectoryMonitor, filesystem::GioDirectoryLister},
     services::{
-        document_service::DocumentSession,
         environment_service::{CancelFlag, EnvironmentService, FolderListing, ProjectListing},
+        session_registry::SessionKey,
     },
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gio, glib};
 
 use super::{Window, gettext, welcome, workspace::error_message, workspace_sidebar::WorkspacePage};
-use crate::{application::open_file, ui::workspace_refresh::install_refresh_action};
+use crate::ui::workspace_refresh::install_refresh_action;
 
 pub(super) const PAGE: &str = "workspace";
 /// Spacing between chained listing passes, which bounds the work a folder
@@ -126,13 +126,14 @@ impl Window {
                 }
                 let focus = GtkWindowExt::focus(&window);
                 if let Some(page) = window.imp().workspace_page.borrow_mut().as_mut() {
-                    page.render(listing, &window.dirty_workspace_uris(), focus.as_ref());
+                    page.render(listing, &window.dirty_workspace_keys(), focus.as_ref());
                 }
                 if has_workspace && window.is_welcome() {
                     window.stack().set_visible_child_name(PAGE);
                 } else if !has_workspace
                     && window.is_workspace_visible()
-                    && window.session().is_none()
+                    && window.open_documents().is_empty()
+                    && window.imp().link.borrow().is_none()
                 {
                     window.stack().set_visible_child_name(welcome::PAGE);
                 }
@@ -150,12 +151,17 @@ impl Window {
         });
     }
 
-    pub(super) fn publish_workspace_dirty_state(&self, session: Option<&DocumentSession>) {
-        let uri = session
-            .filter(|session| session.is_dirty())
-            .map(|session| session.resource().uri().to_owned());
-        if *self.imp().workspace_dirty_uri.borrow() != uri {
-            self.imp().workspace_dirty_uri.replace(uri);
+    pub(super) fn publish_workspace_dirty_state(&self) {
+        let dirty = self
+            .open_documents()
+            .iter()
+            .filter_map(|document| {
+                let session = document.session.borrow();
+                session.is_dirty().then(|| Self::session_key(&session))
+            })
+            .collect();
+        if *self.imp().workspace_dirty_keys.borrow() != dirty {
+            self.imp().workspace_dirty_keys.replace(dirty);
             if let Some(app) = self.application() {
                 Self::refresh_workspace_modified(&app);
             }
@@ -170,7 +176,7 @@ impl Window {
             .collect();
         let dirty = windows
             .iter()
-            .filter_map(Self::workspace_dirty_uri)
+            .flat_map(Self::published_dirty_keys)
             .collect();
         for window in windows {
             if let Some(page) = window.imp().workspace_page.borrow().as_ref() {
@@ -179,30 +185,17 @@ impl Window {
         }
     }
 
-    fn dirty_workspace_uris(&self) -> HashSet<String> {
+    fn dirty_workspace_keys(&self) -> HashSet<SessionKey> {
         self.application()
             .into_iter()
             .flat_map(|app| app.windows())
-            .filter_map(|window| window.downcast::<Self>().ok()?.workspace_dirty_uri())
+            .filter_map(|window| window.downcast::<Self>().ok())
+            .flat_map(|window| window.published_dirty_keys())
             .collect()
     }
 
-    fn workspace_dirty_uri(&self) -> Option<String> {
-        self.imp().workspace_dirty_uri.borrow().clone()
-    }
-
-    fn open_workspace_file(&self, uri: &str) {
-        let Some(app) = self.application().and_downcast::<adw::Application>() else {
-            return;
-        };
-        let (Some(registry), Some(workspace)) = (self.registry(), self.workspace()) else {
-            return;
-        };
-        let file = gio::File::for_uri(uri);
-        let window = self.clone();
-        glib::spawn_future_local(async move {
-            open_file(&app, &registry, &workspace, &file, Some(&window)).await;
-        });
+    fn published_dirty_keys(&self) -> HashSet<SessionKey> {
+        self.imp().workspace_dirty_keys.borrow().clone()
     }
 }
 

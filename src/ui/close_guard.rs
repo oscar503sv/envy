@@ -4,7 +4,9 @@ use adw::prelude::*;
 use envy::domain::{document::NodeId, redact::Redacted};
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{Cell, DocumentSession, Rc, RefCell, Window, gettext, gio, glib};
+use super::{
+    Cell, DocumentSession, Rc, RefCell, Window, conflict_view::ExternalState, gettext, gio, glib,
+};
 
 struct ClosePrompt(glib::WeakRef<Window>);
 
@@ -12,6 +14,7 @@ impl Drop for ClosePrompt {
     fn drop(&mut self) {
         if let Some(window) = self.0.upgrade() {
             window.imp().is_close_pending.set(false);
+            window.resume_workspace_redirect();
         }
     }
 }
@@ -24,30 +27,46 @@ enum CloseDecision {
 
 struct DiscardApproval {
     window: glib::WeakRef<Window>,
-    session: Weak<RefCell<DocumentSession>>,
-    revision: u64,
+    documents: Vec<(Weak<RefCell<DocumentSession>>, u64)>,
     drafts: Vec<(NodeId, Redacted<String>)>,
 }
 
 impl DiscardApproval {
-    fn new(window: &Window) -> Option<Self> {
-        let session = window.session()?;
-        let revision = session.borrow().revision();
-        Some(Self {
+    fn new(window: &Window) -> Self {
+        Self {
             window: window.downgrade(),
-            session: Rc::downgrade(&session),
-            revision,
+            documents: Self::document_revisions(window),
             drafts: window.draft_snapshot(),
-        })
+        }
     }
 
     fn matches(&self, window: &Window) -> bool {
         self.window.upgrade().as_ref() == Some(window)
-            && window.session().is_some_and(|session| {
-                self.session.ptr_eq(&Rc::downgrade(&session))
-                    && self.revision == session.borrow().revision()
-            })
             && self.drafts == window.draft_snapshot()
+            && {
+                let revisions = Self::document_revisions(window);
+                self.documents.len() == revisions.len()
+                    && self.documents.iter().zip(revisions).all(
+                        |((document, revision), (current, latest))| {
+                            document.ptr_eq(&current) && *revision == latest
+                        },
+                    )
+            }
+    }
+
+    fn document_revisions(window: &Window) -> Vec<(Weak<RefCell<DocumentSession>>, u64)> {
+        let mut documents: Vec<_> = window
+            .unsaved_documents()
+            .iter()
+            .map(|document| {
+                (
+                    Rc::downgrade(&document.session),
+                    document.session.borrow().revision(),
+                )
+            })
+            .collect();
+        documents.sort_unstable_by_key(|(document, _)| document.as_ptr());
+        documents
     }
 }
 
@@ -132,10 +151,8 @@ impl Window {
                 CloseDecision::Cancel => return,
                 CloseDecision::Saved => {}
                 CloseDecision::Discard => {
-                    if let Some(approval) =
-                        prompt.0.upgrade().as_ref().and_then(DiscardApproval::new)
-                    {
-                        discarded.push(approval);
+                    if let Some(window) = prompt.0.upgrade() {
+                        discarded.push(DiscardApproval::new(&window));
                     }
                 }
             }
@@ -143,8 +160,22 @@ impl Window {
     }
 
     fn has_unsaved_changes(&self) -> bool {
-        self.session()
-            .is_some_and(|session| session.borrow().is_dirty() || self.has_open_draft())
+        !self.unsaved_documents().is_empty()
+    }
+
+    pub(super) fn unsaved_documents(&self) -> Vec<Rc<ExternalState>> {
+        let active = self.document();
+        let has_draft = self.has_open_draft();
+        self.open_documents()
+            .into_iter()
+            .filter(|document| {
+                document.session.borrow().is_dirty()
+                    || (has_draft
+                        && active
+                            .as_ref()
+                            .is_some_and(|active| Rc::ptr_eq(active, document)))
+            })
+            .collect()
     }
 
     fn draft_snapshot(&self) -> Vec<(NodeId, Redacted<String>)> {
@@ -194,26 +225,12 @@ impl ClosePrompt {
             let session = session.borrow();
             session.is_read_only() || session.is_conflicted()
         });
-        let dialog = adw::AlertDialog::new(
-            Some(gettext("Save changes?")),
-            Some(gettext("Unsaved changes will be lost if you discard them.")),
-        );
-        dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("discard", gettext("Discard")),
-            (
-                "save",
-                if save_as {
-                    gettext("Save As…")
-                } else {
-                    gettext("Save")
-                },
-            ),
-        ]);
-        dialog.set_default_response(Some("cancel"));
-        dialog.set_close_response("cancel");
-        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        let is_workspace = window.is_workspace_visible();
+        let dialog = if is_workspace {
+            window.workspace_close_dialog()
+        } else {
+            quick_edit_close_dialog(save_as)
+        };
 
         // AlertDialog::choose_future would retain the parent for the whole prompt.
         let parent = window.downgrade();
@@ -239,10 +256,47 @@ impl ClosePrompt {
         }
         match response.as_str() {
             "discard" => CloseDecision::Discard,
-            "save" if window.save_for_close(save_as).await && !window.has_unsaved_changes() => {
-                CloseDecision::Saved
+            "save" => {
+                let is_saved = if is_workspace {
+                    window.save_all_workspace_documents().await
+                } else {
+                    window.save_for_close(save_as).await
+                };
+                if is_saved && !window.has_unsaved_changes() {
+                    CloseDecision::Saved
+                } else {
+                    CloseDecision::Cancel
+                }
             }
             _ => CloseDecision::Cancel,
         }
     }
+}
+
+fn quick_edit_close_dialog(save_as: bool) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::new(
+        Some(gettext("Save changes?")),
+        Some(gettext("Unsaved changes will be lost if you discard them.")),
+    );
+    dialog.add_responses(&[
+        ("cancel", gettext("Cancel")),
+        ("discard", gettext("Discard")),
+        (
+            "save",
+            if save_as {
+                gettext("Save As…")
+            } else {
+                gettext("Save")
+            },
+        ),
+    ]);
+    configure_close_responses(&dialog);
+    dialog
+}
+
+pub(super) fn configure_close_responses(dialog: &adw::AlertDialog) {
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
 }
