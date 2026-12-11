@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46** y **D-47** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47** y **D-48** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 el 2026-12-11). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -416,6 +416,12 @@ Resultados:
 #### D-47 — Identidad de un archivo abierto en el registro de ventanas — **RESUELTA**
 - **Contexto:** QA y seguridad de ENV-T052. El registro identifica cada archivo por su URI sin canonizar, así que `/home` frente a `/var/home`, carpetas enlazadas o enlaces duros podían abrir el mismo archivo en dos ventanas.
 - **Resolución (2026-12-07, usuario):** la identidad es (dispositivo, inodo), leída con NOFOLLOW al abrir. Si el archivo no existe o la identidad no se puede leer, se usa la URI como hasta ahora.
+
+#### D-48 — Un archivo abierto a la vez en Workspace y Quick Edit — **RESUELTA**
+- **Contexto:** ENV-T060. El Workspace mantiene en memoria varias sesiones (las modificadas sobreviven al cambiar de archivo) y TD §9 prohíbe dos sesiones divergentes del mismo archivo.
+- **Resolución (2026-12-11, usuario):**
+  1. Cada archivo vive en una sola ventana, identificado como en D-47. Si se elige en el Workspace un archivo abierto en una ventana de Quick Edit, el panel de contenido muestra «Abierto en otra ventana» con el botón «Mostrar ventana». Si Quick Edit pide un archivo que tiene el Workspace, se trae al frente el Workspace con ese archivo seleccionado.
+  2. Al cerrar el Workspace con varios archivos modificados, un solo diálogo indica cuántos son, los lista por nombre y ofrece Guardar todo, Descartar todo y Cancelar.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 

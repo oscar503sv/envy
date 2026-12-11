@@ -1847,7 +1847,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059, ENV-T036, ENV-T035 |
 | Bloquea a | ENV-T063, ENV-T065, ENV-T082 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, src/services/document_service.rs |
 
@@ -1858,6 +1858,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El mismo archivo no tiene dos sesiones divergentes.
 
 **Pruebas:** Prueba manual; tests del registro de sesiones.
+
+**Heredado de ENV-T060 (2026-12-11), para ENV-T061, ENV-T063, ENV-T065 y ENV-T072:**
+- **Estructura:** las sesiones del Workspace viven en `src/ui/workspace_sessions.rs`, en un mapa por `SessionKey` (D-47). El registro de ventanas (`src/application.rs`, `open_registered`) sabe qué ventana tiene cada archivo y si es un Workspace. Las aperturas simultáneas del mismo archivo esperan a la reserva en curso (`wait_for_open`). Cumple D-48: un archivo en una sola ventana, «Open in Another Window» con «Show Window», y Quick Edit redirige al Workspace. El cierre con varios archivos sin guardar usa `src/ui/workspace_close.rs`.
+- **Retención (seguridad F2):** cada archivo abierto en el Workspace, aunque esté limpio, conserva su sesión (con los secretos en memoria), su monitor y su entrada del registro hasta que se cierra la ventana. Además, cada activación de la ventana vuelve a leer todos los documentos. QA midió 200 archivos: unos 45 ms por archivo, entre 2 y 6 MiB en total y ningún watch inotify extra. ENV-T063 debe decidir si se liberan las sesiones limpias inactivas (o se pone un límite LRU), si solo se sondean el documento activo y los modificados, y si se cancelan las aperturas superadas antes de leer el archivo.
+- **Carrera de clave (seguridad F1):** si otro programa sustituye el archivo y Quick Edit abre el inodo nuevo antes de que el Workspace lo detecte, quedan dos sesiones. La del Workspace queda en conflicto y no puede guardar encima. `refresh_registry_key` debería marcar la sesión («abierto en otra ventana» o solo lectura) y reintentar con `AlreadyOpening`.
+- **Endurecimiento (seguridad F3 y F4):** `SessionRegistry` despierta a los `Waker` con el `RefCell` del registro prestado. Con el ejecutor de GLib es seguro, pero conviene devolverlos y despertarlos después de soltar el préstamo. La aprobación de «Discard All» se toma al responder, no al mostrar el diálogo; `matches()` la vuelve a validar.
+- **`unrealize`:** las sesiones se liberan también al desrealizar la ventana. Ocultar una ventana del Workspace sin destruirla perdería cambios sin guardar (comentario en `window_save.rs`).
+- **UX (QA):** el diálogo de cierre lista solo el nombre base, así que dos `.env` de carpetas distintas aparecen iguales; desambiguarlos con la carpeta. Si Save All falla porque hace falta Guardar como (por ejemplo, una carpeta sin permiso de escritura), el aviso no ofrece un botón y hay que cancelar.
+- **Pruebas:** la prueba GTK de `workspace_sessions_test.rs` espera `window.is_active()`, así que falla con la sesión de escritorio bloqueada. En CI con xvfb pasa. Faltan pruebas de dos Workspaces con cambios a la vez y de un conflicto que aparezca entre dos guardados de Save All.
 
 <a id="env-t061"></a>
 #### ENV-T061 — Implementar estados vacíos y restauración de la última vista
@@ -1995,7 +2004,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T020, ENV-T036 |
 | Bloquea a | ENV-T063 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/editor.rs |
 
@@ -2006,6 +2015,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El aviso es accesible por lector de pantalla.
 
 **Pruebas:** Prueba manual.
+
+**Heredado de ENV-T066 (2026-12-11):** el distintivo «Duplicate ×N», la descripción accesible («Duplicate key, N occurrences», unida a «Hidden value» si el valor está oculto) y el resumen del editor se recalculan en `rows()`; editar un valor reutiliza el recuento de la fila. Pendiente: pasar los textos a `ngettext` con gettext, probar con Orca antes de publicar, y las claves dentro de un bloque `Raw` (comilla sin cerrar) no cuentan. Dos pruebas GTK usan ya el bloque `unsafe` de `gtk_test_accessible_check_property`; si aparece una tercera, extraerlo a un ayudante común.
 
 ### E8 — Quality Assurance
 
