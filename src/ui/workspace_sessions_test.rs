@@ -105,7 +105,7 @@ pub(super) fn check_workspace_sessions() {
         .borrow()
         .clone()
         .expect("Workspace editor");
-    drain_until(|| editor.test_first_row().is_some() && window.is_active());
+    drain_until(|| editor.test_first_row().is_some());
     let assignment = editor.test_first_row().expect("editable row");
     assert!(assignment.focus_field());
     assignment.test_entry().set_text(SENTINEL);
@@ -159,17 +159,20 @@ pub(super) fn check_workspace_sessions() {
     assert!(!window.banner().is_revealed());
 
     app.open(&[gio::File::for_path(alias.join(".env.alpha"))], "");
+    // Activation is up to the window manager, which may refuse focus on a desktop.
     drain_until(|| {
         window
             .session()
             .is_some_and(|session| Rc::ptr_eq(&a_session, &session))
-            && app.active_window().as_ref() == Some(window.upcast_ref())
     });
     assert!(app.windows().len() == 2 && window.banner().is_revealed());
     assert!(list.selected_row().as_ref() == Some(row(a_title).upcast_ref()));
 
     let close_dialog = || {
         drain_until(|| window.visible_dialog().is_some());
+        // libadwaita 1.5 ignores force_close while the dialog is still animating in.
+        let shown = std::time::Instant::now();
+        drain_until(|| shown.elapsed() > std::time::Duration::from_millis(500));
         window
             .visible_dialog()
             .and_downcast::<adw::AlertDialog>()
@@ -193,13 +196,13 @@ pub(super) fn check_workspace_sessions() {
     let dialog = close_dialog();
     check_prompt(&dialog);
     respond(dialog.upcast_ref(), "cancel");
-    drain_until(|| !window.is_close_pending());
+    drain_until(|| !window.is_close_pending() && window.visible_dialog().is_none());
     assert!(a_session.borrow().is_dirty() && b_session.borrow().is_dirty());
 
     // A conflicted file stops Save All before the next file is touched.
     window.close();
     respond(close_dialog().upcast_ref(), "save");
-    drain_until(|| !window.is_close_pending());
+    drain_until(|| !window.is_close_pending() && window.visible_dialog().is_none());
     assert!(window.is_visible() && window.banner().is_revealed());
     assert!(fs::read(&b).is_ok_and(|bytes| bytes == initial.as_bytes()));
     assert!(b_session.borrow().is_dirty());
@@ -210,7 +213,7 @@ pub(super) fn check_workspace_sessions() {
     let dialog = close_dialog();
     check_prompt(&dialog);
     respond(dialog.upcast_ref(), "cancel");
-    drain_until(|| !window.is_close_pending());
+    drain_until(|| !window.is_close_pending() && window.visible_dialog().is_none());
     assert!(window.is_visible());
 
     window.test_request_external_action("discard");
