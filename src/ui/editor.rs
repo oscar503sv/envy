@@ -7,6 +7,7 @@ use std::rc::Rc;
 use adw::prelude::{AdwApplicationWindowExt, AdwDialogExt};
 use envy::domain::{
     codec::decode,
+    compare::duplicate_occurrence_counts,
     document::{EnvDocument, EnvNode, NodeId, NodeKind},
     error::NodeKindTag,
     redact::Redacted,
@@ -75,6 +76,8 @@ impl RowKind {
 pub(crate) struct RowModel {
     pub(crate) id: NodeId,
     pub(crate) kind: RowKind,
+    /// Live occurrences of this row's key, or 0 when the key is unique.
+    pub(crate) duplicate_count: usize,
 }
 
 impl RowModel {
@@ -85,6 +88,7 @@ impl RowModel {
 
 /// Builds the row models for every live node, in document order.
 pub(crate) fn rows(document: &EnvDocument) -> Vec<RowModel> {
+    let duplicates = duplicate_occurrence_counts(document);
     document
         .nodes()
         .iter()
@@ -92,6 +96,7 @@ pub(crate) fn rows(document: &EnvDocument) -> Vec<RowModel> {
         .map(|node| RowModel {
             id: node.id(),
             kind: row_kind(document, node),
+            duplicate_count: duplicates.get(&node.id()).copied().unwrap_or(0),
         })
         .collect()
 }
@@ -107,6 +112,20 @@ pub(crate) fn variable_count(document: &EnvDocument) -> usize {
         .iter()
         .filter(|node| !node.is_removed() && matches!(node.kind(), NodeKind::Assignment(_)))
         .count()
+}
+
+/// Counts the distinct keys that appear more than once across `row_models`.
+/// Counting once here keeps the summary independent of row recycling.
+fn duplicate_key_count(row_models: &[RowModel]) -> usize {
+    row_models
+        .iter()
+        .filter(|row| row.duplicate_count >= 2)
+        .filter_map(|row| match &row.kind {
+            RowKind::Assignment(assignment) => Some(assignment.key.expose().as_str()),
+            _ => None,
+        })
+        .collect::<HashSet<_>>()
+        .len()
 }
 
 fn row_kind(document: &EnvDocument, node: &EnvNode) -> RowKind {
@@ -191,6 +210,8 @@ mod imp {
         pub(super) root_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub(super) counter_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) duplicate_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) status_icon: TemplateChild<gtk::Image>,
         #[template_child]
@@ -639,9 +660,15 @@ impl EditorView {
         let had_focus = self.list_focus().is_some();
         let focused_id = self.focused_row().and_then(|row| row.id());
         let selected = self.selected_id();
+        // Only values change here, so the key's occurrence count and the summary stay valid.
+        let mut duplicate_count = 0;
+        if let Some(item) = store.item(position).and_downcast::<RowItem>() {
+            item.with_model(|model| duplicate_count = model.duplicate_count);
+        }
         let updated = RowItem::from_model(&RowModel {
             id: edited_id,
             kind: row_kind(document, node),
+            duplicate_count,
         });
         store.splice(position, 1, &[updated]);
         self.select_visible(selected);
@@ -771,6 +798,11 @@ impl EditorView {
                 row.focus_field();
             }
         });
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_duplicate_label(&self) -> &gtk::Label {
+        &self.imp().duplicate_label
     }
 
     #[cfg(test)]
@@ -919,11 +951,28 @@ impl EditorView {
         self.imp()
             .counter_label
             .set_text(&format!("{}: {count}", gettext("Variables")));
+        self.update_duplicate_summary(duplicate_key_count(row_models));
 
         let items: Vec<RowItem> = row_models.iter().map(RowItem::from_model).collect();
         if let Some(store) = self.imp().store.borrow().as_ref() {
             store.splice(0, store.n_items(), &items);
         }
+    }
+
+    fn update_duplicate_summary(&self, count: usize) {
+        let label = &*self.imp().duplicate_label;
+        if count == 0 {
+            label.set_text("");
+            label.set_visible(false);
+            return;
+        }
+        let summary = if count == 1 {
+            gettext("1 key is defined more than once").to_owned()
+        } else {
+            format!("{count} {}", gettext("keys are defined more than once"))
+        };
+        label.set_text(&summary);
+        label.set_visible(true);
     }
 
     fn show_page(&self, name: &str) {
@@ -1115,6 +1164,27 @@ mod tests {
             .count();
         assert!(repeated == 3);
         assert!(variable_count(&document) == 4);
+    }
+
+    #[test]
+    fn duplicate_rows_expose_their_live_occurrence_counts() {
+        let bytes =
+            fs::read(fixture_dir().join("duplicate-keys.env")).expect("fixture is readable");
+        let document = parse(bytes).expect("fixture is valid UTF-8");
+        let models = rows(&document);
+
+        let counted: Vec<usize> = models
+            .iter()
+            .filter(|row| row.duplicate_count >= 2)
+            .map(|row| row.duplicate_count)
+            .collect();
+        assert!(counted == [3, 3, 3]);
+        assert!(duplicate_key_count(&models) == 1);
+        let unique = models
+            .iter()
+            .find(|row| matches!(&row.kind, RowKind::Assignment(a) if a.key.expose() == "B"))
+            .expect("unique assignment");
+        assert!(unique.duplicate_count == 0);
     }
 
     #[test]

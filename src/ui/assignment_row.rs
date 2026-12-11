@@ -38,6 +38,7 @@ mod imp {
         pub(super) id: Cell<Option<NodeId>>,
         pub(super) generation: Cell<u64>,
         pub(super) default_hidden: Cell<bool>,
+        pub(super) duplicate_count: Cell<usize>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         pub(super) multiline: std::cell::OnceCell<MultilineEditor>,
         #[template_child]
@@ -50,6 +51,8 @@ mod imp {
         pub(super) title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) status_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) duplicate_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub(super) copy_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -173,6 +176,9 @@ impl EditorRow {
     pub(super) fn unbind(&self) {
         self.imp().id.set(None);
         self.imp().value.replace(None);
+        self.imp().duplicate_count.set(0);
+        self.imp().duplicate_label.set_visible(false);
+        self.imp().duplicate_label.set_text("");
         self.imp().entry_row.set_editable(false);
         self.imp().entry_row.set_show_apply_button(false);
         self.imp().entry_row.set_text("");
@@ -188,6 +194,8 @@ impl EditorRow {
     pub(crate) fn bind_model(&self, model: &RowModel, editor: &EditorView) {
         self.unbind();
         self.imp().id.set(Some(model.id));
+        // The mask reads the count to build the row description, so it must be set first.
+        self.imp().duplicate_count.set(model.duplicate_count);
         self.imp().generation.set(editor.generation());
         self.imp()
             .delete_button
@@ -220,6 +228,31 @@ impl EditorRow {
                 };
                 self.show_text(preview.expose(), &status);
             }
+        }
+        self.set_duplicate(model.duplicate_count);
+    }
+
+    fn set_duplicate(&self, count: usize) {
+        let imp = self.imp();
+        let label = &*imp.duplicate_label;
+        if count < 2 {
+            label.set_text("");
+            label.set_visible(false);
+        } else {
+            label.set_text(&format!("{} ×{count}", gettext("Duplicate")));
+            label.set_visible(true);
+        }
+        if !imp.reveal_button.is_visible() {
+            self.set_description(row_description(count, false));
+        }
+    }
+
+    fn set_description(&self, description: Option<String>) {
+        match description {
+            Some(text) => {
+                self.update_property(&[gtk::accessible::Property::Description(&text)]);
+            }
+            None => self.reset_property(gtk::AccessibleProperty::Description),
         }
     }
 
@@ -304,13 +337,7 @@ impl EditorRow {
             .update_property(&[gtk::accessible::Property::Label(label)]);
         imp.reveal_button.set_visible(true);
 
-        if is_hidden {
-            self.update_property(&[gtk::accessible::Property::Description(gettext(
-                "Hidden value",
-            ))]);
-        } else {
-            self.reset_property(gtk::AccessibleProperty::Description);
-        }
+        self.set_description(row_description(imp.duplicate_count.get(), is_hidden));
         if imp.text_box.get_visible() {
             imp.status_label.set_text(gettext(if is_hidden {
                 "Hidden value"
@@ -510,6 +537,11 @@ impl EditorRow {
     }
 
     #[cfg(test)]
+    pub(super) fn test_duplicate_label(&self) -> &gtk::Label {
+        &self.imp().duplicate_label
+    }
+
+    #[cfg(test)]
     pub(super) fn test_reveal_button(&self) -> &gtk::Button {
         &self.imp().reveal_button
     }
@@ -600,6 +632,19 @@ pub(super) fn gtk_safe(text: &str) -> Cow<'_, str> {
         safe.push('…');
     }
     Cow::Owned(safe)
+}
+
+fn row_description(duplicate_count: usize, is_hidden: bool) -> Option<String> {
+    let duplicate = (duplicate_count >= 2).then(|| {
+        format!(
+            "{}, {duplicate_count} {}",
+            gettext("Duplicate key"),
+            gettext("occurrences")
+        )
+    });
+    let hidden = is_hidden.then(|| gettext("Hidden value").to_owned());
+    let parts: Vec<String> = duplicate.into_iter().chain(hidden).collect();
+    (!parts.is_empty()).then(|| parts.join(". "))
 }
 
 pub(super) fn describe_read_only(widget: &impl IsA<gtk::Accessible>) {

@@ -32,6 +32,10 @@ mod workspace_sidebar;
 #[path = "workspace_sidebar_test.rs"]
 mod workspace_sidebar_test;
 
+#[cfg(test)]
+#[path = "duplicate_keys_test.rs"]
+mod duplicate_keys_test;
+
 #[path = "workspace_view.rs"]
 mod workspace_view;
 
@@ -274,6 +278,7 @@ mod tests {
         check_welcome();
         check_workspace_actions();
         workspace_sidebar_test::check_workspace_sidebar();
+        duplicate_keys_test::check_duplicate_keys();
         check_situation_a();
         check_situation_d();
         check_chosen_symlink_target();

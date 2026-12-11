@@ -72,6 +72,19 @@ pub fn duplicate_keys(doc: &EnvDocument) -> Vec<DuplicateKey> {
         .collect()
 }
 
+/// Maps every node whose key appears more than once to that key's live
+/// occurrence count. Unique keys are absent.
+pub fn duplicate_occurrence_counts(doc: &EnvDocument) -> HashMap<NodeId, usize> {
+    let mut counts = HashMap::new();
+    for duplicate in duplicate_keys(doc) {
+        let count = duplicate.count();
+        for id in duplicate.ids() {
+            counts.insert(*id, count);
+        }
+    }
+    counts
+}
+
 /// A key and how many live occurrences it has on each side of a comparison.
 // Derived Debug is safe because the key is wrapped in Redacted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -463,6 +476,38 @@ mod tests {
         let source = format!("{SENTINEL}_K=1\n{SENTINEL}_K=2\n");
         let output = format!("{:#?}", duplicate_keys(&doc(&source)));
         assert!(!output.contains(SENTINEL));
+    }
+
+    #[test]
+    fn duplicate_occurrence_counts_cover_every_live_occurrence() {
+        let document = doc("A=1\nB=2\nA=3\nA=4\nC=5\n");
+        let ids = assignment_ids(&document);
+
+        let counts = duplicate_occurrence_counts(&document);
+
+        assert!(counts.len() == 3);
+        assert!(counts.get(&ids[0]) == Some(&3));
+        assert!(counts.get(&ids[2]) == Some(&3));
+        assert!(counts.get(&ids[3]) == Some(&3));
+        assert!(!counts.contains_key(&ids[1]));
+        assert!(!counts.contains_key(&ids[4]));
+    }
+
+    #[test]
+    fn duplicate_occurrence_counts_skip_removed_nodes() {
+        let mut document = doc("A=1\nA=2\n");
+        let ids = assignment_ids(&document);
+        document.node_mut(ids[1]).unwrap().set_removed(true);
+
+        let counts = duplicate_occurrence_counts(&document);
+
+        assert!(counts.is_empty());
+    }
+
+    #[test]
+    fn duplicate_occurrence_counts_are_empty_without_duplicates() {
+        assert!(duplicate_occurrence_counts(&doc("")).is_empty());
+        assert!(duplicate_occurrence_counts(&doc("A=1\nB=2\n# A=3\n")).is_empty());
     }
 
     #[test]
