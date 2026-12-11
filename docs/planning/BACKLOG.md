@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-07:** 65 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 67 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1847,15 +1847,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059, ENV-T036, ENV-T035 |
 | Bloquea a | ENV-T063, ENV-T065, ENV-T082 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, src/services/document_service.rs |
 
 **Descripción.** Seleccionar un archivo abre o reutiliza su DocumentSession por URI, mantiene en memoria las sesiones modificadas al cambiar de archivo y es coherente con ventanas de Quick Edit que tengan el mismo archivo.
 
 **Criterios de aceptación**
-- [ ] Cambiar de archivo con cambios sin guardar no los pierde.
-- [ ] El mismo archivo no tiene dos sesiones divergentes.
+- [x] Cambiar de archivo con cambios sin guardar no los pierde.
+- [x] El mismo archivo no tiene dos sesiones divergentes.
 
 **Pruebas:** Prueba manual; tests del registro de sesiones.
 
@@ -2004,15 +2004,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T020, ENV-T036 |
 | Bloquea a | ENV-T063 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/assignment_row.rs, src/ui/editor.rs |
 
 **Descripción.** Distintivo Duplicada ×n en cada ocurrencia (texto, no solo color) y resumen en el editor; sin indicar cuál prevalece.
 
 **Criterios de aceptación**
-- [ ] duplicate-keys.env muestra el recuento en cada ocurrencia.
-- [ ] El aviso es accesible por lector de pantalla.
+- [x] duplicate-keys.env muestra el recuento en cada ocurrencia.
+- [x] El aviso es accesible por lector de pantalla.
 
 **Pruebas:** Prueba manual.
 
