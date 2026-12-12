@@ -2213,7 +2213,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T046, ENV-T047, ENV-T052, ENV-T045 |
 | Bloquea a | ENV-T073 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/application.rs, src/ui/window.rs |
 
@@ -2224,6 +2224,27 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Ctrl+C en un campo copia la selección del campo, no el documento.
 
 **Pruebas:** Guion manual de atajos.
+
+**Heredado de ENV-T072 (2026-12-11), para ENV-T073 y ENV-T074:**
+- **Estructura:** los atajos de PRD §7.4 son GAction con acelerador en `src/application.rs`. Las acciones nuevas están en `src/ui/window_shortcuts.rs`:
+  - `win.search` (Ctrl+F) y `win.add-variable` (Ctrl+N) actúan sobre el `EditorView` visible y se desactivan sin documento editable;
+  - `win.refresh-workspace` (Ctrl+R, F5) solo funciona con el Workspace visible;
+  - `win.navigate-back` (Alt+Left) solo funciona con la vista colapsada mostrando el editor.
+- **Barra lateral:** las flechas pliegan y despliegan grupos (en RTL se invierten). Izquierda sobre un hijo lleva al grupo padre. Esc no vuelve atrás: `pop-on-escape` se desactiva en la vista colapsada (libadwaita ≥ 1.6), y Esc queda para la búsqueda, los borradores y los diálogos.
+- **Bloqueo modal:** `has_modal_shortcut_block()` (diálogo visible, selector de archivo o de destino, o Agregar variable abriéndose) desactiva las acciones y rechaza cerrar la ventana y `app.quit`.
+  - **libadwaita 1.5:** un diálogo sigue siendo `visible_dialog` mientras se cierra. Lo que se ejecuta justo después de responder a un diálogo **no** debe comprobar este bloqueo, o se rechaza en silencio. Ya pasó con aplicar el pegado y se corrigió (`current_paste_session` solo mira el selector de destino).
+  - **Cerrar con un diálogo abierto (QA P2):** Ctrl+W o Alt+F4 con un diálogo abierto lo descarta (o no hace nada en 1.5) y la ventana sigue abierta. Con el selector de archivos abierto, el cierre se ignora sin aviso. Ctrl+Q con la ventana activa bloqueada no hace nada.
+- **Borradores:** escribir en la búsqueda descarta el borrador abierto con el aviso habitual, porque el filtrado recicla filas. Ctrl+F, Ctrl+N y cancelar Agregar variable conservan el borrador, y aceptar Agregar variable confirma antes un borrador válido.
+- **Pruebas:**
+  - Las comprobaciones GTK están en `src/ui/shortcuts_test.rs`; el guion manual, en `docs/testing/SHORTCUTS.md`.
+  - Varias pruebas antiguas respondían a un diálogo mientras se animaba al abrirse, y en libadwaita 1.5 ese diálogo no se cierra nunca. Ahora todas esperan 500 ms; las pruebas nuevas deben hacer lo mismo.
+  - Ese mismo límite afecta a un usuario real que responda en ese instante: el diálogo puede quedarse abierto con la acción ya aplicada.
+- **Sin probar:**
+  - aceleradores reales en un compositor;
+  - Esc en la vista colapsada con libadwaita ≥ 1.6;
+  - flechas en un locale RTL real;
+  - selectores nativos (portal);
+  - salir con un diálogo abierto en una ventana que no es la activa (puede apilar el diálogo de cierre sobre la vista previa de pegado, como el patrón ya existente de conflicto y revisar).
 
 <a id="env-t073"></a>
 #### ENV-T073 — Auditar accesibilidad y HIG y corregir hallazgos
