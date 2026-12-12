@@ -2005,7 +2005,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T024, ENV-T059, ENV-T055 |
 | Bloquea a | ENV-T063, ENV-T073 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, src/ui/editor.rs, src/infrastructure/project_store.rs |
 
@@ -2029,7 +2029,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T023, ENV-T045, ENV-T060 |
 | Bloquea a | ENV-T063, ENV-T073 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/editor.rs (panel de comparación), src/services/environment_service.rs |
 
@@ -2391,7 +2391,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T054, ENV-T033 |
 | Bloquea a | ENV-T081, ENV-T082, ENV-T084 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, Security Reviewer |
 | Entregables / archivos | packaging/flatpak/`APP_ID`.json o .yml, cargo-sources.json |
 
@@ -2402,6 +2402,13 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Cada permiso de finish-args está justificado por escrito.
 
 **Pruebas:** Build local; arranque y Quick Edit básico dentro del sandbox.
+
+**Heredado de ENV-T077 (2026-12-11), para ENV-T078, ENV-T081, ENV-T082 y ENV-T084:**
+- **Estructura:** el manifiesto está en `packaging/flatpak/io.github.oscar503sv.Envy.json` (GNOME 51, rust-stable 26.08, finish-args exactos de D-19). Las fuentes Cargo sin red están en `packaging/flatpak/cargo-sources.json`. Se regeneran con `scripts/update-cargo-sources.sh`, que fija el commit y el SHA-256 del generador. `scripts/check-cargo-sources.py` comprueba en CI (job `supply-chain`) que coinciden con `Cargo.lock`. La justificación de cada permiso está en `packaging/flatpak/README.md`.
+- **ENV-T078/T079:** el manifiesto solo instala `/app/bin/envy`. Hay que añadir los pasos de instalación del `.desktop`, el metainfo y los iconos, y pasar `flatpak-builder-lint`.
+- **ENV-T084:** la fuente es `type: dir` (`../..`), que Flathub no acepta. Debe pasar a un tag o archivo con checksum. Revisar entonces si conviene GNOME 52. El generador escribe `cargo/config`, que Cargo 1.98 marca como obsoleto frente a `config.toml`; funciona. Las dependencias de pip del script van por rangos, sin hashes; la comprobación de CI compensa.
+- **ENV-T082:** en Quick Edit sale un aviso de Adwaita: `AdwEntryRow` colocado dentro de un `GtkBox` en lugar de un `GtkListBox`. Es anterior a esta tarea; revisarlo (o en ENV-T073). `timeout … flatpak run` deja la app viva dentro del sandbox: hay que cerrarla con `flatpak kill io.github.oscar503sv.Envy`, o la siguiente ejecución solo activa la instancia existente.
+- **Seguridad (PASS WITH CAVEATS):** se corrigieron F1 (`fetch` sin `--locked`), F2 (generador sin checksum; ahora con SHA-256 y comprobación en CI), F3 (lista `skip` ampliada con `.env`, `.claude` y `.cache`) y F4 (descripción de `--share=ipc`).
 
 <a id="env-t078"></a>
 #### ENV-T078 — Crear el desktop entry, los metadatos AppStream y el esquema de ajustes
