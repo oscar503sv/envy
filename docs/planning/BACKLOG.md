@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 73 de 88 tareas en `Done`: S01–S11 completos y ENV-T064, ENV-T065 y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 74 de 88 tareas en `Done`: S01–S11 completos y ENV-T063, ENV-T064, ENV-T065 y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1979,15 +1979,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T058, ENV-T060, ENV-T061, ENV-T062, ENV-T064, ENV-T065, ENV-T066 |
 | Bloquea a | ENV-T075, ENV-T080 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/; registro de defectos |
 
 **Descripción.** Tiempo reservado para integración: ejecutar las Situaciones B, C y E en nativo, corregir defectos y dejar la suite en verde.
 
 **Criterios de aceptación**
-- [ ] Situaciones B, C y E completadas sin navegar manualmente por el sistema de archivos.
-- [ ] Defectos P0 abiertos = 0.
+- [x] Situaciones B, C y E completadas sin navegar manualmente por el sistema de archivos.
+- [x] Defectos P0 abiertos = 0.
 
 **Pruebas:** Suite automática completa + guion manual de Workspace.
 
