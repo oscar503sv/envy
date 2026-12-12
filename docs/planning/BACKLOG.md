@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 78 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079 y ENV-T080 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 79 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079, ENV-T080 y ENV-T081 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2529,15 +2529,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T077, ENV-T034, ENV-T078 |
 | Bloquea a | ENV-T083 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/*.desktop, data/mime (si aplica), README (sección CLI) |
 
 **Descripción.** Asociación MIME según D-20 sin reclamar text/plain genérico; verificación de Abrir con desde el gestor de archivos en nativo y Flatpak; documentación del flujo CLI soportado en Flatpak.
 
 **Criterios de aceptación**
-- [ ] Abrir un .env desde el gestor de archivos lanza Envy en ambos modos o la limitación queda documentada.
-- [ ] Envy no aparece como editor por defecto de todos los archivos de texto.
+- [x] Abrir un .env desde el gestor de archivos lanza Envy en ambos modos o la limitación queda documentada.
+- [x] Envy no aparece como editor por defecto de todos los archivos de texto.
 
 **Pruebas:** Prueba manual en GNOME Files.
 
