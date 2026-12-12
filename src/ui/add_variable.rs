@@ -156,6 +156,7 @@ fn entry(name: &str) -> gtk::Entry {
     let entry = gtk::Entry::new();
     entry.set_widget_name(name);
     entry.set_hexpand(true);
+    entry.set_width_chars(0);
     entry.set_enable_undo(false);
     entry
 }
@@ -167,6 +168,7 @@ fn feedback(name: &str, css_class: &str, text: &str) -> gtk::Label {
     label.set_widget_name(name);
     label.set_xalign(0.0);
     label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_visible(false);
     label.set_accessible_role(gtk::AccessibleRole::Alert);
     label.add_css_class(css_class);

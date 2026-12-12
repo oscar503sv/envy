@@ -151,16 +151,24 @@ impl Window {
         self.refresh_save_actions(session);
         let is_deferred = self.has_deferred_save() || self.imp().is_close_save_waiting.get();
 
+        let name = session
+            .and_then(|session| gio::File::for_uri(session.resource().uri()).basename())
+            .map(|name| {
+                super::workspace_sidebar::isolated_name(&glib::filename_display_name(&name))
+            });
+        if self.is_workspace_visible() {
+            let title = name.as_deref().unwrap_or_else(|| gettext("Envy"));
+            self.set_workspace_document_title(title);
+            self.set_title(Some(title));
+        } else if let Some(name) = &name {
+            self.set_title(Some(name));
+        }
+
         let label = &self.imp().save_status;
         let Some(session) = session else {
             label.set_visible(false);
             return;
         };
-        let file = gio::File::for_uri(session.resource().uri());
-        if let Some(path) = file.path() {
-            self.set_title(Some(&glib::filename_display_basename(path)));
-        }
-
         let message = match (
             session.is_saving() || is_deferred,
             session.has_unverified_permissions(),

@@ -22,14 +22,16 @@
   </menu>
   <template class="EnvyWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Envy</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
     <property name="default-width">720</property>
     <property name="default-height">480</property>
     <property name="content">
       <object class="AdwToastOverlay" id="toast_overlay">
         <property name="child">
-          <object class="AdwToolbarView">
+          <object class="AdwToolbarView" id="window_toolbar">
             <child type="top">
-              <object class="AdwHeaderBar">
+              <object class="AdwHeaderBar" id="window_header">
                 <child type="start">
                   <object class="GtkButton">
                     <property name="label" translatable="yes">Save</property>
@@ -37,7 +39,7 @@
                   </object>
                 </child>
                 <child type="end">
-                  <object class="GtkMenuButton">
+                  <object class="GtkMenuButton" id="window_document_menu">
                     <property name="icon-name">open-menu-symbolic</property>
                     <property name="tooltip-text" translatable="yes">Document actions</property>
                     <property name="menu-model">document_menu</property>
@@ -46,18 +48,24 @@
               </object>
             </child>
             <child type="top">
-              <object class="GtkLabel" id="save_status">
-                <property name="visible">False</property>
-                <property name="wrap">True</property>
-                <property name="margin-top">6</property>
-                <property name="margin-bottom">6</property>
-                <property name="margin-start">12</property>
-                <property name="margin-end">12</property>
-              </object>
-            </child>
-            <child type="top">
-              <object class="AdwBanner" id="banner">
-                <property name="revealed">False</property>
+              <object class="GtkBox" id="document_status">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="GtkLabel" id="save_status">
+                    <property name="visible">False</property>
+                    <property name="wrap">True</property>
+                    <property name="wrap-mode">word-char</property>
+                    <property name="margin-top">6</property>
+                    <property name="margin-bottom">6</property>
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwBanner" id="banner">
+                    <property name="revealed">False</property>
+                  </object>
+                </child>
               </object>
             </child>
             <property name="content">

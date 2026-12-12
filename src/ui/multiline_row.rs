@@ -69,6 +69,7 @@ impl MultilineEditor {
         area.append(&apply);
 
         let revealer = gtk::Revealer::builder()
+            .visible(false)
             .transition_type(gtk::RevealerTransitionType::None)
             .child(&area)
             .build();
@@ -194,8 +195,11 @@ impl MultilineEditor {
         self.title.set_text(summary);
         self.toggle
             .update_property(&[gtk::accessible::Property::Label(summary)]);
-        self.toggle
-            .set_tooltip_text(is_hidden.then(|| gettext("Show the value to edit it")));
+        self.toggle.set_tooltip_text(Some(if is_hidden {
+            gettext("Show the value to edit it")
+        } else {
+            summary
+        }));
         let can_expand = !is_hidden && self.value.borrow().is_some();
         self.toggle.set_sensitive(can_expand);
         self.arrow.set_visible(can_expand);
@@ -208,6 +212,7 @@ impl MultilineEditor {
 
     fn show_expanded(&self, is_expanded: bool) {
         self.revealer.set_reveal_child(is_expanded);
+        self.revealer.set_visible(is_expanded);
         if is_expanded {
             if let Some(value) = self.value.borrow().as_ref() {
                 self.set_text(&gtk_safe(value.expose()));

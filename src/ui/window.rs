@@ -50,6 +50,10 @@ mod workspace_sessions_test;
 #[path = "workspace_restore_test.rs"]
 mod workspace_restore_test;
 
+#[cfg(test)]
+#[path = "workspace_narrow_test.rs"]
+mod workspace_narrow_test;
+
 #[path = "workspace_close.rs"]
 mod workspace_close;
 
@@ -65,6 +69,14 @@ mod imp {
     #[derive(Default, CompositeTemplate)]
     #[template(resource = "/io/github/oscar503sv/Envy/ui/window.ui")]
     pub struct Window {
+        #[template_child]
+        pub(super) window_toolbar: TemplateChild<adw::ToolbarView>,
+        #[template_child]
+        pub(super) window_header: TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub(super) window_document_menu: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub(super) document_status: TemplateChild<gtk::Box>,
         #[template_child]
         pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
@@ -298,6 +310,8 @@ mod tests {
         workspace_sidebar_test::check_workspace_sidebar();
         duplicate_keys_test::check_duplicate_keys();
         workspace_restore_test::check_workspace_restore();
+        workspace_narrow_test::check_workspace_narrow();
+        workspace_narrow_test::check_workspace_narrow_extras();
         workspace_sessions_test::check_workspace_sessions();
         check_situation_a();
         check_situation_d();

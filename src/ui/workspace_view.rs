@@ -94,7 +94,8 @@ impl Window {
 
     pub(crate) fn install_workspace_page(&self) {
         let weak = self.downgrade();
-        let page = WorkspacePage::new(move |row| {
+        let menu = self.imp().window_document_menu.menu_model();
+        let mut page = WorkspacePage::new(menu.as_ref(), move |row| {
             let Some(window) = weak.upgrade() else {
                 return;
             };
@@ -108,10 +109,22 @@ impl Window {
                 window.open_workspace_file(&uri);
             }
         });
-        let mut page = page;
+        let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            600.0,
+            adw::LengthUnit::Sp,
+        ));
+        breakpoint.add_setters(&[(&page.split, "collapsed", true)]);
+        self.add_breakpoint(breakpoint);
         page.show_loading();
         self.stack().add_named(&page.split, Some(PAGE));
         self.imp().workspace_page.replace(Some(page));
+        let weak = self.downgrade();
+        self.stack().connect_visible_child_name_notify(move |_| {
+            if let Some(window) = weak.upgrade() {
+                window.place_document_status();
+            }
+        });
 
         let weak = self.downgrade();
         install_refresh_action(self, move || {
@@ -137,6 +150,36 @@ impl Window {
             window.imp().workspace_monitor.take();
         });
         self.refresh_listing();
+    }
+
+    fn place_document_status(&self) {
+        let imp = self.imp();
+        let page = imp.workspace_page.borrow();
+        let Some(page) = page.as_ref() else {
+            return;
+        };
+        let is_workspace = self.is_workspace_visible();
+        imp.window_header.set_visible(!is_workspace);
+        // Move the widgets together so their state and signal handlers follow the document.
+        if is_workspace {
+            if !imp.document_status.is_ancestor(&*imp.window_toolbar) {
+                return;
+            }
+            imp.window_toolbar.remove(&*imp.document_status);
+            page.editor_toolbar.add_top_bar(&*imp.document_status);
+            page.focus_initial_action();
+        } else if imp.document_status.is_ancestor(&page.editor_toolbar) {
+            page.editor_toolbar.remove(&*imp.document_status);
+            imp.window_toolbar.add_top_bar(&*imp.document_status);
+        }
+    }
+
+    pub(super) fn set_workspace_document_title(&self, title: &str) {
+        if let Some(page) = self.imp().workspace_page.borrow().as_ref()
+            && let Some(content) = page.split.content()
+        {
+            content.set_title(title);
+        }
     }
 
     pub(crate) fn is_workspace_visible(&self) -> bool {

@@ -182,6 +182,7 @@ impl EditorRow {
         self.imp().entry_row.set_editable(false);
         self.imp().entry_row.set_show_apply_button(false);
         self.imp().entry_row.set_text("");
+        self.imp().entry_row.set_tooltip_text(None);
         self.imp().copy_button.set_visible(false);
         self.imp().delete_button.set_visible(false);
         self.imp().reveal_button.set_visible(false);
@@ -287,7 +288,9 @@ impl EditorRow {
         let entry = &*self.imp().entry_row;
         self.imp().text_box.set_visible(false);
         entry.set_visible(true);
-        entry.set_title(&gtk_safe(&title));
+        let title = gtk_safe(&title);
+        entry.set_title(&title);
+        entry.set_tooltip_text(Some(&title));
         let is_editable = can_edit_inline(Some(value.expose()), editor.is_read_only());
         entry.set_editable(is_editable);
         self.update_mask(is_hidden);

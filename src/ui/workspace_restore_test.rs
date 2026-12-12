@@ -109,6 +109,14 @@ pub(super) fn check_workspace_restore() {
         .expect("Workspace page")
         .list();
     assert!(
+        window
+            .imp()
+            .workspace_page
+            .borrow()
+            .as_ref()
+            .is_some_and(|page| { page.split.is_collapsed() && page.split.shows_content() })
+    );
+    assert!(
         list.selected_row().as_ref()
             == row(&window, second_title)
                 .as_ref()
@@ -139,6 +147,14 @@ pub(super) fn check_workspace_restore() {
         .as_ref()
         .expect("Workspace page")
         .list();
+    assert!(
+        window
+            .imp()
+            .workspace_page
+            .borrow()
+            .as_ref()
+            .is_some_and(|page| { page.split.is_collapsed() && !page.split.shows_content() })
+    );
     assert!(list.selected_row().is_none());
     assert!(window.session().is_none());
     window.destroy();
@@ -195,6 +211,7 @@ fn launch(
     )));
     app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
     assert!(app.register(gio::Cancellable::NONE).is_ok());
+    app.connect_window_added(|_, window| window.set_default_size(360, 480));
     app.activate();
     let Some(window) = app
         .windows()

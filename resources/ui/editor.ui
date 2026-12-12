@@ -18,6 +18,7 @@
         <child>
           <object class="GtkLabel" id="status_label">
             <property name="wrap">True</property>
+            <property name="wrap-mode">word-char</property>
             <property name="xalign">0</property>
           </object>
         </child>
@@ -45,6 +46,7 @@
                         <property name="margin-bottom">6</property>
                         <child>
                           <object class="GtkSearchEntry" id="search_entry">
+                            <property name="width-chars">0</property>
                             <property name="hexpand">True</property>
                             <property name="placeholder-text" translatable="yes">Search variables by key</property>
                             <accessibility>
@@ -55,6 +57,8 @@
                         </child>
                         <child>
                           <object class="GtkLabel" id="search_counter">
+                            <property name="wrap">True</property>
+                            <property name="wrap-mode">word-char</property>
                             <property name="visible">False</property>
                             <property name="xalign">0</property>
                             <style>
@@ -84,6 +88,8 @@
                 </child>
                 <child>
                   <object class="GtkLabel" id="counter_label">
+                    <property name="wrap">True</property>
+                    <property name="wrap-mode">word-char</property>
                     <property name="xalign">0</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">12</property>

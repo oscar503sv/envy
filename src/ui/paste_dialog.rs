@@ -244,7 +244,21 @@ impl ChoiceControls {
             .model(&options.labels)
             .selected(0)
             .build();
-        control.set_halign(gtk::Align::Start);
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(|_, item| {
+            if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+                item.set_child(Some(&label("")));
+            }
+        });
+        factory.connect_bind(|_, item| {
+            if let Some(item) = item.downcast_ref::<gtk::ListItem>()
+                && let Some(label) = item.child().and_downcast::<gtk::Label>()
+                && let Some(choice) = item.item().and_downcast::<gtk::StringObject>()
+            {
+                label.set_label(&choice.string());
+            }
+        });
+        control.set_factory(Some(&factory));
         control.set_widget_name(&format!("envy-paste-decision-{line}"));
         // Screen readers move between dropdowns without the visual row context.
         let title = gettext("Action for {key}, pasted line {line}")
@@ -395,8 +409,10 @@ impl Preview {
                 gettext("Lines {lines} cannot be read")
             };
             content.append(&label(&warning.replace("{lines}", &lines)));
-            let partial =
-                gtk::CheckButton::with_label(gettext("Insert only the valid assignments"));
+            let partial = gtk::CheckButton::new();
+            let confirmation = gettext("Insert only the valid assignments");
+            partial.set_child(Some(&label(confirmation)));
+            partial.update_property(&[gtk::accessible::Property::Label(confirmation)]);
             partial.set_widget_name("envy-paste-confirm-partial");
             let controls = Rc::clone(&controls);
             partial.connect_toggled(move |partial| {

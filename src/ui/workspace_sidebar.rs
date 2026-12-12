@@ -14,11 +14,14 @@ use super::gettext;
 
 const SELECT_FILE_PAGE: &str = "select-file";
 const EMPTY_PAGE: &str = "no-environment-files";
+pub(super) const FILE_STATUS_PAGE: &str = "file-status";
 
 pub(super) struct WorkspacePage {
     pub(super) split: adw::NavigationSplitView,
     pub(super) content: gtk::Stack,
+    pub(super) editor_toolbar: adw::ToolbarView,
     list: gtk::ListBox,
+    add_project: gtk::Button,
     add_service: gtk::Button,
     rows: Vec<Row>,
     collapsed: HashSet<RowKey>,
@@ -50,7 +53,10 @@ struct Row {
 }
 
 impl WorkspacePage {
-    pub(super) fn new(on_activate: impl Fn(&gtk::ListBoxRow) + 'static) -> Self {
+    pub(super) fn new(
+        document_menu: Option<&gio::MenuModel>,
+        on_activate: impl Fn(&gtk::ListBoxRow) + 'static,
+    ) -> Self {
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .build();
@@ -58,31 +64,33 @@ impl WorkspacePage {
         list.update_property(&[gtk::accessible::Property::Label(gettext("Workspace files"))]);
         list.connect_row_activated(move |_, row| on_activate(row));
 
-        let add = gtk::Button::with_label(gettext("Add Project…"));
-        add.set_action_name(Some("win.add-project"));
-        let tools = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        tools.set_margin_top(6);
-        tools.set_margin_bottom(6);
-        tools.set_margin_start(6);
-        tools.set_margin_end(6);
-        tools.append(&add);
-        let refresh = gtk::Button::from_icon_name("view-refresh-symbolic");
-        refresh.set_action_name(Some("win.refresh-workspace"));
-        refresh.set_tooltip_text(Some(gettext("Refresh")));
-        refresh.update_property(&[gtk::accessible::Property::Label(gettext("Refresh"))]);
-        refresh.add_css_class("flat");
-        refresh.set_hexpand(true);
-        refresh.set_halign(gtk::Align::End);
-        tools.append(&refresh);
+        let sidebar_header = adw::HeaderBar::new();
+        let add = header_button(
+            "list-add-symbolic",
+            gettext("Add Project…"),
+            "win.add-project",
+        );
+        sidebar_header.pack_start(&add);
+        let refresh = header_button(
+            "view-refresh-symbolic",
+            gettext("Refresh"),
+            "win.refresh-workspace",
+        );
+        sidebar_header.pack_end(&refresh);
 
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(&list)
             .build();
-        let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        sidebar.append(&tools);
-        sidebar.append(&scroll);
+        let sidebar = adw::ToolbarView::new();
+        sidebar.add_top_bar(&sidebar_header);
+        let details = gtk::Button::with_label(gettext("View Workspace Details"));
+        details.set_visible(false);
+        let sidebar_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        sidebar_body.append(&scroll);
+        sidebar_body.append(&details);
+        sidebar.set_content(Some(&sidebar_body));
 
         let content = gtk::Stack::new();
         let placeholder = adw::StatusPage::builder()
@@ -108,15 +116,98 @@ impl WorkspacePage {
         empty.set_child(Some(&actions));
         content.add_named(&empty, Some(EMPTY_PAGE));
 
+        let editor_header = adw::HeaderBar::new();
+        let save = gtk::Button::with_label(gettext("Save"));
+        save.set_action_name(Some("win.save"));
+        save.set_tooltip_text(Some(gettext("Save")));
+        save.update_property(&[gtk::accessible::Property::Label(gettext("Save"))]);
+        editor_header.pack_start(&save);
+        let menu = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text(gettext("Document actions"))
+            .build();
+        menu.set_menu_model(document_menu);
+        menu.update_property(&[gtk::accessible::Property::Label(gettext(
+            "Document actions",
+        ))]);
+        editor_header.pack_end(&menu);
+
+        let editor_toolbar = adw::ToolbarView::new();
+        editor_toolbar.add_top_bar(&editor_header);
+        editor_toolbar.set_content(Some(&content));
+
+        let sidebar_page = adw::NavigationPage::new(&sidebar, gettext("Workspace"));
+        let editor_page = adw::NavigationPage::new(&editor_toolbar, gettext("Envy"));
         let split = adw::NavigationSplitView::builder()
             .sidebar_width_fraction(0.32)
-            .sidebar(&adw::NavigationPage::new(&sidebar, gettext("Workspace")))
-            .content(&adw::NavigationPage::new(&content, gettext("Editor")))
+            .sidebar(&sidebar_page)
+            .content(&editor_page)
             .build();
+        for (header, property) in [
+            (&sidebar_header, "show-end-title-buttons"),
+            (&editor_header, "show-start-title-buttons"),
+        ] {
+            split
+                .bind_property("collapsed", header, property)
+                .sync_create()
+                .build();
+        }
+
+        let weak_split = split.downgrade();
+        details.connect_clicked(move |_| {
+            if let Some(split) = weak_split.upgrade() {
+                split.set_show_content(true);
+            }
+        });
+        let weak_details = details.downgrade();
+        let weak_content = content.downgrade();
+        split.connect_collapsed_notify(move |split| {
+            if split.is_collapsed() {
+                save.set_icon_name("document-save-symbolic");
+            } else {
+                save.set_label(gettext("Save"));
+            }
+            if let (Some(details), Some(content)) = (weak_details.upgrade(), weak_content.upgrade())
+            {
+                update_details_button(&details, &content, split);
+            }
+        });
+        let weak_split = split.downgrade();
+        content.connect_visible_child_name_notify(move |content| {
+            if let Some(split) = weak_split.upgrade() {
+                update_details_button(&details, content, &split);
+            }
+        });
+
+        let weak_split = split.downgrade();
+        let weak_list = list.downgrade();
+        sidebar_page.connect_shown(move |_| {
+            if weak_split
+                .upgrade()
+                .is_some_and(|split| split.is_collapsed())
+                && let Some(row) = weak_list.upgrade().and_then(|list| list.selected_row())
+            {
+                row.grab_focus();
+            }
+        });
+        let weak_split = split.downgrade();
+        let weak_content = content.downgrade();
+        editor_page.connect_shown(move |_| {
+            if weak_split
+                .upgrade()
+                .is_some_and(|split| split.is_collapsed())
+                && let Some(content) = weak_content.upgrade()
+            {
+                content.child_focus(gtk::DirectionType::TabForward);
+            }
+        });
+
         Self {
             split,
             content,
+            editor_toolbar,
             list,
+            add_project: add,
             add_service,
             rows: Vec::new(),
             collapsed: HashSet::new(),
@@ -124,9 +215,35 @@ impl WorkspacePage {
         }
     }
 
+    pub(super) fn focus_initial_action(&self) {
+        if self.selection.is_none() {
+            self.list.unselect_all();
+        }
+        if self.add_project.is_mapped() {
+            self.add_project.grab_focus();
+            return;
+        }
+        // The page becomes visible before it is mapped, and libadwaita 1.5
+        // drops a focus grab on an unmapped button.
+        let handler = std::rc::Rc::new(std::cell::Cell::new(None));
+        let pending = std::rc::Rc::clone(&handler);
+        let id = self.add_project.connect_map(move |button| {
+            button.grab_focus();
+            if let Some(id) = pending.take() {
+                button.disconnect(id);
+            }
+        });
+        handler.set(Some(id));
+    }
+
     #[cfg(test)]
     pub(super) fn list(&self) -> gtk::ListBox {
         self.list.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn add_project_button(&self) -> gtk::Button {
+        self.add_project.clone()
     }
 
     pub(super) fn render(
@@ -525,6 +642,28 @@ impl WorkspacePage {
     }
 }
 
+fn update_details_button(
+    details: &gtk::Button,
+    content: &gtk::Stack,
+    split: &adw::NavigationSplitView,
+) {
+    details.set_visible(
+        split.is_collapsed()
+            && matches!(
+                content.visible_child_name().as_deref(),
+                Some(SELECT_FILE_PAGE | EMPTY_PAGE | FILE_STATUS_PAGE)
+            ),
+    );
+}
+
+fn header_button(icon: &str, label: &str, action: &str) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(icon);
+    button.set_action_name(Some(action));
+    button.set_tooltip_text(Some(label));
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
 fn make_row(title: &str, depth: i32) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .margin_start(depth * 16)
@@ -535,6 +674,7 @@ fn make_row(title: &str, depth: i32) -> adw::ActionRow {
     row.set_use_underline(false);
     // Names may be long; one line keeps every row the same height.
     row.set_title_lines(1);
+    row.set_subtitle_lines(1);
     row.set_title(title);
     row
 }

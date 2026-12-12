@@ -135,7 +135,7 @@ impl Window {
 
         if !is_restore {
             self.select_workspace_row(uri, None);
-            self.show_workspace_status(gettext("Loading…"), None, None);
+            self.set_workspace_status(gettext("Loading…"), None, None);
         }
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
@@ -278,7 +278,6 @@ impl Window {
     fn show_workspace_document(&self, key: &SessionKey, uri: &str, document: Rc<ExternalState>) {
         self.release_workspace_link();
         self.select_workspace_row(uri, Some(key));
-        self.show_workspace_content();
         if self
             .document()
             .is_none_or(|active| !Rc::ptr_eq(&active, &document))
@@ -286,6 +285,7 @@ impl Window {
             self.show_document_state(Rc::clone(&document));
             self.poll_document(&document);
         }
+        self.show_workspace_content();
         if let (Some(app), Some(state)) = (self.application(), self.workspace_state_writer()) {
             state.record(&app, uri.to_owned());
         }
@@ -356,6 +356,16 @@ impl Window {
         description: Option<&str>,
         button: Option<&gtk::Button>,
     ) {
+        self.set_workspace_status(title, description, button);
+        self.show_workspace_content();
+    }
+
+    fn set_workspace_status(
+        &self,
+        title: &str,
+        description: Option<&str>,
+        button: Option<&gtk::Button>,
+    ) {
         let Some(content) = self.workspace_content() else {
             return;
         };
@@ -364,16 +374,14 @@ impl Window {
         if let Some(editor) = editor {
             editor.bind_session(None);
         }
-        if let Some(previous) = content.child_by_name("file-status") {
+        if let Some(previous) = content.child_by_name(super::workspace_sidebar::FILE_STATUS_PAGE) {
             content.remove(&previous);
         }
         let page = adw::StatusPage::builder().title(title).build();
         page.set_description(description);
         page.set_child(button);
-        content.add_named(&page, Some("file-status"));
-        content.set_visible_child_name("file-status");
-        self.set_title(Some(gettext("Envy")));
-        self.show_workspace_content();
+        content.add_named(&page, Some(super::workspace_sidebar::FILE_STATUS_PAGE));
+        content.set_visible_child_name(super::workspace_sidebar::FILE_STATUS_PAGE);
         self.refresh_status();
     }
 }
