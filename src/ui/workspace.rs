@@ -26,6 +26,7 @@ enum Target {
 impl Window {
     pub(crate) fn attach_workspace(&self, workspace: Arc<ProjectService>) {
         self.imp().workspace.replace(Some(workspace));
+        self.install_environment_label_action();
         self.install_workspace_action("add-project", None, |window, _| window.choose_folder(None));
         self.install_workspace_action(
             "add-service",
@@ -141,10 +142,14 @@ impl Window {
         } else {
             gettext("Project added")
         };
-        self.run_workspace_mutation(success, move |workspace| match project {
-            Some(id) => workspace.add_service(&id, &uri).map(|_| ()),
-            None => workspace.add_project(&uri).map(|_| ()),
-        });
+        self.run_workspace_mutation(
+            success,
+            move |workspace| match project {
+                Some(id) => workspace.add_service(&id, &uri).map(|_| ()),
+                None => workspace.add_project(&uri).map(|_| ()),
+            },
+            |_| {},
+        );
     }
 
     fn prompt_remove(&self, target: Target) {
@@ -159,10 +164,16 @@ impl Window {
             adw::ResponseAppearance::Destructive,
         );
         present_confirmation(self, &dialog, move |window| {
-            window.run_workspace_mutation(success, move |workspace| match target {
-                Target::Project(id) => workspace.remove_project(&id),
-                Target::Service(project, service) => workspace.remove_service(&project, &service),
-            });
+            window.run_workspace_mutation(
+                success,
+                move |workspace| match target {
+                    Target::Project(id) => workspace.remove_project(&id),
+                    Target::Service(project, service) => {
+                        workspace.remove_service(&project, &service)
+                    }
+                },
+                |_| {},
+            );
         });
     }
 
@@ -234,19 +245,24 @@ impl Window {
         });
         present_confirmation(self, &dialog, move |window| {
             let name = entry.text().to_string();
-            window.run_workspace_mutation(success, move |workspace| match target {
-                Target::Project(id) => workspace.rename_project(&id, &name),
-                Target::Service(project, service) => {
-                    workspace.rename_service(&project, &service, &name)
-                }
-            });
+            window.run_workspace_mutation(
+                success,
+                move |workspace| match target {
+                    Target::Project(id) => workspace.rename_project(&id, &name),
+                    Target::Service(project, service) => {
+                        workspace.rename_service(&project, &service, &name)
+                    }
+                },
+                |_| {},
+            );
         });
     }
 
-    fn run_workspace_mutation(
+    pub(super) fn run_workspace_mutation(
         &self,
         success: &'static str,
         operation: impl FnOnce(&ProjectService) -> Result<(), ProjectServiceError> + Send + 'static,
+        on_finished: impl FnOnce(&Self) + 'static,
     ) {
         let Some(workspace) = self.workspace() else {
             return;
@@ -255,23 +271,31 @@ impl Window {
         let app = self.application().map(|app| app.downgrade());
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || operation(&workspace)).await;
-            let message = match result {
-                Ok(Ok(())) => {
-                    if let Some(app) = app.and_then(|app| app.upgrade()) {
-                        for window in app
-                            .windows()
-                            .into_iter()
-                            .filter_map(|window| window.downcast::<Self>().ok())
-                        {
-                            window.refresh_listing();
-                        }
+            let window = weak.upgrade().filter(|window| !window.is_destroyed());
+            if let Some(window) = &window {
+                on_finished(window);
+                window.refresh_environment_labels();
+            }
+            let saved = matches!(result, Ok(Ok(())));
+            if let Some(app) = app.and_then(|app| app.upgrade()) {
+                for window in app
+                    .windows()
+                    .into_iter()
+                    .filter_map(|window| window.downcast::<Self>().ok())
+                {
+                    if saved {
+                        window.refresh_listing();
+                    } else {
+                        window.refresh_environment_labels();
                     }
-                    success
                 }
+            }
+            let message = match result {
+                Ok(Ok(())) => success,
                 Ok(Err(error)) => error_message(error),
                 Err(_) => gettext("The Workspace operation failed."),
             };
-            if let Some(window) = weak.upgrade().filter(|window| !window.is_destroyed()) {
+            if let Some(window) = window {
                 window.toast(message);
             }
         });

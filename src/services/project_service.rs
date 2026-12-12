@@ -10,6 +10,7 @@ use std::{
 
 use crate::domain::{
     display_name::is_spoofing_char,
+    environment::EnvironmentLabel,
     project::{Catalog, Project, Service, is_absolute_uri},
 };
 
@@ -163,6 +164,45 @@ impl ProjectService {
                 project_mut(catalog, project_id)?.services_mut(),
                 |service| service.id() == service_id,
             )
+        })
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.store.is_read_only()
+    }
+
+    pub fn set_environment_label(
+        &self,
+        project_id: &str,
+        file_uri: &str,
+        label: Option<EnvironmentLabel>,
+    ) -> Result<(), ProjectServiceError> {
+        if self.is_read_only() {
+            return Err(ProjectStoreError::ReadOnly.into());
+        }
+        let (folder, name) = file_uri
+            .rsplit_once('/')
+            .filter(|(_, name)| !name.is_empty() && is_absolute_uri(file_uri))
+            .ok_or(ProjectServiceError::InvalidFolder)?;
+        if matches!(name, "." | "..") {
+            return Err(ProjectServiceError::InvalidFolder);
+        }
+        let folder = canonical_uri(folder)?;
+        // Listings always report canonical URIs, so a label stored under
+        // another spelling would never match a row.
+        let file_uri = format!("{folder}/{name}");
+        self.mutate(|catalog| {
+            let project = project_mut(catalog, project_id)?;
+            if !same_folder(project.uri(), &folder)
+                && !project
+                    .services()
+                    .iter()
+                    .any(|service| same_folder(service.uri(), &folder))
+            {
+                return Err(ProjectServiceError::NotFound);
+            }
+            project.set_environment_label(&file_uri, label);
+            Ok(())
         })
     }
 

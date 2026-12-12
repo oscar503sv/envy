@@ -319,6 +319,7 @@ impl Window {
                 {
                     window.stack().set_visible_child_name(welcome::PAGE);
                 }
+                window.refresh_environment_labels();
                 if is_listed {
                     window.restore_workspace();
                 }

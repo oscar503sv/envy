@@ -127,7 +127,11 @@ pub(super) fn check_workspace_narrow() {
     assert!(save.icon_name().as_deref() == Some("document-save-symbolic"));
     assert!(save.tooltip_text().as_deref() == Some(gettext("Save")));
     let menu = find_widget::<gtk::MenuButton>(&editor_header, |_| true).expect("Workspace menu");
-    assert!(menu.menu_model() == window.imp().window_document_menu.menu_model());
+    assert!(
+        menu.menu_model()
+            .and_then(|model| model.item_link(0, gio::MENU_LINK_SECTION))
+            == window.imp().window_document_menu.menu_model()
+    );
     assert!(window.banner().is_ancestor(&content));
     assert!(window.imp().save_status.is_ancestor(&content));
     assert!(GtkWindowExt::focus(&window).is_some_and(|focus| focus.is_ancestor(&content)));
@@ -553,7 +557,7 @@ fn assert_tab_reaches(window: &Window, header: &adw::HeaderBar, actions: &[gtk::
     }));
 }
 
-fn find_widget<T: IsA<gtk::Widget>>(
+pub(super) fn find_widget<T: IsA<gtk::Widget>>(
     root: &impl IsA<gtk::Widget>,
     matches: impl Fn(&T) -> bool,
 ) -> Option<T> {

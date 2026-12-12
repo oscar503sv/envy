@@ -327,6 +327,29 @@ impl Project {
         &self.services
     }
 
+    pub fn environment_label(
+        &self,
+        file_uri: &str,
+    ) -> Option<super::environment::EnvironmentLabel> {
+        self.environment_labels
+            .iter()
+            .find(|label| label.file_uri() == file_uri)
+            .and_then(|label| super::environment::EnvironmentLabel::from_kind(label.kind()))
+    }
+
+    pub(crate) fn set_environment_label(
+        &mut self,
+        file_uri: &str,
+        label: Option<super::environment::EnvironmentLabel>,
+    ) {
+        self.environment_labels
+            .retain(|entry| entry.file_uri() != file_uri);
+        if let Some(label) = label {
+            self.environment_labels
+                .push(FileLabel::new(file_uri, label.kind()));
+        }
+    }
+
     pub fn environment_labels(&self) -> &[FileLabel] {
         &self.environment_labels
     }

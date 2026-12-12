@@ -8,6 +8,11 @@ pub trait ProjectStore: Send + Sync {
     /// Any other failure blocks later saves for this store instance.
     fn load(&self) -> Result<ValidatedCatalog, ProjectStoreError>;
 
+    /// Reports a session-wide write lockout without performing I/O.
+    fn is_read_only(&self) -> bool {
+        false
+    }
+
     /// Replaces the catalog atomically with a private file.
     fn save(&self, catalog: &Catalog) -> Result<(), ProjectStoreError>;
 }

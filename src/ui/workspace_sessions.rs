@@ -284,6 +284,8 @@ impl Window {
         {
             self.show_document_state(Rc::clone(&document));
             self.poll_document(&document);
+        } else {
+            self.refresh_environment_labels();
         }
         self.show_workspace_content();
         if let (Some(app), Some(state)) = (self.application(), self.workspace_state_writer()) {

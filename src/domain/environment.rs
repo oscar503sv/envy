@@ -14,6 +14,28 @@ pub enum EnvironmentLabel {
     Other,
 }
 
+impl EnvironmentLabel {
+    pub const ALL: [Self; 4] = [
+        Self::Development,
+        Self::Staging,
+        Self::Production,
+        Self::Other,
+    ];
+
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Staging => "staging",
+            Self::Production => "production",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn from_kind(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|label| label.kind() == kind)
+    }
+}
+
 /// Infers a label from whole tokens in a bare file name.
 ///
 /// Every non-ASCII-alphanumeric character separates tokens, including path

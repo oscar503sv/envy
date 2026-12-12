@@ -135,9 +135,13 @@ impl ProjectStore for TomlProjectStore {
         result
     }
 
+    fn is_read_only(&self) -> bool {
+        self.state.load(Ordering::Acquire) == READ_ONLY
+    }
+
     fn save(&self, catalog: &Catalog) -> Result<(), ProjectStoreError> {
         self.ensure_loaded()?;
-        if self.state.load(Ordering::Acquire) == READ_ONLY {
+        if self.is_read_only() {
             return Err(ProjectStoreError::ReadOnly);
         }
         // The file may have been edited by hand or by a newer Envy since the

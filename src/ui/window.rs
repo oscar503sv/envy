@@ -22,6 +22,13 @@ mod symlink_notice;
 #[path = "welcome.rs"]
 mod welcome;
 
+#[path = "environment_labels.rs"]
+mod environment_labels;
+
+#[cfg(test)]
+#[path = "environment_labels_test.rs"]
+mod environment_labels_test;
+
 #[path = "workspace.rs"]
 mod workspace;
 
@@ -100,6 +107,7 @@ mod imp {
         pub(super) workspace_state:
             RefCell<Option<Rc<crate::workspace_state::WorkspaceStateWriter>>>,
         pub(super) should_restore_workspace: Cell<bool>,
+        pub(super) is_setting_environment: Cell<bool>,
         pub(super) is_listing: Cell<bool>,
         pub(super) should_relist: Cell<bool>,
         pub(super) listing_cancel: RefCell<Option<envy::services::environment_service::CancelFlag>>,
@@ -206,6 +214,7 @@ impl Window {
         let document = self.document();
         let session = document.as_ref().map(|document| document.session.borrow());
         self.refresh_save_status(session.as_deref());
+        self.update_environment_labels(session.as_deref());
         self.refresh_history_actions(session.as_deref());
         self.refresh_shortcut_actions(session.as_deref());
         self.refresh_copy_actions(session.as_deref());
@@ -318,6 +327,7 @@ mod tests {
         workspace_sidebar_test::check_workspace_sidebar();
         duplicate_keys_test::check_duplicate_keys();
         workspace_restore_test::check_workspace_restore();
+        environment_labels_test::check_environment_labels();
         workspace_narrow_test::check_workspace_narrow();
         workspace_narrow_test::check_workspace_narrow_extras();
         workspace_sessions_test::check_workspace_sessions();

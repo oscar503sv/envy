@@ -2,7 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use adw::prelude::*;
 use envy::{
-    domain::{display_name::is_spoofing_char, project::Project},
+    domain::{
+        display_name::is_spoofing_char,
+        environment::{EnvironmentLabel, infer_from_file_name},
+        project::Project,
+    },
     services::{
         environment_service::{FolderError, FolderListing, ProjectListing},
         session_registry::SessionKey,
@@ -10,7 +14,10 @@ use envy::{
 };
 use gtk::{gio, glib};
 
-use super::gettext;
+use super::{
+    environment_labels::{EnvironmentBadge, fill_environment_menu},
+    gettext,
+};
 
 const SELECT_FILE_PAGE: &str = "select-file";
 const EMPTY_PAGE: &str = "no-environment-files";
@@ -20,6 +27,9 @@ pub(super) struct WorkspacePage {
     pub(super) split: adw::NavigationSplitView,
     pub(super) content: gtk::Stack,
     pub(super) editor_toolbar: adw::ToolbarView,
+    environment_badge: EnvironmentBadge,
+    environment_menu: gio::Menu,
+    environment_menu_state: Option<bool>,
     list: gtk::ListBox,
     add_project: gtk::Button,
     add_service: gtk::Button,
@@ -41,6 +51,9 @@ enum RowKind {
         uri: String,
         key: SessionKey,
         is_symlink: bool,
+        project_id: String,
+        environment: EnvironmentLabel,
+        manual_label: Option<EnvironmentLabel>,
     },
     Notice,
 }
@@ -126,7 +139,13 @@ impl WorkspacePage {
             .icon_name("open-menu-symbolic")
             .tooltip_text(gettext("Document actions"))
             .build();
-        menu.set_menu_model(document_menu);
+        let workspace_menu = gio::Menu::new();
+        let environment_menu = gio::Menu::new();
+        if let Some(document_menu) = document_menu {
+            workspace_menu.append_section(None, document_menu);
+        }
+        workspace_menu.append_section(None, &environment_menu);
+        menu.set_menu_model(Some(&workspace_menu));
         menu.update_property(&[gtk::accessible::Property::Label(gettext(
             "Document actions",
         ))]);
@@ -134,6 +153,9 @@ impl WorkspacePage {
 
         let editor_toolbar = adw::ToolbarView::new();
         editor_toolbar.add_top_bar(&editor_header);
+        let environment_badge = EnvironmentBadge::new();
+        environment_badge.widget.set_visible(false);
+        editor_toolbar.add_top_bar(&environment_badge.widget);
         editor_toolbar.set_content(Some(&content));
 
         let sidebar_page = adw::NavigationPage::new(&sidebar, gettext("Workspace"));
@@ -215,6 +237,9 @@ impl WorkspacePage {
             split,
             content,
             editor_toolbar,
+            environment_badge,
+            environment_menu,
+            environment_menu_state: None,
             list,
             add_project: add,
             add_service,
@@ -362,6 +387,61 @@ impl WorkspacePage {
             .min_by_key(|row_uri| *row_uri != uri)
     }
 
+    pub(super) fn environment_row(
+        &self,
+        uri: &str,
+        key: Option<&SessionKey>,
+    ) -> Option<(&str, &str, EnvironmentLabel, Option<EnvironmentLabel>)> {
+        let selected_uri = self
+            .selection
+            .as_ref()
+            .and_then(|(selected, selected_key)| {
+                (key.is_some() && key == selected_key.as_ref()).then_some(selected.as_str())
+            });
+        self.rows
+            .iter()
+            .filter_map(|row| match &row.kind {
+                RowKind::File {
+                    uri: row_uri,
+                    project_id,
+                    environment,
+                    manual_label,
+                    ..
+                } if row_uri == uri || Some(row_uri.as_str()) == selected_uri => Some((
+                    row,
+                    (
+                        project_id.as_str(),
+                        row_uri.as_str(),
+                        *environment,
+                        *manual_label,
+                    ),
+                )),
+                _ => None,
+            })
+            .min_by_key(|(row, (_, row_uri, _, _))| {
+                (
+                    Some(*row_uri) != selected_uri,
+                    self.list.selected_row().as_ref() != Some(row.widget.upcast_ref()),
+                )
+            })
+            .map(|(_, environment)| environment)
+    }
+
+    pub(super) fn update_environment(
+        &mut self,
+        label: Option<EnvironmentLabel>,
+        menu_state: Option<bool>,
+    ) {
+        if let Some(label) = label {
+            self.environment_badge.set_label(label);
+        }
+        self.environment_badge.widget.set_visible(label.is_some());
+        if menu_state != self.environment_menu_state {
+            self.environment_menu_state = menu_state;
+            fill_environment_menu(&self.environment_menu, menu_state);
+        }
+    }
+
     /// Shown until the first listing arrives, so a slow or hung folder does
     /// not look like an empty Workspace.
     pub(super) fn show_loading(&mut self) {
@@ -494,7 +574,7 @@ impl WorkspacePage {
                 (gettext("Remove Project…"), "win.remove-project"),
             ],
         );
-        self.add_folder(&key, 1, listing.root());
+        self.add_folder(project, &key, 1, listing.root());
         if std::iter::once(listing.root())
             .chain(listing.services().iter().map(|service| service.folder()))
             .all(|folder| {
@@ -527,7 +607,7 @@ impl WorkspacePage {
                 ],
             );
             if let Some(folder) = listing.service(service.id()) {
-                self.add_folder(&service_key, 2, folder);
+                self.add_folder(project, &service_key, 2, folder);
             }
         }
     }
@@ -571,7 +651,13 @@ impl WorkspacePage {
         });
     }
 
-    fn add_folder(&mut self, parent: &RowKey, depth: i32, folder: &FolderListing) {
+    fn add_folder(
+        &mut self,
+        project: &Project,
+        parent: &RowKey,
+        depth: i32,
+        folder: &FolderListing,
+    ) {
         if let Some(error) = folder.error() {
             let message = match error {
                 FolderError::Missing => {
@@ -594,14 +680,23 @@ impl WorkspacePage {
         }
         for file in folder.entries() {
             let uri = file.uri().to_owned();
+            let manual_label = project.environment_label(&uri);
+            let environment = manual_label.unwrap_or_else(|| infer_from_file_name(file.name()));
+            let badge = EnvironmentBadge::new();
+            badge.set_label(environment);
+            let widget = make_row(&isolated_name(file.name()), depth);
+            widget.add_suffix(&badge.widget);
             self.append(Row {
-                widget: make_row(&isolated_name(file.name()), depth),
+                widget,
                 key: Some(RowKey::File(Box::new(parent.clone()), uri.clone())),
                 parent: Some(parent.clone()),
                 kind: RowKind::File {
                     uri,
                     key: file.session_key(),
                     is_symlink: file.is_symlink(),
+                    project_id: project.id().to_owned(),
+                    environment,
+                    manual_label,
                 },
             });
         }
