@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 75 de 88 tareas en `Done`: S01–S12 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 78 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079 y ENV-T080 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2447,15 +2447,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033 |
 | Bloquea a | ENV-T081, ENV-T084 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/`APP_ID`.desktop, data/`APP_ID`.metainfo.xml, data/`APP_ID`.gschema.xml (si aplica) |
 
 **Descripción.** Archivo .desktop, metainfo AppStream (descripción, release 0.1.0, OARS, licencia, capturas) y gschema si D-10 lo requiere; validados con desktop-file-validate y appstreamcli.
 
 **Criterios de aceptación**
-- [ ] desktop-file-validate y appstreamcli validate sin errores.
-- [ ] El app ID coincide en todos los archivos (requiere D-07 cerrada).
+- [x] desktop-file-validate y appstreamcli validate sin errores.
+- [x] El app ID coincide en todos los archivos (requiere D-07 cerrada).
 
 **Pruebas:** Validadores en CI o local.
 
@@ -2471,15 +2471,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | Ninguna |
 | Bloquea a | ENV-T084 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/icons/ |
 
 **Descripción.** Icono SVG escalable y simbólico conforme a la HIG, revisado en tamaños pequeños y grandes y en claro/oscuro.
 
 **Criterios de aceptación**
-- [ ] El icono es legible a 16 px y 128 px.
-- [ ] Cumple los requisitos de icono de Flathub.
+- [x] El icono es legible a 16 px y 128 px.
+- [x] Cumple los requisitos de icono de Flathub.
 
 **Pruebas:** Revisión visual con capturas.
 
@@ -2497,15 +2497,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T063, ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | po/, src/i18n.rs (o equivalente), build |
 
 **Descripción.** Integración de gettext (dependencia sujeta a aprobación), sustitución del helper identidad, POTFILES, generación del .pot y verificación de que no quedan cadenas visibles sin marcar; idiomas incluidos según D-21.
 
 **Criterios de aceptación**
-- [ ] Se genera un .pot con todas las cadenas visibles.
-- [ ] Una traducción de prueba cambia la UI al cambiar de locale.
+- [x] Se genera un .pot con todas las cadenas visibles.
+- [x] Una traducción de prueba cambia la UI al cambiar de locale.
 
 **Pruebas:** Prueba manual con LANGUAGE de prueba; búsqueda de cadenas sin marcar.
 
