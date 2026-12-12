@@ -7,6 +7,7 @@ use super::{
     Rc, Window, close_guard::configure_close_responses, conflict_view::ExternalState, gettext, gio,
     glib, workspace_sidebar::isolated_name,
 };
+use crate::i18n::ngettext;
 
 impl Window {
     pub(super) fn workspace_close_dialog(&self) -> adw::AlertDialog {
@@ -49,11 +50,12 @@ impl Window {
             }
         }
         names.sort_unstable();
-        let summary = if names.len() == 1 {
-            gettext("1 file has unsaved changes.").to_owned()
-        } else {
-            gettext("{} files have unsaved changes.").replacen("{}", &names.len().to_string(), 1)
-        };
+        let summary = ngettext(
+            "{count} file has unsaved changes.",
+            "{count} files have unsaved changes.",
+            names.len(),
+        )
+        .replace("{count}", &names.len().to_string());
         let dialog = adw::AlertDialog::new(Some(gettext("Save changes?")), Some(&summary));
         let list = gtk::Label::builder()
             .label(names.join("\n"))

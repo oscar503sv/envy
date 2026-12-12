@@ -4,7 +4,9 @@ use adw::prelude::*;
 use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gio, glib};
 
-use super::{Arc, Window, gettext, project_temp_dir, tests::drain_until};
+use super::{
+    Arc, Window, gettext, project_temp_dir, tests::drain_until, workspace_narrow_test::find_widget,
+};
 use crate::ui::document_status::tests::edit;
 
 pub(super) fn check_workspace_sidebar() {
@@ -48,6 +50,7 @@ pub(super) fn check_workspace_sidebar() {
         .and_downcast::<Window>()
         .expect("workspace window");
     drain_until(|| window.is_workspace_visible() && !window.imp().is_listing.get());
+    super::accessibility_test::check_icon_buttons(&window);
     let page = window.imp().workspace_page.borrow();
     let list = page.as_ref().expect("workspace page").list();
     drop(page);
@@ -65,6 +68,10 @@ pub(super) fn check_workspace_sidebar() {
     assert!(file_row.title() == format!("\u{2068}.env.<{SENTINEL}&>\u{fffd}\u{2069}"));
     assert!(row_at(1).title() == "\u{2068}.env\u{2069}");
     assert!(row_at(2).subtitle().as_deref() == Some(gettext("Symbolic link")));
+    super::a11y_test_support::check_description(
+        row_at(2).upcast_ref::<gtk::Widget>(),
+        "Environment: Other. Symbolic link",
+    );
     assert!(row_at(6).title() == gettext("Folder access was removed or the folder is missing."));
 
     assert!(project_row.grab_focus());
@@ -80,12 +87,41 @@ pub(super) fn check_workspace_sidebar() {
     assert!(!file_row.is_visible());
 
     list.select_row(Some(&service_row));
+    let menu = |row: &adw::ActionRow| {
+        find_widget::<gtk::MenuButton>(row, |_| true).expect("service actions")
+    };
+    assert!(menu(&service_row).grab_focus());
+    let monitor = window.imp().workspace_monitor.take();
     window.refresh_listing();
     drain_until(|| !window.imp().is_listing.get());
     let service_row = row_at(3);
     let file_row = row_at(4);
     assert!(!file_row.is_visible());
     assert!(list.selected_row().is_some_and(|row| row == service_row));
+    let focused_menu = menu(&service_row);
+    assert!(GtkWindowExt::focus(&window).is_some_and(|focus| {
+        focus == *focused_menu.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&focused_menu)
+    }));
+    window.imp().workspace_monitor.replace(monitor);
+    // Focus on the retry action of a failed-folder notice must survive a
+    // re-listing: the notice is re-created with its own Try Again button.
+    let try_again = || {
+        find_widget::<gtk::Button>(&row_at(6), |button| {
+            button.label().as_deref() == Some(gettext("Try Again"))
+        })
+        .expect("try again button")
+    };
+    assert!(try_again().grab_focus());
+    let monitor = window.imp().workspace_monitor.take();
+    window.refresh_listing();
+    drain_until(|| !window.imp().is_listing.get());
+    let retry = try_again();
+    assert!(GtkWindowExt::focus(&window).is_some_and(|focus| {
+        focus == *retry.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&retry)
+    }));
+    window.imp().workspace_monitor.replace(monitor);
+    let service_row = row_at(3);
+    let file_row = row_at(4);
     assert!(WidgetExt::activate(&service_row));
     assert!(file_row.is_visible());
     assert!(file_row.grab_focus());
@@ -107,6 +143,11 @@ pub(super) fn check_workspace_sidebar() {
     edit(&mut session.borrow_mut());
     editor.refresh_status();
     assert!(file_row.subtitle().as_deref() == Some(gettext("Modified")));
+    super::a11y_test_support::check_description(
+        file_row.upcast_ref::<gtk::Widget>(),
+        "Environment: Other. Modified",
+    );
+    super::accessibility_test::check_icon_buttons(&window);
     assert!(session.borrow_mut().undo() == Ok(true));
     editor.refresh_status();
     assert!(file_row.subtitle().as_deref() == Some(""));

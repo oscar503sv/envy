@@ -441,18 +441,39 @@ impl Window {
     fn show_save_result(&self, result: Result<SaveOutcome, SessionError>) {
         self.refresh_status();
         match result {
-            Ok(SaveOutcome::Reloaded) => self.toast(gettext("Reloaded")),
-            Ok(SaveOutcome::Saved) if !self.has_open_draft() => self.toast(gettext("Saved")),
+            Ok(SaveOutcome::Reloaded) => {
+                self.announce_status(
+                    gettext("The file changed on disk and was reloaded"),
+                    gtk::AccessibleAnnouncementPriority::Medium,
+                );
+                self.toast(gettext("Reloaded"));
+            }
+            Ok(SaveOutcome::Saved) => {
+                self.announce_status(
+                    gettext("Saved"),
+                    gtk::AccessibleAnnouncementPriority::Medium,
+                );
+                if !self.has_open_draft() {
+                    self.toast(gettext("Saved"));
+                }
+            }
             Ok(SaveOutcome::WrittenWithWarning {
                 reason: PostWriteFailure::Content,
                 ..
             }) => {
-                self.toast(gettext(
-                    "The file was written, but Envy could not verify its contents.",
-                ));
+                let message =
+                    gettext("The file was written, but Envy could not verify its contents.");
+                self.announce_status(message, gtk::AccessibleAnnouncementPriority::High);
+                self.toast(message);
             }
             Ok(_) => {}
-            Err(error) => self.toast(cli::save_error_message(error)),
+            Err(error) => {
+                self.announce_status(
+                    gettext("Saving failed"),
+                    gtk::AccessibleAnnouncementPriority::High,
+                );
+                self.toast(cli::save_error_message(error));
+            }
         }
     }
 

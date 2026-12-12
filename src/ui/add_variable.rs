@@ -64,9 +64,9 @@ struct AddVariableForm {
 
 impl AddVariableForm {
     fn new(session: &Rc<RefCell<DocumentSession>>) -> Self {
-        let key_label = field_label(gettext("Key"));
+        let key_label = field_label(gettext("_Key"));
         let key_entry = entry(KEY_ENTRY);
-        let value_label = field_label(gettext("Value"));
+        let value_label = field_label(gettext("_Value"));
         let value_entry = entry(VALUE_ENTRY);
         value_entry.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
         let error_label = feedback(
@@ -109,8 +109,8 @@ impl AddVariableForm {
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
         dialog.set_response_enabled("add", false);
-        dialog.set_property("focus-widget", &key_entry);
         dialog.set_extra_child(Some(&content));
+        dialog.set_focus(Some(&key_entry));
 
         let session = Rc::downgrade(session);
         let error = error_label.clone();
@@ -147,7 +147,7 @@ impl AddVariableForm {
 }
 
 fn field_label(text: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
+    let label = gtk::Label::with_mnemonic(text);
     label.set_xalign(0.0);
     label
 }

@@ -53,6 +53,7 @@ pub(crate) fn check_environment_labels() {
     };
     let row = || list.row_at_index(1).expect("file row");
     assert!(has_visible_label(&row(), gettext("Production")));
+    super::a11y_test_support::check_description(&row(), "Environment: Production");
     assert!(WidgetExt::activate(&row()));
     drain_until(|| split.shows_content() && has_visible_label(&toolbar, gettext("Production")));
     assert!((340..=360).contains(&window.width()));

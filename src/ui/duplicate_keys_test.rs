@@ -4,10 +4,9 @@ use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use adw::subclass::prelude::ObjectSubclassIsExt;
-use glib::translate::{IntoGlib, ToGlibPtr};
 use gtk::glib;
 
-use super::{Window, tests::drain_until};
+use super::{Window, a11y_test_support::check_description, tests::drain_until};
 use crate::i18n::gettext;
 use crate::ui::document_status::tests::open;
 
@@ -131,25 +130,4 @@ fn check_hidden_duplicates(window: &Window, description: &impl Fn(usize) -> Stri
     check_description(&row, &combined);
     row.test_reveal_button().emit_clicked();
     check_description(&row, &description(2));
-}
-
-fn check_description(widget: &impl IsA<gtk::Accessible>, expected: &str) {
-    let expected = glib::GString::from(expected);
-    #[allow(
-        unsafe_code,
-        reason = "GTK exposes the accessibility test query as varargs"
-    )]
-    // SAFETY: Description takes a single NUL-terminated string. GTK returns
-    // NULL on a match or an owned GLib string on a mismatch.
-    let matches = unsafe {
-        let mismatch = gtk::ffi::gtk_test_accessible_check_property(
-            widget.as_ref().to_glib_none().0,
-            gtk::AccessibleProperty::Description.into_glib(),
-            expected.as_ptr(),
-        );
-        let matches = mismatch.is_null();
-        glib::ffi::g_free(mismatch.cast());
-        matches
-    };
-    assert!(matches, "accessible description mismatch");
 }

@@ -26,6 +26,14 @@ mod welcome;
 mod environment_labels;
 
 #[cfg(test)]
+#[path = "a11y_test_support.rs"]
+mod a11y_test_support;
+
+#[cfg(test)]
+#[path = "accessibility_test.rs"]
+mod accessibility_test;
+
+#[cfg(test)]
 #[path = "environment_labels_test.rs"]
 mod environment_labels_test;
 
@@ -235,6 +243,34 @@ impl Window {
         self.refresh_status();
     }
 
+    /// Announces a status change to screen readers when an assistive
+    /// technology backend can deliver it.
+    pub(super) fn announce_status(
+        &self,
+        message: &str,
+        priority: gtk::AccessibleAnnouncementPriority,
+    ) {
+        // Without an accessibility bus GTK falls back to its test context,
+        // which has no announce implementation, and GTK calls it unchecked.
+        // With GTK_A11Y=none there is no context at all, which the binding's
+        // `at_context()` does not allow for.
+        #[allow(
+            unsafe_code,
+            reason = "gtk4-rs assumes the accessible context is never NULL"
+        )]
+        // SAFETY: the window is a live GtkAccessible. GTK returns a new
+        // reference or NULL, and the Option conversion takes ownership of it.
+        let context: Option<gtk::ATContext> = unsafe {
+            glib::translate::from_glib_full(gtk::ffi::gtk_accessible_get_at_context(
+                glib::translate::ToGlibPtr::to_glib_none(self.upcast_ref::<gtk::Accessible>()).0,
+            ))
+        };
+        if context.is_none_or(|context| context.type_().name() == "GtkTestATContext") {
+            return;
+        }
+        self.announce(message, priority);
+    }
+
     pub(crate) fn refresh_status(&self) {
         let document = self.document();
         let session = document.as_ref().map(|document| document.session.borrow());
@@ -350,12 +386,10 @@ mod tests {
         shortcuts_test::check_shortcuts();
         check_welcome();
         check_workspace_actions();
-        workspace_sidebar_test::check_workspace_sidebar();
+        accessibility_test::check_accessibility();
         duplicate_keys_test::check_duplicate_keys();
-        example_comparison_test::check_example_comparison();
         workspace_restore_test::check_workspace_restore();
         environment_labels_test::check_environment_labels();
-        workspace_narrow_test::check_workspace_narrow();
         workspace_narrow_test::check_workspace_narrow_extras();
         workspace_sessions_test::check_workspace_sessions();
         workspace_situations_test::check_workspace_situations();
@@ -869,20 +903,26 @@ mod tests {
         let is_quit_pending = Rc::new(Cell::new(false));
         let [prompt_window, other_window] = &windows;
         prompt_window.close();
-        drain_until(|| prompt_window.visible_dialog().is_some());
-        other_window.present();
-        drain_until(|| app.active_window().as_ref() == Some(other_window.upcast_ref()));
-        Window::request_quit(&app, &is_quit_pending, None);
         drain_until(|| {
-            !is_quit_pending.get()
-                && app.active_window().as_ref() == Some(prompt_window.upcast_ref())
+            prompt_window
+                .visible_dialog()
+                .is_some_and(|dialog| dialog.is_mapped())
         });
+        let dialog = prompt_window.visible_dialog().expect("close prompt");
+        let shown = std::time::Instant::now();
+        other_window.present();
+        drain_until(|| shown.elapsed() > std::time::Duration::from_millis(500));
+        Window::request_quit(&app, &is_quit_pending, None);
+        // The compositor can refuse activation of the window Envy presented.
+        // Check which prompt the application kept without depending on activation.
+        assert!(!is_quit_pending.get());
+        assert!(prompt_window.visible_dialog().as_ref() == Some(&dialog));
+        assert!(other_window.visible_dialog().is_none());
         assert!(prompt_window.is_close_pending() && !other_window.is_close_pending());
-        respond(
-            &prompt_window.visible_dialog().expect("close prompt"),
-            "cancel",
-        );
-        drain_until(|| !prompt_window.is_close_pending());
+        respond(&dialog, "cancel");
+        drain_until(|| {
+            !prompt_window.is_close_pending() && prompt_window.visible_dialog().is_none()
+        });
         for window in &windows {
             window.destroy();
         }
@@ -902,7 +942,9 @@ mod tests {
                     .find(|window| window.is_close_pending())?
                     .visible_dialog()
             };
-            drain_until(|| current_dialog().is_some());
+            drain_until(|| current_dialog().is_some_and(|dialog| dialog.is_mapped()));
+            let shown = std::time::Instant::now();
+            drain_until(|| shown.elapsed() > std::time::Duration::from_millis(500));
             respond(&current_dialog().expect("quit prompt"), response);
             drain_until(|| {
                 windows
@@ -1056,30 +1098,8 @@ mod tests {
     }
 
     fn check_secret_masking() {
-        use glib::translate::{IntoGlib, ToGlibPtr};
-
+        use super::a11y_test_support::check_description;
         use crate::test_support::SENTINEL;
-
-        fn check_description(widget: &impl IsA<gtk::Accessible>) {
-            let description = glib::GString::from(gettext("Hidden value"));
-            #[allow(
-                unsafe_code,
-                reason = "GTK exposes the accessibility test query as varargs"
-            )]
-            // SAFETY: Description takes a single NUL-terminated string. GTK
-            // returns NULL on a match or an owned GLib string on a mismatch.
-            let matches = unsafe {
-                let mismatch = gtk::ffi::gtk_test_accessible_check_property(
-                    widget.as_ref().to_glib_none().0,
-                    gtk::AccessibleProperty::Description.into_glib(),
-                    description.as_ptr(),
-                );
-                let matches = mismatch.is_null();
-                glib::ffi::g_free(mismatch.cast());
-                matches
-            };
-            assert!(matches);
-        }
 
         fn check_ui_text(widget: &gtk::Widget) {
             assert!(
@@ -1125,8 +1145,8 @@ mod tests {
         assert!(delegate(0).input_purpose() == gtk::InputPurpose::FreeForm);
         row(0).test_reveal_button().emit_clicked();
         assert!(!delegate(0).is_visible());
-        check_description(&row(0));
-        check_description(&delegate(0));
+        check_description(&row(0), gettext("Hidden value"));
+        check_description(&delegate(0), gettext("Hidden value"));
         assert!(delegate(1).is_visible());
         assert!(
             row(0).test_reveal_button().tooltip_text().as_deref() == Some(gettext("Show value"))
@@ -2343,6 +2363,7 @@ mod tests {
 
     /// Dialog close animations run on the frame clock, so on a slow headless
     /// display one pass over pending events is not enough.
+    #[track_caller]
     pub(super) fn drain_until(mut is_done: impl FnMut() -> bool) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while std::time::Instant::now() < deadline {

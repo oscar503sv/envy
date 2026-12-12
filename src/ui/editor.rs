@@ -25,7 +25,7 @@ use gtk::{CompositeTemplate, TemplateChild};
 use super::assignment_row::{EditorRow, RowItem};
 use super::document_status::DocumentStatus;
 use super::key_search::{KeyQuery, match_summary};
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 
 /// The decoded content of one assignment row.
 ///
@@ -226,6 +226,8 @@ mod imp {
         pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub(super) search_counter: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) close_search: TemplateChild<gtk::Button>,
         pub(super) is_focusing_search: Cell<bool>,
         pub(super) pre_search_focus: glib::WeakRef<gtk::Widget>,
         pub(super) store: RefCell<Option<gio::ListStore>>,
@@ -287,7 +289,9 @@ mod imp {
                 let Some(list_item) = list_item.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
-                list_item.set_child(Some(&EditorRow::new()));
+                let row = EditorRow::new();
+                row.set_list_item(list_item);
+                list_item.set_child(Some(&row));
             });
             let weak = self.obj().downgrade();
             factory.connect_bind(move |_, list_item| {
@@ -338,6 +342,13 @@ mod imp {
             self.search_entry.connect_changed(move |entry| {
                 if let Some(view) = weak.upgrade() {
                     view.apply_search_query(&entry.text());
+                }
+            });
+
+            let bar = self.search_bar.downgrade();
+            self.close_search.connect_clicked(move |_| {
+                if let Some(bar) = bar.upgrade() {
+                    bar.set_search_mode(false);
                 }
             });
 
@@ -992,11 +1003,12 @@ impl EditorView {
             label.set_visible(false);
             return;
         }
-        let summary = if count == 1 {
-            gettext("1 key is defined more than once").to_owned()
-        } else {
-            format!("{count} {}", gettext("keys are defined more than once"))
-        };
+        let summary = ngettext(
+            "{count} key is defined more than once",
+            "{count} keys are defined more than once",
+            count,
+        )
+        .replace("{count}", &count.to_string());
         label.set_text(&summary);
         label.set_visible(true);
     }

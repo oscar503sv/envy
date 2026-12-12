@@ -35,7 +35,6 @@
                 <property name="orientation">vertical</property>
                 <child>
                   <object class="GtkSearchBar" id="search_bar">
-                    <property name="show-close-button">True</property>
                     <property name="child">
                       <object class="GtkBox">
                         <property name="spacing">12</property>
@@ -64,6 +63,18 @@
                             <style>
                               <class name="dim-label"/>
                             </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="close_search">
+                            <property name="icon-name">window-close-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Close search</property>
+                            <style>
+                              <class name="flat"/>
+                            </style>
+                            <accessibility>
+                              <property name="label" translatable="yes">Close search</property>
+                            </accessibility>
                           </object>
                         </child>
                       </object>

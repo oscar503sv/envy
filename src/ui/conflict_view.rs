@@ -21,7 +21,7 @@ use envy::{
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{Cell, DocumentSession, Rc, RefCell, Window, gettext, glib, save};
-use crate::ui::assignment_row::gtk_safe;
+use crate::{i18n::ngettext, ui::assignment_row::gtk_safe};
 
 const MAX_REVIEW_KEYS: usize = 200;
 
@@ -110,6 +110,8 @@ pub(super) struct ExternalState {
 struct ExternalActivity {
     monitor: RefCell<Option<(ResourceRef, Option<FileMonitor>)>>,
     is_reading: Cell<bool>,
+    announced_read_only: Cell<bool>,
+    announced_disk_action: Cell<Option<Action>>,
     pending: Cell<Option<Request>>,
     should_save: Cell<bool>,
     save_waiter: RefCell<Option<Waker>>,
@@ -145,6 +147,7 @@ impl Window {
     pub(super) fn install_external_actions(&self) {
         self.connect_is_active_notify(|window| {
             if window.is_active() {
+                window.reload_visible_example();
                 for document in window.open_documents() {
                     window.poll_document(&document);
                 }
@@ -369,6 +372,10 @@ impl Window {
                                 }
                             });
                     if is_visible && matches!(outcome, Ok(true)) {
+                        window.announce_status(
+                            gettext("The file changed on disk and was reloaded"),
+                            gtk::AccessibleAnnouncementPriority::Medium,
+                        );
                         window.toast(gettext("Reloaded"));
                     } else if outcome == Err(SessionError::PostWriteWarningUnacknowledged) {
                         window.toast(gettext(
@@ -429,6 +436,26 @@ impl Window {
 
     pub(super) fn refresh_external_banner(&self, session: &DocumentSession) {
         let action = action_for(session, self.has_open_draft(), CheckTrigger::Poll);
+        if let Some(document) = self.document() {
+            let activity = &document.activity;
+            let is_read_only = session.is_read_only() || session.is_protected();
+            if !activity.announced_read_only.replace(is_read_only) && is_read_only {
+                self.announce_status(
+                    gettext("This file is read-only"),
+                    gtk::AccessibleAnnouncementPriority::Medium,
+                );
+            }
+            if activity.announced_disk_action.replace(Some(action)) != Some(action)
+                && action != Action::Clear
+            {
+                let message = if action == Action::Resolve {
+                    gettext("The file changed on disk and needs attention.")
+                } else {
+                    gettext("The file changed on disk")
+                };
+                self.announce_status(message, gtk::AccessibleAnnouncementPriority::High);
+            }
+        }
         let (title, button) = if let Some(reason) = session.permission_warning() {
             (
                 Some(save::post_write_warning(reason)),
@@ -646,8 +673,8 @@ fn review_text(summary: ConflictSummary) -> String {
     };
     let mut body = match differing_lines {
         0 => gettext("No differing lines").to_owned(),
-        1 => gettext("1 differing line").to_owned(),
-        count => gettext("{count} differing lines").replace("{count}", &count.to_string()),
+        count => ngettext("{count} differing line", "{count} differing lines", count)
+            .replace("{count}", &count.to_string()),
     };
     for change in changes.iter().take(MAX_REVIEW_KEYS) {
         let status = match change.status {
@@ -660,10 +687,9 @@ fn review_text(summary: ConflictSummary) -> String {
     }
     if changes.len() > MAX_REVIEW_KEYS {
         body.push('\n');
-        let remaining = match changes.len() - MAX_REVIEW_KEYS {
-            1 => gettext("and 1 more key").to_owned(),
-            count => gettext("and {count} more keys").replace("{count}", &count.to_string()),
-        };
+        let count = changes.len() - MAX_REVIEW_KEYS;
+        let remaining = ngettext("and {count} more key", "and {count} more keys", count)
+            .replace("{count}", &count.to_string());
         body.push_str(&remaining);
     }
     body

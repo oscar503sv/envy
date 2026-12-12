@@ -59,6 +59,7 @@ pub(crate) fn check_example_comparison() {
     drain_until(|| window.test_comparison_availability() == Some(Availability::Ready));
     let dialog = window.test_comparison_dialog().expect("comparison dialog");
     assert!(dialog.title() == gettext("Compare with .env.example"));
+    super::accessibility_test::check_icon_buttons(&dialog);
 
     let text = window.test_comparison_text().join("\n");
     assert!(
@@ -89,12 +90,16 @@ pub(crate) fn check_example_comparison() {
     let row = find_row(&dialog, "MISSING").expect("missing key row");
     assert!(row.is_activatable());
     assert!(row.is_focusable());
-    adw::prelude::ActionRowExt::activate(&row);
+    assert!(row.grab_focus() && WidgetExt::activate(&row));
     drain_until(|| window.test_confirmation_dialog().is_some());
     let alert = window.test_confirmation_dialog().expect("confirmation");
+    super::accessibility_test::check_icon_buttons(&alert);
+    assert!(alert.default_response().as_deref() == Some("add"));
+    assert!(alert.close_response() == "cancel");
     let shown = Instant::now();
     drain_until(|| shown.elapsed() > Duration::from_millis(500));
     respond(alert.upcast_ref::<adw::Dialog>(), "add");
+    drain_until(|| window.visible_dialog().as_ref() == Some(&dialog));
 
     drain_until(|| {
         session
@@ -143,6 +148,14 @@ pub(crate) fn check_example_comparison() {
 
     check_cancel_never_touches_the_document(&window, &session, &dialog, &original);
     check_double_activation_needs_each_confirmation(&window, &session, &original);
+    drain_until(|| window.visible_dialog().as_ref() == Some(&dialog));
+
+    let changed = format!("REFRESHED={SENTINEL}\n");
+    assert!(fs::write(&example_path, changed.as_bytes()).is_ok());
+    window.reload_visible_example();
+    drain_until(|| window.test_comparison_sections().0 == ["REFRESHED"]);
+    assert!(window.test_comparison_dialog().as_ref() == Some(&dialog));
+    assert!(!window.test_comparison_text().join("\n").contains(SENTINEL));
 
     close_comparison(&window);
 

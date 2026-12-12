@@ -30,7 +30,7 @@ use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gio, glib};
 
 use super::Window;
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 use crate::ui::assignment_row::gtk_safe;
 
 pub(super) const COMPARE_ACTION: &str = "compare-example";
@@ -66,6 +66,7 @@ pub(super) struct ExampleComparison {
     revision: Cell<u64>,
     confirmation: RefCell<glib::WeakRef<adw::AlertDialog>>,
     is_confirming: Cell<bool>,
+    is_refreshing: Cell<bool>,
     last_comparison: RefCell<KeyComparison>,
 }
 
@@ -87,6 +88,7 @@ impl ExampleComparison {
             revision: Cell::new(u64::MAX),
             confirmation: RefCell::new(glib::WeakRef::new()),
             is_confirming: Cell::new(false),
+            is_refreshing: Cell::new(false),
             last_comparison: RefCell::new(KeyComparison::default()),
         }
     }
@@ -100,22 +102,26 @@ impl ExampleComparison {
             .map(|folder| resource_for(&folder.child(EXAMPLE_FILE_NAME)))
     }
 
-    fn start_load(&self, window: &Window, resource: ResourceRef) {
+    fn start_load(&self, window: &Window, resource: ResourceRef, show_loading: bool) {
+        self.is_refreshing.set(true);
         let serial = self.load_serial.get().wrapping_add(1);
         self.load_serial.set(serial);
-        self.availability.set(Availability::Loading);
-        self.reference.replace(None);
-        self.rebuild(window);
+        if show_loading {
+            self.availability.set(Availability::Loading);
+            self.reference.replace(None);
+            self.rebuild(window);
+        }
 
         let weak = window.downgrade();
+        let dialog = self.dialog.downgrade();
         glib::spawn_future_local(async move {
             let storage: Arc<GioStorage> = Arc::new(GioStorage);
             let outcome =
                 gio::spawn_blocking(move || load_example_keys(storage.as_ref(), &resource))
                     .await
                     .ok();
-            if let Some(window) = weak.upgrade() {
-                window.finish_example_load(serial, outcome);
+            if let (Some(window), Some(dialog)) = (weak.upgrade(), dialog.upgrade()) {
+                window.finish_example_load(&dialog, serial, outcome);
             }
         });
     }
@@ -228,7 +234,10 @@ impl ExampleComparison {
             if can_add {
                 row.set_activatable(true);
                 row.add_suffix(&gtk::Image::from_icon_name("list-add-symbolic"));
-                row.set_tooltip_text(Some(gettext("Add this key with an empty value")));
+                let action = gettext("Add this key with an empty value");
+                row.set_tooltip_text(Some(action));
+                row.upcast_ref::<gtk::Widget>()
+                    .update_property(&[gtk::accessible::Property::Description(action)]);
                 let key = entry.key.expose().clone();
                 let weak = window.downgrade();
                 row.connect_activated(move |_| {
@@ -243,8 +252,12 @@ impl ExampleComparison {
         let hidden = entries.len().saturating_sub(MAX_SECTION_ROWS);
         if hidden > 0 {
             self.add_status(
-                &gettext("{count} more keys are not shown.")
-                    .replace("{count}", &hidden.to_string()),
+                &ngettext(
+                    "{count} more key is not shown.",
+                    "{count} more keys are not shown.",
+                    hidden,
+                )
+                .replace("{count}", &hidden.to_string()),
             );
         }
     }
@@ -399,11 +412,29 @@ impl Window {
             state.rebuild(self);
             return;
         };
-        state.start_load(self, resource);
+        state.start_load(self, resource, true);
+    }
+
+    pub(super) fn reload_visible_example(&self) {
+        let comparison = self.imp().comparison.borrow();
+        if let Some(state) = comparison.as_ref()
+            && state.dialog.is_visible()
+            && !state.is_confirming.get()
+            && !state.is_refreshing.get()
+            && !self.imp().is_choosing_example_folder.get()
+            && !matches!(
+                state.availability.get(),
+                Availability::NotLocal | Availability::Loading
+            )
+            && let Some(resource) = state.example_resource()
+        {
+            state.start_load(self, resource, false);
+        }
     }
 
     fn finish_example_load(
         &self,
+        dialog: &adw::Dialog,
         serial: u64,
         outcome: Option<Result<ReferenceKeys, ExampleError>>,
     ) {
@@ -411,28 +442,24 @@ impl Window {
         let Some(state) = comparison.as_ref() else {
             return;
         };
-        if state.load_serial.get() != serial {
+        if state.dialog != *dialog || state.load_serial.get() != serial {
             return;
         }
-        match outcome {
-            Some(Ok(keys)) => {
-                state.reference.replace(Some(Rc::new(keys)));
-                state.availability.set(Availability::Ready);
+        state.is_refreshing.set(false);
+        let (availability, reference) = match outcome {
+            Some(Ok(keys)) => (Availability::Ready, Some(Rc::new(keys))),
+            Some(Err(error)) if state.is_portal && error.may_need_folder_access() => {
+                (Availability::PortalChooseFolder, None)
             }
-            Some(Err(error)) => {
-                let availability = if state.is_portal && error.may_need_folder_access() {
-                    Availability::PortalChooseFolder
-                } else if error == ExampleError::Missing {
-                    Availability::Missing
-                } else {
-                    Availability::Unreadable(error)
-                };
-                state.availability.set(availability);
-            }
-            None => state
-                .availability
-                .set(Availability::Unreadable(ExampleError::Unavailable)),
+            Some(Err(ExampleError::Missing)) => (Availability::Missing, None),
+            Some(Err(error)) => (Availability::Unreadable(error), None),
+            None => (Availability::Unreadable(ExampleError::Unavailable), None),
+        };
+        if availability == state.availability.get() && *state.reference.borrow() == reference {
+            return;
         }
+        state.reference.replace(reference);
+        state.availability.set(availability);
         state.rebuild(self);
     }
 
@@ -577,7 +604,7 @@ impl Window {
         }
         state.chosen_folder.replace(Some(folder.clone()));
         let resource = resource_for(&folder.child(EXAMPLE_FILE_NAME));
-        state.start_load(self, resource);
+        state.start_load(self, resource, true);
     }
 
     fn compareable_name(&self, file: &gio::File) -> bool {

@@ -57,6 +57,9 @@
                     <property name="icon-name">open-menu-symbolic</property>
                     <property name="tooltip-text" translatable="yes">Document actions</property>
                     <property name="menu-model">document_menu</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Document actions</property>
+                    </accessibility>
                   </object>
                 </child>
               </object>

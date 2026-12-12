@@ -219,7 +219,7 @@ impl Window {
             .build();
         // D-13: dialogs keep no undo history of their own.
         entry.set_enable_undo(false);
-        let label = gtk::Label::new(Some(gettext("Name")));
+        let label = gtk::Label::with_mnemonic(gettext("_Name"));
         label.set_xalign(0.0);
         label.set_mnemonic_widget(Some(&entry));
         let error = gtk::Label::builder().xalign(0.0).wrap(true).build();

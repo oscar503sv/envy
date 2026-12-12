@@ -10,7 +10,7 @@ use super::{
     assignment_row::{EditorRow, MAX_ROW_TEXT_CHARS, describe_read_only, gtk_safe},
     editor::{AssignmentRow, EditorView},
 };
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 
 pub(super) struct MultilineEditor {
     container: gtk::Box,
@@ -154,7 +154,11 @@ impl MultilineEditor {
         is_hidden: bool,
     ) {
         self.summaries.replace((
-            format!("{title} · {} {}", assignment.line_count, gettext("lines")),
+            format!(
+                "{title} · {}",
+                ngettext("{count} line", "{count} lines", assignment.line_count)
+                    .replace("{count}", &assignment.line_count.to_string())
+            ),
             format!("{title} · {}", gettext("Hidden value")),
         ));
         let value = assignment.value.as_ref();

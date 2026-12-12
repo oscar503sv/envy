@@ -52,6 +52,7 @@ pub(super) fn check_workspace_narrow() {
         split.is_collapsed() && (340..=360).contains(&window.width()) && sidebar.is_mapped()
     });
     assert!(!split.shows_content() && !content.is_mapped());
+    super::accessibility_test::check_icon_buttons(&window);
     assert!(!window.imp().window_header.is_visible());
     let sidebar_header = find_widget::<adw::HeaderBar>(&sidebar, |_| true).expect("sidebar header");
     assert!(sidebar_header.is_mapped() && sidebar.title() == gettext("Workspace"));
@@ -72,9 +73,9 @@ pub(super) fn check_workspace_narrow() {
     drain_until(|| split.shows_content() && content.is_mapped());
     let back_button = || {
         find_widget::<gtk::Button>(&content, |item| {
-            item.action_name().as_deref() == Some("navigation.pop")
+            item.action_name().as_deref() == Some("win.navigate-back")
         })
-        .expect("automatic Back button")
+        .expect("Workspace Back button")
     };
     let back = || {
         let button = back_button();
@@ -120,6 +121,7 @@ pub(super) fn check_workspace_narrow() {
     assert!(content.title() == row.title());
     let editor_header = find_widget::<adw::HeaderBar>(&content, |_| true).expect("editor header");
     assert!(editor_header.is_mapped() && !sidebar_header.is_mapped());
+    super::accessibility_test::check_icon_buttons(&window);
     let save = find_widget::<gtk::Button>(&editor_header, |item| {
         item.action_name().as_deref() == Some("win.save")
     })
@@ -426,9 +428,9 @@ fn check_conflict_banner_survives_resizes() {
 
     // Back to the sidebar: the banner keeps its state in the hidden pane.
     let back = find_widget::<gtk::Button>(&content, |item| {
-        item.action_name().as_deref() == Some("navigation.pop")
+        item.action_name().as_deref() == Some("win.navigate-back")
     })
-    .expect("automatic Back button");
+    .expect("Workspace Back button");
     assert!(back.grab_focus() && WidgetExt::activate(&back));
     drain_until(|| !split.shows_content() && !content.is_mapped());
     assert!(window.banner().is_revealed());

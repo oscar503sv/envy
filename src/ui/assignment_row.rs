@@ -14,7 +14,7 @@ use gtk::{CompositeTemplate, TemplateChild};
 
 use super::editor::{AssignmentRow, EditorView, RowKind, RowModel};
 use super::multiline_row::{MultilineEditor, can_edit_value, normalize_draft};
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 
 pub(super) struct BoundValue {
     pub(super) id: NodeId,
@@ -38,11 +38,14 @@ mod imp {
         pub(super) id: Cell<Option<NodeId>>,
         pub(super) generation: Cell<u64>,
         pub(super) default_hidden: Cell<bool>,
+        pub(super) list_item: glib::WeakRef<gtk::ListItem>,
         pub(super) duplicate_count: Cell<usize>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
         pub(super) multiline: std::cell::OnceCell<MultilineEditor>,
         #[template_child]
         pub(super) content_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub(super) entry_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub(super) entry_row: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -169,6 +172,10 @@ impl EditorRow {
         glib::Object::new()
     }
 
+    pub(super) fn set_list_item(&self, list_item: &gtk::ListItem) {
+        self.imp().list_item.set(Some(list_item));
+    }
+
     pub(super) fn id(&self) -> Option<NodeId> {
         self.imp().id.get()
     }
@@ -186,7 +193,7 @@ impl EditorRow {
         self.imp().copy_button.set_visible(false);
         self.imp().delete_button.set_visible(false);
         self.imp().reveal_button.set_visible(false);
-        self.reset_property(gtk::AccessibleProperty::Description);
+        self.set_description(None);
         if let Some(multiline) = self.multiline() {
             multiline.reset();
         }
@@ -240,7 +247,10 @@ impl EditorRow {
             label.set_text("");
             label.set_visible(false);
         } else {
-            label.set_text(&format!("{} ×{count}", gettext("Duplicate")));
+            label.set_text(
+                &ngettext("Duplicate ×{count}", "Duplicate ×{count}", count)
+                    .replace("{count}", &count.to_string()),
+            );
             label.set_visible(true);
         }
         if !imp.reveal_button.is_visible() {
@@ -249,6 +259,9 @@ impl EditorRow {
     }
 
     fn set_description(&self, description: Option<String>) {
+        if let Some(item) = self.imp().list_item.upgrade() {
+            item.set_accessible_description(description.as_deref().unwrap_or_default());
+        }
         match description {
             Some(text) => {
                 self.update_property(&[gtk::accessible::Property::Description(&text)]);
@@ -272,7 +285,7 @@ impl EditorRow {
         if assignment.line_count > 1
             && let Some(multiline) = self.multiline()
         {
-            self.imp().entry_row.set_visible(false);
+            self.imp().entry_list.set_visible(false);
             self.imp().text_box.set_visible(false);
             multiline.bind(self, &gtk_safe(&title), assignment, editor, is_hidden);
             self.update_mask(is_hidden);
@@ -287,7 +300,7 @@ impl EditorRow {
 
         let entry = &*self.imp().entry_row;
         self.imp().text_box.set_visible(false);
-        entry.set_visible(true);
+        self.imp().entry_list.set_visible(true);
         let title = gtk_safe(&title);
         entry.set_title(&title);
         entry.set_tooltip_text(Some(&title));
@@ -348,7 +361,7 @@ impl EditorRow {
                 "Value not editable"
             }));
         }
-        if imp.entry_row.get_visible()
+        if imp.entry_list.get_visible()
             && let Some(text) = imp.entry_row.delegate().and_downcast::<gtk::Text>()
         {
             // The PRIMARY selection is rendered lazily on paste, so a
@@ -361,10 +374,8 @@ impl EditorRow {
             } else {
                 gtk::InputPurpose::FreeForm
             });
-            if is_hidden {
-                text.update_property(&[gtk::accessible::Property::Description(gettext(
-                    "Hidden value",
-                ))]);
+            if let Some(description) = row_description(imp.duplicate_count.get(), is_hidden) {
+                text.update_property(&[gtk::accessible::Property::Description(&description)]);
             } else {
                 text.reset_property(gtk::AccessibleProperty::Description);
             }
@@ -590,7 +601,7 @@ impl EditorRow {
     }
 
     fn show_text(&self, title: &str, status: &str) {
-        self.imp().entry_row.set_visible(false);
+        self.imp().entry_list.set_visible(false);
         self.imp().text_box.set_visible(true);
         self.imp()
             .text_box
@@ -669,11 +680,12 @@ pub(super) fn gtk_safe(text: &str) -> Cow<'_, str> {
 
 fn row_description(duplicate_count: usize, is_hidden: bool) -> Option<String> {
     let duplicate = (duplicate_count >= 2).then(|| {
-        format!(
-            "{}, {duplicate_count} {}",
-            gettext("Duplicate key"),
-            gettext("occurrences")
+        ngettext(
+            "Duplicate key, {count} occurrence",
+            "Duplicate key, {count} occurrences",
+            duplicate_count,
         )
+        .replace("{count}", &duplicate_count.to_string())
     });
     let hidden = is_hidden.then(|| gettext("Hidden value").to_owned());
     let parts: Vec<String> = duplicate.into_iter().chain(hidden).collect();

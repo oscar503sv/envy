@@ -5,7 +5,7 @@
 //! the search box (PRD §8.2) and no index is ever built from the document.
 
 use super::editor::{RowKind, RowModel};
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 
 /// A parsed search query.
 ///
@@ -68,8 +68,8 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
 pub(crate) fn match_summary(matches: usize) -> String {
     match matches {
         0 => gettext("No matches").to_owned(),
-        1 => gettext("1 match").to_owned(),
-        count => format!("{count} {}", gettext("matches")),
+        count => ngettext("{count} match", "{count} matches", count)
+            .replace("{count}", &count.to_string()),
     }
 }
 

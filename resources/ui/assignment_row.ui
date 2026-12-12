@@ -9,8 +9,16 @@
         <property name="orientation">vertical</property>
         <property name="hexpand">True</property>
         <child>
-          <object class="AdwEntryRow" id="entry_row">
-            <property name="use-markup">False</property>
+          <object class="GtkListBox" id="entry_list">
+            <property name="selection-mode">none</property>
+            <style>
+              <class name="boxed-list"/>
+            </style>
+            <child>
+              <object class="AdwEntryRow" id="entry_row">
+                <property name="use-markup">False</property>
+              </object>
+            </child>
           </object>
         </child>
         <child>

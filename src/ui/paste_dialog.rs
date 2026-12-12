@@ -374,6 +374,7 @@ impl Preview {
     fn dialog(self) -> (adw::AlertDialog, Rc<RefCell<PasteChoices>>) {
         let dialog = adw::AlertDialog::new(Some(gettext("Paste Variables")), None);
         dialog.add_responses(&[("cancel", gettext("Cancel")), ("apply", gettext("Apply"))]);
+        dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 12);

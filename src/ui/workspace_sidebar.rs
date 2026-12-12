@@ -15,7 +15,7 @@ use envy::{
 use gtk::{gio, glib};
 
 use super::{
-    environment_labels::{EnvironmentBadge, fill_environment_menu},
+    environment_labels::{EnvironmentBadge, fill_environment_menu, label_text},
     gettext,
 };
 
@@ -57,6 +57,7 @@ enum RowKind {
         manual_label: Option<EnvironmentLabel>,
     },
     Notice,
+    Retry,
 }
 
 struct Row {
@@ -64,6 +65,7 @@ struct Row {
     key: Option<RowKey>,
     parent: Option<RowKey>,
     kind: RowKind,
+    action: Option<gtk::Widget>,
 }
 
 impl WorkspacePage {
@@ -131,6 +133,13 @@ impl WorkspacePage {
         content.add_named(&empty, Some(EMPTY_PAGE));
 
         let editor_header = adw::HeaderBar::new();
+        editor_header.set_show_back_button(false);
+        let back = header_button(
+            "go-previous-symbolic",
+            gettext("Back to Workspace files"),
+            "win.navigate-back",
+        );
+        editor_header.pack_start(&back);
         let save = gtk::Button::with_label(gettext("Save"));
         save.set_action_name(Some("win.save"));
         save.set_tooltip_text(Some(gettext("Save")));
@@ -165,6 +174,10 @@ impl WorkspacePage {
             .sidebar_width_fraction(0.32)
             .sidebar(&sidebar_page)
             .content(&editor_page)
+            .build();
+        split
+            .bind_property("collapsed", &back, "visible")
+            .sync_create()
             .build();
         for (header, property) in [
             (&sidebar_header, "show-end-title-buttons"),
@@ -293,9 +306,16 @@ impl WorkspacePage {
             .and_then(|row| self.key_for(&row).cloned());
         let focused = focus.and_then(|focus| {
             self.rows.iter().find_map(|row| {
-                (focus == row.widget.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&row.widget))
-                    .then(|| row.key.clone())
-                    .flatten()
+                if focus != row.widget.upcast_ref::<gtk::Widget>()
+                    && !focus.is_ancestor(&row.widget)
+                {
+                    return None;
+                }
+                let is_action = row
+                    .action
+                    .as_ref()
+                    .is_some_and(|action| focus == action || focus.is_ancestor(action));
+                Some((row.key.clone(), row.parent.clone(), is_action))
             })
         });
 
@@ -345,8 +365,29 @@ impl WorkspacePage {
         } else if let Some(row) = self.visible_row(selected.as_ref()) {
             self.list.select_row(Some(row));
         }
-        if let Some(row) = self.visible_row(focused.as_ref()) {
-            row.grab_focus();
+        if let Some((key, parent, is_action)) = focused {
+            let equivalent = self.rows.iter().find(|row| {
+                row.widget.is_visible()
+                    && (key
+                        .as_ref()
+                        .is_some_and(|key| row.key.as_ref() == Some(key))
+                        || (key.is_none()
+                            && row.parent == parent
+                            && matches!(row.kind, RowKind::Retry)))
+            });
+            if let Some(row) = equivalent {
+                if is_action && row.action.as_ref().is_some_and(WidgetExt::grab_focus) {
+                    return;
+                }
+                if row.widget.grab_focus() {
+                    return;
+                }
+            }
+            if let Some(group) = self.visible_row(parent.as_ref()) {
+                group.grab_focus();
+            } else {
+                self.add_project.grab_focus();
+            }
         }
     }
 
@@ -507,14 +548,17 @@ impl WorkspacePage {
                 None
             }
             RowKind::File { uri, .. } => Some(uri.clone()),
-            RowKind::Notice => None,
+            RowKind::Notice | RowKind::Retry => None,
         }
     }
 
     pub(super) fn refresh_modified(&self, dirty: &HashSet<SessionKey>) {
         for row in &self.rows {
             if let RowKind::File {
-                key, is_symlink, ..
+                key,
+                is_symlink,
+                environment,
+                ..
             } = &row.kind
             {
                 let subtitle = match (dirty.contains(key), is_symlink) {
@@ -524,6 +568,15 @@ impl WorkspacePage {
                     (false, false) => "",
                 };
                 row.widget.set_subtitle(subtitle);
+                let mut description =
+                    gettext("Environment: {label}").replace("{label}", label_text(*environment));
+                if !subtitle.is_empty() {
+                    description.push_str(". ");
+                    description.push_str(subtitle);
+                }
+                row.widget
+                    .upcast_ref::<gtk::Widget>()
+                    .update_property(&[gtk::accessible::Property::Description(&description)]);
             }
         }
     }
@@ -666,6 +719,7 @@ impl WorkspacePage {
             key: Some(key),
             parent,
             kind: RowKind::Group(arrow),
+            action: Some(button.upcast()),
         });
     }
 
@@ -700,6 +754,10 @@ impl WorkspacePage {
             retry.set_valign(gtk::Align::Center);
             retry.add_css_class("flat");
             row.add_suffix(&retry);
+            if let Some(entry) = self.rows.last_mut() {
+                entry.kind = RowKind::Retry;
+                entry.action = Some(retry.upcast());
+            }
         }
         for file in folder.entries() {
             let uri = file.uri().to_owned();
@@ -713,6 +771,7 @@ impl WorkspacePage {
                 widget,
                 key: Some(RowKey::File(Box::new(parent.clone()), uri.clone())),
                 parent: Some(parent.clone()),
+                action: None,
                 kind: RowKind::File {
                     uri,
                     key: file.session_key(),
@@ -743,6 +802,7 @@ impl WorkspacePage {
             key: None,
             parent,
             kind: RowKind::Notice,
+            action: None,
         });
         widget
     }
