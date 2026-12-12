@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 72 de 88 tareas en `Done`: S01–S11 completos y ENV-T064 y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 73 de 88 tareas en `Done`: S01–S11 completos y ENV-T064, ENV-T065 y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2035,15 +2035,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T023, ENV-T045, ENV-T060 |
 | Bloquea a | ENV-T063, ENV-T073 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA, Security Reviewer |
 | Entregables / archivos | src/ui/editor.rs (panel de comparación), src/services/environment_service.rs |
 
 **Descripción.** Si existe un .env.example legible en la misma carpeta, panel con Faltan / Solo en archivo actual / En ambos sin valores; pulsar una clave faltante prepara un InsertAssignment con valor vacío tras confirmación; disponibilidad en Quick Edit según D-18.
 
 **Criterios de aceptación**
-- [ ] Nunca se copian valores del .env.example.
-- [ ] La inserción requiere confirmación y es deshacible.
+- [x] Nunca se copian valores del .env.example.
+- [x] La inserción requiere confirmación y es deshacible.
 
 **Pruebas:** Prueba manual con fixtures de ejemplo; tests de T023.
 
