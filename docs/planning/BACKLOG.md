@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 67 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 68 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T061, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1880,15 +1880,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059, ENV-T052 |
 | Bloquea a | ENV-T063, ENV-T082 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, src/ui/window.rs |
 
 **Descripción.** Bienvenida sin proyectos con Agregar proyecto conectado; proyecto sin archivos indica dónde se buscó y ofrece agregar servicio o abrir otro archivo; sin argumentos se restaura la última vista accesible; un proyecto con acceso revocado muestra un estado recuperable.
 
 **Criterios de aceptación**
-- [ ] Sin proyectos se muestra la bienvenida con ambas acciones.
-- [ ] Reiniciar la app restaura el último proyecto/archivo si sigue accesible.
+- [x] Sin proyectos se muestra la bienvenida con ambas acciones.
+- [x] Reiniciar la app restaura el último proyecto/archivo si sigue accesible.
 
 **Pruebas:** Prueba manual de cada estado.
 
