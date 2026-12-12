@@ -2049,6 +2049,12 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado del spike ENV-T054 (2026-11-22):** en Flatpak, abrir un archivo suelto no da acceso a sus hermanos; si no hay carpeta elegida, la comparación con `.env.example` debe ofrecer elegir la carpeta en vez de fallar.
 
+**Heredado de ENV-T065 (2026-12-11), para ENV-T063, ENV-T073 y ENV-T082:**
+- **Estructura:** la acción `win.compare-example` («Compare with .env.example» en el menú del documento) abre un `AdwDialog` de `src/ui/example_comparison.rs` con Missing, Only in current file e In both. El ejemplo se lee con `GioStorage` en `gio::spawn_blocking` y solo se conservan sus claves (`ReferenceKeys` en `src/domain/compare.rs`, `src/services/example_comparison.rs`). Cada sección muestra como máximo 500 claves y dice cuántas faltan. Pulsar una clave pide confirmación y la inserta con valor vacío por `insert_variable` (un paso de deshacer). Si el documento cambió mientras la confirmación estaba abierta, no inserta y avisa. No se apilan dos confirmaciones.
+- **D-18 en Flatpak (ENV-T082, probar a mano):** con un archivo suelto bajo `/run/user/<uid>/doc/`, si leer el hermano falla, el panel ofrece «Choose Folder…». La carpeta elegida se acepta si contiene un archivo regular con el mismo nombre que el actual; es una heurística, porque desde el sandbox no se conoce la carpeta real. Mejora posible: comparar las rutas del xattr `document-portal.host-path` (D-19.8). Elegir la carpeta concede acceso persistente al sandbox y aquí no hay el aviso de D-19.9 para `$HOME` o la raíz de un montaje que sí tiene el Workspace (seguridad F4).
+- **Comportamiento conocido (QA P3):** el panel no vigila `.env.example`; si cambia en disco, hay que cerrarlo y reabrirlo. Un archivo en la raíz del sistema dice «solo archivos locales». Insertar se permite con el documento en conflicto, igual que «Add Variable…». En libadwaita 1.5, cambiar de archivo mientras el panel aún se anima puede dejarlo abierto (las pruebas esperan 500 ms).
+- **Accesibilidad (ENV-T073):** las filas de las claves que faltan son activables con teclado; revisar con lector de pantalla y el ancho de 360 px en escritorio real (QA lo midió con una sonda tras `ENVY_QA_PROBES=1`).
+
 <a id="env-t066"></a>
 #### ENV-T066 — Implementar los avisos de claves duplicadas en el editor
 
