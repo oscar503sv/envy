@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 03:26-0600\n"
+"POT-Creation-Date: 2026-12-12 12:38-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,111 +18,123 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/application.rs:144 src/ui/welcome.rs:21 src/ui/window.rs:980
+#: src/application.rs:146 src/ui/welcome.rs:21 src/ui/window.rs:980
 #: src/ui/window_save.rs:160 src/ui/workspace_sidebar.rs:174
 #: resources/ui/window.ui:38 data/io.github.oscar503sv.Envy.desktop:2
 #: data/io.github.oscar503sv.Envy.metainfo.xml:6
 msgid "Envy"
 msgstr ""
 
-#: src/application.rs:163
+#: src/application.rs:165
 msgid "[FILE…]"
 msgstr ""
 
-#: src/application.rs:164
+#: src/application.rs:166
 msgid "Edit .env files."
 msgstr ""
 
-#: src/application.rs:378 src/ui/workspace_sessions.rs:231
+#: src/application.rs:172
+msgid "Show the version and exit"
+msgstr ""
+
+#: src/application.rs:284 src/cli.rs:93 src/ui/workspace_sessions.rs:231
 msgid "Could Not Open File"
 msgstr ""
 
-#: src/application.rs:381 src/ui/conflict_view.rs:657
+#: src/application.rs:397 src/ui/conflict_view.rs:657
 msgid "Close"
 msgstr ""
 
-#: src/cli.rs:47 src/cli.rs:76
+#: src/cli.rs:62 src/cli.rs:113
 msgid "The file could not be found."
 msgstr ""
 
-#: src/cli.rs:53
+#: src/cli.rs:68
 msgid "You do not have permission to read this file."
 msgstr ""
 
-#: src/cli.rs:55
+#: src/cli.rs:70
 msgid ""
 "Choose a regular file. Folders and other special files cannot be opened."
 msgstr ""
 
-#: src/cli.rs:58
+#: src/cli.rs:73
 msgid "This file is a symbolic link. Open its target directly."
 msgstr ""
 
-#: src/cli.rs:61
+#: src/cli.rs:76
 msgid "The file exceeds Envy’s size limit."
 msgstr ""
 
-#: src/cli.rs:65
+#: src/cli.rs:80
 msgid "Envy can only open local files."
 msgstr ""
 
-#: src/cli.rs:67
+#: src/cli.rs:82
 msgid "The file changed while it was being opened. Try again."
 msgstr ""
 
-#: src/cli.rs:69
+#: src/cli.rs:84
 msgid "The file could not be read as a .env document."
 msgstr ""
 
-#: src/cli.rs:70
+#: src/cli.rs:85
 msgid "Envy could not read the file."
 msgstr ""
 
-#: src/cli.rs:78
+#. Translators: {count} is the total number of files that failed to open.
+#: src/cli.rs:96
+#, rust-format
+msgid "Could Not Open {count} File"
+msgid_plural "Could Not Open {count} Files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/cli.rs:115
 msgid "The file is read-only. Choose Save As to save a copy."
 msgstr ""
 
-#: src/cli.rs:85
+#: src/cli.rs:122
 msgid "You do not have permission to save this file."
 msgstr ""
 
-#: src/cli.rs:87
+#: src/cli.rs:124
 msgid "Choose a regular file that is not a symbolic link."
 msgstr ""
 
-#: src/cli.rs:90
+#: src/cli.rs:127
 msgid "The destination already exists."
 msgstr ""
 
-#: src/cli.rs:94
+#: src/cli.rs:131
 msgid "Envy can only save local files."
 msgstr ""
 
-#: src/cli.rs:96
+#: src/cli.rs:133
 msgid "The file changed on disk. Review it before saving."
 msgstr ""
 
-#: src/cli.rs:99
+#: src/cli.rs:136
 msgid "Envy could not safely replace this file. Choose Save As to save a copy."
 msgstr ""
 
-#: src/cli.rs:101
+#: src/cli.rs:138
 msgid "Choose a different file for Save As."
 msgstr ""
 
-#: src/cli.rs:103
+#: src/cli.rs:140
 msgid "Acknowledge the verification warning before saving."
 msgstr ""
 
-#: src/cli.rs:106
+#: src/cli.rs:143
 msgid "Envy could not verify the file on disk. Choose Save As to save a copy."
 msgstr ""
 
-#: src/cli.rs:109
+#: src/cli.rs:146
 msgid "Saving was interrupted. Check the file before trying again."
 msgstr ""
 
-#: src/cli.rs:111 src/ui/window_save.rs:353
+#: src/cli.rs:148 src/ui/window_save.rs:353
 msgid "Envy could not save the file."
 msgstr ""
 

@@ -79,7 +79,34 @@ Anything outside the subset is shown read-only as "unsupported syntax" and prese
 
 No published packages yet. v0.1.0 will be distributed as a Flatpak, with a submission to Flathub after the release. Until then you can build and install the Flatpak from source (see below) or run Envy with Cargo.
 
-Envy registers the `application/x-dotenv` file type for `.env`, `.env.*` and `*.env` files, so GNOME Files offers it for those files only. It never claims plain text files in general.
+### Opening files from GNOME Files
+
+Envy registers the `application/x-dotenv` file type for `.env`, `.env.*` and `*.env` files (the match ignores case, so `.ENV` counts too). Double-clicking one of those files in GNOME Files opens it in Envy. Envy never claims plain text files in general: `.txt` files, `.envrc` and other text files keep their current default application. Because `application/x-dotenv` is a kind of plain text, your text editor still appears under **Open With** for `.env` files.
+
+### Command line
+
+```text
+envy [FILE…]
+```
+
+- `envy .env` opens the file in a Quick Edit window. `envy .env .env.local` opens each file in its own window. With no arguments, Envy opens the Workspace.
+- If Envy is already running, the files open in the running instance. A file that is already open is brought to the front instead of being opened twice.
+- If some files cannot be opened, Envy shows a single dialog that lists each distinct reason once; with two or more failures, its title gives the number of files. The dialog never shows file names or paths.
+- `envy --help` lists the options. `envy --version` prints the version and exits without opening a window.
+
+The Flatpak sandbox only sees the files you give it, so pass them through the document portal with `--file-forwarding`:
+
+```sh
+flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env .env.local @@
+```
+
+Paths outside the `@@ … @@` markers are not forwarded, and the sandbox cannot open them. To keep typing `envy`, add an alias to your shell configuration:
+
+```sh
+alias envy='flatpak run --file-forwarding io.github.oscar503sv.Envy @@'
+```
+
+With that alias, end the command with `@@`, for example `envy .env @@`. Opening from GNOME Files and from the file chooser goes through the portal automatically.
 
 ## Building from source
 
@@ -125,11 +152,7 @@ flatpak-builder --user --install --force-clean \
 flatpak run io.github.oscar503sv.Envy
 ```
 
-Inside the sandbox Envy only sees the files you give it through the document portal. To open a file from a terminal, forward it explicitly:
-
-```sh
-flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env @@
-```
+Inside the sandbox Envy only sees the files you give it through the document portal. [Command line](#command-line) explains how to open files from a terminal.
 
 The build is offline: after changing `Cargo.lock`, regenerate `packaging/flatpak/cargo-sources.json` with `scripts/update-cargo-sources.sh`. The permissions and their reasons are explained in [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
 

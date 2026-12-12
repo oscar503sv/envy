@@ -79,7 +79,34 @@ Todo lo que queda fuera del subconjunto se muestra en solo lectura como "sintaxi
 
 Todavía no hay paquetes publicados. v0.1.0 se distribuirá como Flatpak y se enviará a Flathub después del lanzamiento. Mientras tanto puedes compilar e instalar el Flatpak desde el código fuente (ver más abajo) o ejecutar Envy con Cargo.
 
-Envy registra el tipo de archivo `application/x-dotenv` para los archivos `.env`, `.env.*` y `*.env`, de modo que GNOME Files solo lo ofrece para esos archivos. Nunca se registra para los archivos de texto en general.
+### Abrir archivos desde GNOME Files
+
+Envy registra el tipo de archivo `application/x-dotenv` para los archivos `.env`, `.env.*` y `*.env` (sin distinguir mayúsculas, así que `.ENV` también cuenta). Al hacer doble clic en uno de esos archivos en GNOME Files, se abre en Envy. Envy nunca se registra para los archivos de texto en general: los `.txt`, `.envrc` y demás archivos de texto conservan su aplicación predeterminada. Como `application/x-dotenv` es un tipo de texto plano, tu editor de texto sigue apareciendo en **Abrir con** para los archivos `.env`.
+
+### Línea de órdenes
+
+```text
+envy [ARCHIVO…]
+```
+
+- `envy .env` abre el archivo en una ventana de Quick Edit. `envy .env .env.local` abre cada archivo en su propia ventana. Sin argumentos, Envy abre el Workspace.
+- Si Envy ya está en marcha, los archivos se abren en esa instancia. Un archivo que ya está abierto pasa al frente en lugar de abrirse dos veces.
+- Si algunos archivos no se pueden abrir, Envy muestra un único diálogo con cada motivo distinto una sola vez; con dos o más fallos, el título indica el número de archivos. El diálogo nunca muestra nombres ni rutas de archivos.
+- `envy --help` muestra las opciones. `envy --version` imprime la versión y termina sin abrir ninguna ventana.
+
+El sandbox de Flatpak solo ve los archivos que le das, así que pásalos por el portal de documentos con `--file-forwarding`:
+
+```sh
+flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env .env.local @@
+```
+
+Las rutas fuera de los marcadores `@@ … @@` no se reenvían y el sandbox no puede abrirlas. Para seguir escribiendo `envy`, añade un alias a la configuración de tu shell:
+
+```sh
+alias envy='flatpak run --file-forwarding io.github.oscar503sv.Envy @@'
+```
+
+Con ese alias, termina la orden con `@@`, por ejemplo `envy .env @@`. Al abrir desde GNOME Files o desde el selector de archivos, el portal se usa automáticamente.
 
 ## Compilar desde el código fuente
 
@@ -125,11 +152,7 @@ flatpak-builder --user --install --force-clean \
 flatpak run io.github.oscar503sv.Envy
 ```
 
-Dentro del sandbox Envy solo ve los archivos que le das a través del portal de documentos. Para abrir un archivo desde una terminal, reenvíalo de forma explícita:
-
-```sh
-flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env @@
-```
+Dentro del sandbox Envy solo ve los archivos que le das a través del portal de documentos. [Línea de órdenes](#línea-de-órdenes) explica cómo abrir archivos desde una terminal.
 
 La compilación no usa la red: después de cambiar `Cargo.lock`, regenera `packaging/flatpak/cargo-sources.json` con `scripts/update-cargo-sources.sh`. Los permisos y sus motivos se explican en [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
 

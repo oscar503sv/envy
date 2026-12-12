@@ -1,4 +1,7 @@
-use std::{io::ErrorKind, sync::Arc};
+use std::{
+    io::{ErrorKind, Write},
+    sync::Arc,
+};
 
 use envy::{
     infrastructure::gio_storage::GioStorage,
@@ -10,7 +13,19 @@ use envy::{
 };
 use gio::prelude::*;
 
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "version output contains only the application name and package version"
+)]
+pub(crate) fn print_version() {
+    let _ = writeln!(
+        std::io::stdout().lock(),
+        "Envy {}",
+        env!("CARGO_PKG_VERSION")
+    );
+}
 
 pub(crate) fn resource_for(file: &gio::File) -> Result<ResourceRef, SessionError> {
     if !file.has_uri_scheme("file") || file.path().is_none() {
@@ -69,6 +84,28 @@ pub(crate) fn open_error_message(error: SessionError) -> String {
         SessionError::InvalidDocument => gettext("The file could not be read as a .env document."),
         _ => gettext("Envy could not read the file."),
     }
+}
+
+pub(crate) fn open_error_summary(errors: Vec<SessionError>) -> Option<(String, String)> {
+    let count = errors.len();
+    let title = match count {
+        0 => return None,
+        1 => gettext("Could Not Open File"),
+        _ => ngettext(
+            // Translators: {count} is the total number of files that failed to open.
+            "Could Not Open {count} File",
+            "Could Not Open {count} Files",
+            count,
+        )
+        .replace("{count}", &count.to_string()),
+    };
+    let mut reasons = Vec::new();
+    for reason in errors.into_iter().map(open_error_message) {
+        if !reasons.contains(&reason) {
+            reasons.push(reason);
+        }
+    }
+    Some((title, reasons.join("\n")))
 }
 
 pub(crate) fn save_error_message(error: SessionError) -> String {
@@ -198,7 +235,49 @@ mod tests {
             ),
         ];
         for (error, expected) in cases {
-            assert_eq!(open_error_message(error), expected);
+            assert!(open_error_message(error) == expected);
         }
+    }
+
+    #[test]
+    fn no_open_failures_produce_no_summary() {
+        assert!(open_error_summary(Vec::new()).is_none());
+    }
+
+    #[test]
+    fn single_open_failure_keeps_original_summary() {
+        let summary = open_error_summary(vec![StorageError::NotFound.into()]);
+        assert!(summary.is_some_and(|(title, body)| {
+            title == "Could Not Open File" && body == "The file could not be found."
+        }));
+    }
+
+    #[test]
+    fn repeated_open_reason_is_listed_once() {
+        let summary = open_error_summary(vec![
+            StorageError::PermissionDenied.into(),
+            StorageError::Io {
+                kind: ErrorKind::PermissionDenied,
+            }
+            .into(),
+        ]);
+        assert!(summary.is_some_and(|(title, body)| {
+            title == "Could Not Open 2 Files"
+                && body == "You do not have permission to read this file."
+        }));
+    }
+
+    #[test]
+    fn distinct_open_reasons_follow_first_seen_order() {
+        let summary = open_error_summary(vec![
+            StorageError::PermissionDenied.into(),
+            StorageError::NotFound.into(),
+            StorageError::PermissionDenied.into(),
+        ]);
+        assert!(summary.is_some_and(|(title, body)| {
+            title == "Could Not Open 3 Files"
+                && body
+                    == "You do not have permission to read this file.\nThe file could not be found."
+        }));
     }
 }

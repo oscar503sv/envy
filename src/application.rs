@@ -1,6 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     future::poll_fn,
+    ops::ControlFlow,
     rc::Rc,
     sync::Arc,
     task::Poll,
@@ -21,6 +22,7 @@ use gtk::glib;
 use crate::{cli, i18n::gettext, ui::window::Window, workspace_state::WorkspaceStateWriter};
 
 const APP_ID: &str = "io.github.oscar503sv.Envy";
+const VERSION_OPTION: &str = "version";
 
 pub(crate) type WindowRegistry = Rc<RefCell<SessionRegistry<WindowHandle>>>;
 
@@ -162,6 +164,22 @@ pub(crate) fn new_with_stores(
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
     app.set_option_context_parameter_string(Some(&gettext("[FILE…]")));
     app.set_option_context_summary(Some(&gettext("Edit .env files.")));
+    app.add_main_option(
+        VERSION_OPTION,
+        glib::Char(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        &gettext("Show the version and exit"),
+        None,
+    );
+    app.connect_handle_local_options(|_, options| {
+        if options.contains(VERSION_OPTION) {
+            cli::print_version();
+            ControlFlow::Break(glib::ExitCode::SUCCESS)
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
     // GTK is only initialized once the application starts up.
     app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
 
@@ -231,9 +249,15 @@ pub(crate) fn new_with_stores(
         let hold = app.hold();
         glib::MainContext::default().spawn_local(async move {
             let _hold = hold;
+            let mut errors = Vec::new();
             for file in files {
-                open_file_with_state(&app, &sessions, &workspace, &file, None, state.as_ref())
-                    .await;
+                if let Err(error) = try_open_file(&app, &sessions, &workspace, &file, None).await {
+                    errors.push(error);
+                }
+            }
+            if let Some((title, body)) = cli::open_error_summary(errors) {
+                let window = error_window(&app, &sessions, &workspace, None, state.as_ref());
+                show_open_error(&window, &title, &body);
             }
         });
     });
@@ -251,35 +275,36 @@ pub(crate) async fn open_file(
     target: Option<&Window>,
 ) -> bool {
     let state = target.and_then(Window::workspace_state_writer);
-    open_file_with_state(app, sessions, workspace, file, target, state.as_ref()).await
+    match try_open_file(app, sessions, workspace, file, target).await {
+        Ok(is_open) => is_open,
+        Err(error) => {
+            let window = error_window(app, sessions, workspace, target, state.as_ref());
+            show_open_error(
+                &window,
+                &gettext("Could Not Open File"),
+                &cli::open_error_message(error),
+            );
+            false
+        }
+    }
 }
 
-async fn open_file_with_state(
+async fn try_open_file(
     app: &adw::Application,
     sessions: &WindowRegistry,
     workspace: &Arc<ProjectService>,
     file: &gio::File,
     target: Option<&Window>,
-    state: Option<&Rc<WorkspaceStateWriter>>,
-) -> bool {
-    let resource = match cli::resource_for(file) {
-        Ok(resource) => resource,
-        Err(error) => {
-            show_open_error(
-                &error_window(app, sessions, workspace, target, state),
-                error,
-            );
-            return false;
-        }
-    };
+) -> Result<bool, SessionError> {
+    let resource = cli::resource_for(file)?;
 
     match open_registered(sessions, &resource).await {
         OpenResult::Occupied(owner, key) => {
             owner.window.present();
             if owner.is_workspace {
-                return owner.window.request_workspace_session(&key, resource.uri());
+                return Ok(owner.window.request_workspace_session(&key, resource.uri()));
             }
-            owner.window.session().is_some()
+            Ok(owner.window.session().is_some())
         }
         OpenResult::Document(session, reservation) => {
             let window = document_window(app, workspace, target);
@@ -288,7 +313,7 @@ async fn open_file_with_state(
             reservation.register(&window, false);
             window.show_opened_document(*session);
             window.present();
-            true
+            Ok(true)
         }
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
@@ -299,15 +324,9 @@ async fn open_file_with_state(
             reservation.register(&window, false);
             window.show_symlink_notice(file, resource);
             window.present();
-            false
+            Ok(false)
         }
-        OpenResult::Failed(error) => {
-            show_open_error(
-                &error_window(app, sessions, workspace, target, state),
-                error,
-            );
-            false
-        }
+        OpenResult::Failed(error) => Err(error),
     }
 }
 
@@ -373,11 +392,8 @@ fn workspace_window(app: &adw::Application, workspace: &Arc<ProjectService>) -> 
     window
 }
 
-fn show_open_error(window: &gtk::Window, error: envy::services::document_service::SessionError) {
-    let dialog = adw::AlertDialog::new(
-        Some(&gettext("Could Not Open File")),
-        Some(&cli::open_error_message(error)),
-    );
+fn show_open_error(window: &gtk::Window, title: &str, body: &str) {
+    let dialog = adw::AlertDialog::new(Some(title), Some(body));
     dialog.add_response("close", &gettext("Close"));
     dialog.set_default_response(Some("close"));
     dialog.set_close_response("close");
