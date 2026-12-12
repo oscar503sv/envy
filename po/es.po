@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 03:03-0600\n"
+"POT-Creation-Date: 2026-12-12 03:26-0600\n"
 "PO-Revision-Date: 2026-12-12 00:00+0000\n"
 "Last-Translator: Envy contributors\n"
 "Language-Team: Spanish\n"
@@ -1370,7 +1370,11 @@ msgid ""
 "Envy is a native GNOME editor for dotenv files. It edits variables one at a "
 "time and writes the file back byte for byte, so formatting, comments, "
 "quoting style, line endings and key order are preserved."
-msgstr "Envy es un editor nativo de GNOME para archivos dotenv. Edita las variables de una en una y vuelve a escribir el archivo byte a byte, de modo que se conservan el formato, los comentarios, el estilo de las comillas, los finales de línea y el orden de las claves."
+msgstr ""
+"Envy es un editor nativo de GNOME para archivos dotenv. Edita las variables "
+"de una en una y vuelve a escribir el archivo byte a byte, de modo que se "
+"conservan el formato, los comentarios, el estilo de las comillas, los "
+"finales de línea y el orden de las claves."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:14
 msgid "It is built for everyday work with local configuration:"
@@ -1378,11 +1382,13 @@ msgstr "Está pensado para el trabajo diario con la configuración local:"
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:16
 msgid "Edit values without losing comments, blank lines or export prefixes."
-msgstr "Edita valores sin perder comentarios, líneas en blanco ni prefijos export."
+msgstr ""
+"Edita valores sin perder comentarios, líneas en blanco ni prefijos export."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:17
 msgid "Hide secret values by default while keeping keys readable."
-msgstr "Oculta los valores secretos por omisión y mantiene legibles las claves."
+msgstr ""
+"Oculta los valores secretos por omisión y mantiene legibles las claves."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:18
 msgid "Detect external changes and resolve conflicts before overwriting."
@@ -1390,7 +1396,9 @@ msgstr "Detecta cambios externos y resuelve conflictos antes de sobrescribir."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:19
 msgid "Group related files in a Workspace with projects and service folders."
-msgstr "Agrupa archivos relacionados en un Workspace con proyectos y carpetas de servicio."
+msgstr ""
+"Agrupa archivos relacionados en un Workspace con proyectos y carpetas de "
+"servicio."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:20
 msgid "Compare the open file with its .env.example companion."
@@ -1398,18 +1406,29 @@ msgstr "Compara el archivo abierto con su .env.example."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:21
 msgid "Run sandboxed as a Flatpak with access through the document portal."
-msgstr "Se ejecuta aislado como Flatpak, con acceso a través del portal de documentos."
+msgstr ""
+"Se ejecuta aislado como Flatpak, con acceso a través del portal de "
+"documentos."
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:49
 msgid "Edit variables while formatting, comments and key order stay intact"
-msgstr "Edita variables sin alterar el formato, los comentarios ni el orden de las claves"
+msgstr ""
+"Edita variables sin alterar el formato, los comentarios ni el orden de las "
+"claves"
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:53
+msgid "Compare keys with .env.example without revealing any value"
+msgstr "Compara las claves con .env.example sin mostrar ningún valor"
+
+#: data/io.github.oscar503sv.Envy.metainfo.xml:61
 msgid "Secret values stay hidden until you reveal them"
 msgstr "Los valores secretos permanecen ocultos hasta que los muestras"
 
-#: data/io.github.oscar503sv.Envy.metainfo.xml:64
+#: data/io.github.oscar503sv.Envy.metainfo.xml:68
 msgid ""
 "First release: safe editing with byte-exact writes, secret hiding, external "
 "change detection, Workspace and .env.example comparison."
-msgstr "Primera versión: edición segura con escritura byte a byte, ocultación de secretos, detección de cambios externos, Workspace y comparación con .env.example."
+msgstr ""
+"Primera versión: edición segura con escritura byte a byte, ocultación de "
+"secretos, detección de cambios externos, Workspace y comparación "
+"con .env.example."

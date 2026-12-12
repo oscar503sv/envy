@@ -6,7 +6,17 @@
 
 Envy is a local-first, GNOME-native editor for dotenv (`.env`) files. Open a file and change a variable in seconds, or keep the environment files of all your projects one click away, without opening an IDE and without Envy reformatting your file.
 
-> **Status: pre-alpha, in development.** Quick Edit works end to end: `envy .env` opens a file in a structured editor with search, editing, undo and redo, masking of secret-looking values, conflict handling and safe saving. The Workspace is under construction: you can register projects and service folders, and a sidebar lists their dotenv files and refreshes when files appear or disappear. Opening files inside the Workspace window, empty states and environment labels come next. There are no packages yet. The product requirements, technical design and the v0.1.0 delivery plan are in [`docs/`](docs/). The first release, v0.1.0, is estimated for March 2027.
+![Envy showing the Workspace with a project, its service folders and a .env file open; secret values are masked](data/screenshots/editor.png)
+
+> **Status: in development, approaching v0.1.0.** Quick Edit and the Workspace work end to end. `envy .env` opens a file in a structured editor with search, editing, undo and redo, masking of secret-looking values, conflict handling and safe saving. The Workspace lists the dotenv files of your projects and service folders, edits them in the same window, shows environment labels, compares a file with its `.env.example` and warns about duplicated keys. The interface is available in English and Spanish, and Envy can be built and installed as a Flatpak from source. There are no published packages yet. The product requirements, technical design and the v0.1.0 delivery plan are in [`docs/`](docs/). The first release, v0.1.0, is estimated for March 2027.
+
+## Screenshots
+
+| Compare with `.env.example` | Search by key | Dark style |
+| --- | --- | --- |
+| ![Compare dialog listing the keys missing from the current file, without showing any value](data/screenshots/compare.png) | ![Search for STRIPE narrows the list to two variables whose values stay masked](data/screenshots/search.png) | ![The Workspace in the dark style, with secret values masked](data/screenshots/secrets-dark.png) |
+
+All screenshots use a made-up project; none of the values are real.
 
 ## Why Envy
 
@@ -14,7 +24,7 @@ Changing a single variable shouldn't require an IDE. General-purpose text editor
 
 Envy aims to do exactly that, and nothing more: it is **not** a remote secrets manager, an IDE or a deployment tool.
 
-## Planned features (v0.1.0)
+## Features (v0.1.0)
 
 **Quick Edit**: `envy .env` from a terminal, or open any file from the file chooser.
 
@@ -27,7 +37,8 @@ Envy aims to do exactly that, and nothing more: it is **not** a remote secrets m
 **Workspace**: register local project folders and their service subfolders (`backend/`, `frontend/`…).
 
 - See every `.env`, `.env.*` and `*.env` file of a project without browsing the file system.
-- Environment labels (development, staging, production) shown as text, not only as color.
+- Open and edit files in the Workspace window. Each file lives in a single window, and closing the Workspace asks once about every modified file.
+- Environment labels (development, staging, production) shown as text, not only as color, and correctable by hand.
 - Compare a file with its `.env.example` and add missing keys.
 - Warnings for duplicated keys.
 
@@ -49,8 +60,9 @@ Envy aims to do exactly that, and nothing more: it is **not** a remote secrets m
 
 - Envy leaves values inside comments and unparsed lines visible when masking is enabled.
 - The Workspace only lists the files directly inside a project folder and its service folders; it never browses subfolders.
-- If a registered folder is on an unresponsive mount (for example a disconnected network or FUSE share), the sidebar keeps showing "Loading…" or the previous listing until the mount responds.
-- Files opened from the Workspace sidebar still open in their own Quick Edit window.
+- If a registered folder is on an unresponsive mount (for example a disconnected network or FUSE share), its listing gives up after a few seconds and shows a notice with "Try Again"; the other folders keep working.
+- The comparison with `.env.example` refreshes when you return to the Envy window, not while it stays focused.
+- The interface is translated into Spanish only. Translations into other languages are welcome.
 
 ## Supported syntax
 
@@ -65,23 +77,29 @@ Anything outside the subset is shown read-only as "unsupported syntax" and prese
 
 ## Installation
 
-Not available yet. v0.1.0 will be distributed as a Flatpak, with a submission to Flathub after the release. Native builds will also be supported.
+No published packages yet. v0.1.0 will be distributed as a Flatpak, with a submission to Flathub after the release. Until then you can build and install the Flatpak from source (see below) or run Envy with Cargo.
+
+Envy registers the `application/x-dotenv` file type for `.env`, `.env.*` and `*.env` files, so GNOME Files offers it for those files only. It never claims plain text files in general.
 
 ## Building from source
-
-Envy is in early development: Quick Edit is usable and the Workspace is in progress.
 
 Stack:
 
 - Rust 1.95 or newer, edition 2024 (`rust-toolchain.toml` pins the toolchain for `rustup`)
-- GTK 4 and libadwaita 1.5 or newer
+- GTK 4.14 and libadwaita 1.5 or newer
+- GNU gettext for translations (`gettext-rs` with the system libintl)
 - Gio for file access and monitoring; saving uses descriptor-based writes through `libc` (atomic rename with post-write verification)
 - Cargo with `build.rs` as the build system
 - Flatpak with the GNOME 51 runtime
 
-Install the development packages for GLib/Gio, GTK 4 and libadwaita 1.5 or newer. On Fedora, install `glib2-devel gtk4-devel libadwaita-devel`. On Debian/Ubuntu, install `libglib2.0-dev libgtk-4-dev libadwaita-1-dev`. Build and launch Envy with `cargo run --locked`.
+Install the development packages for GLib/Gio, GTK 4.14 and libadwaita 1.5 or newer, plus GNU gettext. On Fedora, install `glib2-devel gtk4-devel libadwaita-devel gettext`. On Debian/Ubuntu, install `libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext`. Build and launch Envy with `cargo run --locked`. A Cargo build shows the interface in English; to try the Spanish translation, follow [`po/README.md`](po/README.md).
 
-The ACL tests use `setfacl` from the `acl` package and skip the ACL fixtures when it is missing. Set `ENVY_REQUIRE_FIXTURES=acl` to require them, as CI does. The supply-chain check requires cargo-deny.
+Some tests need extra tools:
+
+- The ACL tests use `setfacl` from the `acl` package and skip the ACL fixtures when it is missing. Set `ENVY_REQUIRE_FIXTURES=acl` to require them, as CI does.
+- The translation test compiles `po/es.po` with `msgfmt` and needs the `es_ES.UTF-8` locale (`glibc-langpack-es` on Fedora, `locale-gen es_ES.UTF-8` on Debian/Ubuntu).
+- CI also validates the desktop entry and the AppStream metadata with `desktop-file-validate` and `appstreamcli` (`desktop-file-utils` and `appstream` packages).
+- The supply-chain check requires cargo-deny.
 
 ```sh
 cargo build --locked
@@ -95,7 +113,29 @@ cargo deny check
 
 To measure performance with synthetic files (fake values only), follow [`docs/testing/PERFORMANCE_BASELINE.md`](docs/testing/PERFORMANCE_BASELINE.md): `scripts/gen-synthetic-env.py` generates the files, and the `perf_baseline` and `perf_ui` examples time them in release mode.
 
-Flatpak build instructions will be added together with the manifest.
+### Flatpak
+
+The manifest is in [`packaging/flatpak/`](packaging/flatpak/). With `flatpak-builder` and the GNOME 51 SDK and the `rust-stable` SDK extension installed:
+
+```sh
+flatpak-builder --user --install --force-clean \
+  --state-dir="$HOME/.cache/envy-flatpak/state" \
+  "$HOME/.cache/envy-flatpak/build" \
+  packaging/flatpak/io.github.oscar503sv.Envy.json
+flatpak run io.github.oscar503sv.Envy
+```
+
+Inside the sandbox Envy only sees the files you give it through the document portal. To open a file from a terminal, forward it explicitly:
+
+```sh
+flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env @@
+```
+
+The build is offline: after changing `Cargo.lock`, regenerate `packaging/flatpak/cargo-sources.json` with `scripts/update-cargo-sources.sh`. The permissions and their reasons are explained in [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
+
+### Translations
+
+Source strings are in English. The catalogs are in [`po/`](po/), and [`po/README.md`](po/README.md) explains how to update the template and add or review a translation.
 
 ## Documentation
 
@@ -103,7 +143,8 @@ Flatpak build instructions will be added together with the manifest.
 - [Technical design](docs/TECHNICAL_DESIGN.md)
 - [Supported dotenv syntax](docs/SYNTAX.md)
 - [Safe-save test matrix](docs/testing/SAVE_SAFETY_MATRIX.md)
-- [Manual test script](docs/testing/MANUAL_TESTS.md) and [Quick Edit defect log](docs/testing/QUICK_EDIT_DEFECTS.md)
+- [Manual test script](docs/testing/MANUAL_TESTS.md), [Quick Edit defect log](docs/testing/QUICK_EDIT_DEFECTS.md) and [Workspace defect log](docs/testing/WORKSPACE_DEFECTS.md)
+- [Accessibility audit](docs/testing/A11Y_AUDIT.md)
 - [Performance baseline](docs/testing/PERFORMANCE_BASELINE.md)
 - [v0.1.0 planning](docs/planning/): roadmap, sprint plan, backlog, milestones, risks, decisions and definition of done
 

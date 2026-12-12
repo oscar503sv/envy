@@ -47,15 +47,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Edit variables while formatting, comments and key order stay intact</caption>
-      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/editor-dark.png</image>
+      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/editor.png</image>
     </screenshot>
     <screenshot>
-      <caption>Secret values stay hidden until you reveal them</caption>
-      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/reveal-dark.png</image>
+      <caption>Compare keys with .env.example without revealing any value</caption>
+      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/compare.png</image>
     </screenshot>
     <screenshot>
       <caption>Search variables by key</caption>
-      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/search-dark.png</image>
+      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/search.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Secret values stay hidden until you reveal them</caption>
+      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/secrets-dark.png</image>
     </screenshot>
   </screenshots>
   <releases>

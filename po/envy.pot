@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 03:03-0600\n"
+"POT-Creation-Date: 2026-12-12 03:26-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1347,10 +1347,14 @@ msgid "Edit variables while formatting, comments and key order stay intact"
 msgstr ""
 
 #: data/io.github.oscar503sv.Envy.metainfo.xml:53
+msgid "Compare keys with .env.example without revealing any value"
+msgstr ""
+
+#: data/io.github.oscar503sv.Envy.metainfo.xml:61
 msgid "Secret values stay hidden until you reveal them"
 msgstr ""
 
-#: data/io.github.oscar503sv.Envy.metainfo.xml:64
+#: data/io.github.oscar503sv.Envy.metainfo.xml:68
 msgid ""
 "First release: safe editing with byte-exact writes, secret hiding, external "
 "change detection, Workspace and .env.example comparison."

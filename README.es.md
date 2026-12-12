@@ -6,7 +6,17 @@
 
 Envy es un editor de archivos dotenv (`.env`) local-first y nativo de GNOME. Abre un archivo y cambia una variable en segundos, o ten a un clic los archivos de entorno de todos tus proyectos, sin abrir un IDE y sin que Envy reformatee tu archivo.
 
-> **Estado: pre-alpha, en desarrollo.** Quick Edit funciona de principio a fin: `envy .env` abre un archivo en un editor estructurado con búsqueda, edición, deshacer y rehacer, enmascarado de los valores que parecen secretos, gestión de conflictos y guardado seguro. El Workspace está en construcción: puedes registrar proyectos y carpetas de servicio, y una barra lateral lista sus archivos dotenv y se actualiza cuando aparecen o desaparecen archivos. Lo siguiente es abrir los archivos dentro de la ventana del Workspace, los estados vacíos y las etiquetas de entorno. Todavía no hay paquetes. Los requisitos de producto, el diseño técnico y el plan de entrega de v0.1.0 están en [`docs/`](docs/). La primera versión, v0.1.0, está estimada para marzo de 2027.
+![Envy mostrando el Workspace con un proyecto, sus carpetas de servicio y un archivo .env abierto; los valores secretos aparecen ocultos](data/screenshots/editor-es.png)
+
+> **Estado: en desarrollo, cerca de v0.1.0.** Quick Edit y el Workspace funcionan de principio a fin. `envy .env` abre un archivo en un editor estructurado con búsqueda, edición, deshacer y rehacer, enmascarado de los valores que parecen secretos, gestión de conflictos y guardado seguro. El Workspace lista los archivos dotenv de tus proyectos y carpetas de servicio, los edita en la misma ventana, muestra etiquetas de entorno, compara un archivo con su `.env.example` y avisa de claves duplicadas. La interfaz está en inglés y en español, y Envy se puede compilar e instalar como Flatpak desde el código fuente. Todavía no hay paquetes publicados. Los requisitos de producto, el diseño técnico y el plan de entrega de v0.1.0 están en [`docs/`](docs/). La primera versión, v0.1.0, está estimada para marzo de 2027.
+
+## Capturas de pantalla
+
+| Comparar con `.env.example` | Buscar por clave | Estilo oscuro |
+| --- | --- | --- |
+| ![Diálogo de comparación con las claves que faltan en el archivo actual, sin mostrar ningún valor](data/screenshots/compare.png) | ![La búsqueda de STRIPE reduce la lista a dos variables cuyos valores siguen ocultos](data/screenshots/search.png) | ![El Workspace en estilo oscuro, con los valores secretos ocultos](data/screenshots/secrets-dark.png) |
+
+Todas las capturas usan un proyecto inventado; ninguno de los valores es real.
 
 ## Por qué Envy
 
@@ -14,7 +24,7 @@ Cambiar una sola variable no debería requerir un IDE. Los editores de texto gen
 
 Envy pretende hacer exactamente eso y nada más: **no** es un gestor de secretos remoto, ni un IDE, ni una herramienta de despliegue.
 
-## Funciones previstas (v0.1.0)
+## Funciones (v0.1.0)
 
 **Quick Edit**: `envy .env` desde una terminal, o abre cualquier archivo desde el selector.
 
@@ -27,7 +37,8 @@ Envy pretende hacer exactamente eso y nada más: **no** es un gestor de secretos
 **Workspace**: registra carpetas de proyectos locales y sus subcarpetas de servicio (`backend/`, `frontend/`…).
 
 - Ve todos los archivos `.env`, `.env.*` y `*.env` de un proyecto sin recorrer el sistema de archivos.
-- Etiquetas de entorno (desarrollo, staging, producción) mostradas como texto, no solo con color.
+- Abre y edita los archivos en la ventana del Workspace. Cada archivo vive en una sola ventana, y al cerrar el Workspace se pregunta una sola vez por todos los archivos modificados.
+- Etiquetas de entorno (desarrollo, staging, producción) mostradas como texto, no solo con color, y corregibles a mano.
 - Compara un archivo con su `.env.example` y añade las claves que faltan.
 - Avisos de claves duplicadas.
 
@@ -49,8 +60,9 @@ Envy pretende hacer exactamente eso y nada más: **no** es un gestor de secretos
 
 - Envy deja visibles los valores dentro de comentarios y líneas sin analizar cuando el enmascarado está activado.
 - El Workspace solo lista los archivos que están directamente dentro de la carpeta del proyecto y de sus carpetas de servicio; nunca recorre subcarpetas.
-- Si una carpeta registrada está en un montaje que no responde (por ejemplo, un recurso de red o FUSE desconectado), la barra lateral sigue mostrando «Loading…» o el listado anterior hasta que el montaje responda.
-- Los archivos que se abren desde la barra lateral del Workspace todavía se abren en su propia ventana de Quick Edit.
+- Si una carpeta registrada está en un montaje que no responde (por ejemplo, un recurso de red o FUSE desconectado), su listado se abandona a los pocos segundos y muestra un aviso con «Volver a intentar»; el resto de carpetas sigue funcionando.
+- La comparación con `.env.example` se actualiza al volver a la ventana de Envy, no mientras sigue enfocada.
+- La interfaz solo está traducida al español. Las traducciones a otros idiomas son bienvenidas.
 
 ## Sintaxis admitida
 
@@ -65,23 +77,29 @@ Todo lo que queda fuera del subconjunto se muestra en solo lectura como "sintaxi
 
 ## Instalación
 
-Todavía no está disponible. v0.1.0 se distribuirá como Flatpak y se enviará a Flathub después del lanzamiento. También se admitirán compilaciones nativas.
+Todavía no hay paquetes publicados. v0.1.0 se distribuirá como Flatpak y se enviará a Flathub después del lanzamiento. Mientras tanto puedes compilar e instalar el Flatpak desde el código fuente (ver más abajo) o ejecutar Envy con Cargo.
+
+Envy registra el tipo de archivo `application/x-dotenv` para los archivos `.env`, `.env.*` y `*.env`, de modo que GNOME Files solo lo ofrece para esos archivos. Nunca se registra para los archivos de texto en general.
 
 ## Compilar desde el código fuente
-
-Envy está en una fase temprana: Quick Edit ya se puede usar y el Workspace está en desarrollo.
 
 Stack:
 
 - Rust 1.95 o superior, edición 2024 (`rust-toolchain.toml` fija el toolchain para `rustup`)
-- GTK 4 y libadwaita 1.5 o superior
+- GTK 4.14 y libadwaita 1.5 o superior
+- GNU gettext para las traducciones (`gettext-rs` con la libintl del sistema)
 - Gio para el acceso y la monitorización de archivos; el guardado usa escritura por descriptores con `libc` (rename atómico con verificación posterior)
 - Cargo con `build.rs` como sistema de build
 - Flatpak con el runtime GNOME 51
 
-Instala los paquetes de desarrollo de GLib/Gio, GTK 4 y libadwaita 1.5 o posterior. En Fedora, instala `glib2-devel gtk4-devel libadwaita-devel`. En Debian/Ubuntu, instala `libglib2.0-dev libgtk-4-dev libadwaita-1-dev`. Compila y ejecuta Envy con `cargo run --locked`.
+Instala los paquetes de desarrollo de GLib/Gio, GTK 4.14 y libadwaita 1.5 o posterior, además de GNU gettext. En Fedora, instala `glib2-devel gtk4-devel libadwaita-devel gettext`. En Debian/Ubuntu, instala `libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext`. Compila y ejecuta Envy con `cargo run --locked`. Una compilación con Cargo muestra la interfaz en inglés; para probar la traducción al español, sigue [`po/README.md`](po/README.md).
 
-Las pruebas de ACL usan `setfacl` del paquete `acl` y omiten esas comprobaciones si falta. Usa `ENVY_REQUIRE_FIXTURES=acl` para exigirlas, como en CI. La comprobación de dependencias requiere cargo-deny.
+Algunas pruebas necesitan herramientas adicionales:
+
+- Las pruebas de ACL usan `setfacl` del paquete `acl` y omiten esas comprobaciones si falta. Usa `ENVY_REQUIRE_FIXTURES=acl` para exigirlas, como en CI.
+- La prueba de traducción compila `po/es.po` con `msgfmt` y necesita el locale `es_ES.UTF-8` (`glibc-langpack-es` en Fedora, `locale-gen es_ES.UTF-8` en Debian/Ubuntu).
+- CI también valida la entrada de escritorio y los metadatos AppStream con `desktop-file-validate` y `appstreamcli` (paquetes `desktop-file-utils` y `appstream`).
+- La comprobación de dependencias requiere cargo-deny.
 
 ```sh
 cargo build --locked
@@ -95,7 +113,29 @@ cargo deny check
 
 Para medir el rendimiento con archivos sintéticos (solo valores falsos), sigue [`docs/testing/PERFORMANCE_BASELINE.md`](docs/testing/PERFORMANCE_BASELINE.md): `scripts/gen-synthetic-env.py` genera los archivos, y los ejemplos `perf_baseline` y `perf_ui` los cronometran en modo release.
 
-Las instrucciones para compilar el Flatpak se añadirán junto con el manifiesto.
+### Flatpak
+
+El manifiesto está en [`packaging/flatpak/`](packaging/flatpak/). Con `flatpak-builder`, el SDK de GNOME 51 y la extensión `rust-stable` instalados:
+
+```sh
+flatpak-builder --user --install --force-clean \
+  --state-dir="$HOME/.cache/envy-flatpak/state" \
+  "$HOME/.cache/envy-flatpak/build" \
+  packaging/flatpak/io.github.oscar503sv.Envy.json
+flatpak run io.github.oscar503sv.Envy
+```
+
+Dentro del sandbox Envy solo ve los archivos que le das a través del portal de documentos. Para abrir un archivo desde una terminal, reenvíalo de forma explícita:
+
+```sh
+flatpak run --file-forwarding io.github.oscar503sv.Envy @@ .env @@
+```
+
+La compilación no usa la red: después de cambiar `Cargo.lock`, regenera `packaging/flatpak/cargo-sources.json` con `scripts/update-cargo-sources.sh`. Los permisos y sus motivos se explican en [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
+
+### Traducciones
+
+Las cadenas fuente están en inglés. Los catálogos están en [`po/`](po/), y [`po/README.md`](po/README.md) explica cómo actualizar la plantilla y añadir o revisar una traducción.
 
 ## Documentación
 
@@ -103,7 +143,8 @@ Las instrucciones para compilar el Flatpak se añadirán junto con el manifiesto
 - [Diseño técnico](docs/TECHNICAL_DESIGN.md)
 - [Sintaxis dotenv admitida](docs/SYNTAX.md)
 - [Matriz de pruebas de guardado seguro](docs/testing/SAVE_SAFETY_MATRIX.md)
-- [Guion de pruebas manuales](docs/testing/MANUAL_TESTS.md) y [registro de defectos de Quick Edit](docs/testing/QUICK_EDIT_DEFECTS.md)
+- [Guion de pruebas manuales](docs/testing/MANUAL_TESTS.md), [registro de defectos de Quick Edit](docs/testing/QUICK_EDIT_DEFECTS.md) y [registro de defectos del Workspace](docs/testing/WORKSPACE_DEFECTS.md)
+- [Auditoría de accesibilidad](docs/testing/A11Y_AUDIT.md)
 - [Línea base de rendimiento](docs/testing/PERFORMANCE_BASELINE.md)
 - [Planificación de v0.1.0](docs/planning/): roadmap, plan de sprints, backlog, hitos, riesgos, decisiones y definición de terminado
 
