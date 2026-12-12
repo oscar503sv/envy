@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-dotenv">
+    <comment>Environment file</comment>
+    <comment xml:lang="es">Archivo de entorno</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern=".env"/>
+    <glob pattern=".env.*"/>
+    <glob pattern="*.env"/>
+    <icon name="text-x-generic"/>
+  </mime-type>
+</mime-info>

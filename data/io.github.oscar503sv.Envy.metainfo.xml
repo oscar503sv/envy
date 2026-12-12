@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.oscar503sv.Envy</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Envy</name>
+  <summary>Edit dotenv files safely</summary>
+  <description>
+    <p>
+      Envy is a native GNOME editor for dotenv files. It edits variables one at
+      a time and writes the file back byte for byte, so formatting, comments,
+      quoting style, line endings and key order are preserved.
+    </p>
+    <p>It is built for everyday work with local configuration:</p>
+    <ul>
+      <li>Edit values without losing comments, blank lines or export prefixes.</li>
+      <li>Hide secret values by default while keeping keys readable.</li>
+      <li>Detect external changes and resolve conflicts before overwriting.</li>
+      <li>Group related files in a Workspace with projects and service folders.</li>
+      <li>Compare the open file with its .env.example companion.</li>
+      <li>Run sandboxed as a Flatpak with access through the document portal.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.oscar503sv.Envy.desktop</launchable>
+  <developer id="io.github.oscar503sv">
+    <name translate="no">oscar503sv</name>
+  </developer>
+  <url type="homepage">https://github.com/oscar503sv/envy</url>
+  <url type="bugtracker">https://github.com/oscar503sv/envy/issues</url>
+  <url type="vcs-browser">https://github.com/oscar503sv/envy</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>envy</binary>
+    <mediatype>application/x-dotenv</mediatype>
+  </provides>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <branding>
+    <color type="primary" scheme_preference="light">#99c1f1</color>
+    <color type="primary" scheme_preference="dark">#1c71d8</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Edit variables while formatting, comments and key order stay intact</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/editor-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Secret values stay hidden until you reveal them</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/reveal-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Search variables by key</caption>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/search-dark.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2027-03-05">
+      <description>
+        <p>
+          First release: safe editing with byte-exact writes, secret hiding,
+          external change detection, Workspace and .env.example comparison.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

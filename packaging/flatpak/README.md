@@ -64,10 +64,11 @@ FileChooser and Documents portals need no `--talk-name` entry. See
 
 ## Desktop entry, AppStream metadata and icons
 
-These files do not exist yet (ENV-T078 and ENV-T079); the manifest does not
-install or invent them. `flatpak-builder` and `flatpak run io.github.oscar503sv.Envy`
-work without them. Once they exist, ENV-T078 adds an install step and ENV-T081
-adds the `@@u %U @@` file association.
+`data/` holds the desktop entry, the AppStream metainfo, the shared-mime-info
+package and the scalable and symbolic icons; the manifest installs them into
+`/app/share`. `tests/app_metadata.rs` keeps the app ID, icon names, MIME globs
+and manifest paths in sync. CI runs `desktop-file-validate` and
+`appstreamcli validate --no-net` on them.
 
 ## Build and run
 

@@ -33,7 +33,10 @@ jobs:
           persist-credentials: false
       - name: Install GLib, GTK and libadwaita development files
         # The Rust bindings locate the native libraries with pkg-config.
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev acl xvfb xauth
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext locales acl xvfb xauth desktop-file-utils appstream
+          sudo locale-gen es_ES.UTF-8
       - name: Install pinned Rust toolchain
         # rustup >= 1.28 no longer installs the active toolchain on `show`.
         run: rustup toolchain install
@@ -44,6 +47,10 @@ jobs:
       - name: Verify fixture checksums
         # The corpus is a byte-exact oracle; any accidental edit must fail CI.
         run: cd tests/fixtures && sha256sum --check --strict SHA256SUMS
+      - name: Validate desktop entry and AppStream metadata
+        run: |
+          desktop-file-validate data/*.desktop
+          appstreamcli validate --no-net data/*.metainfo.xml
       - name: Check formatting
         run: cargo fmt --all --check
       - name: Run Clippy

@@ -26,7 +26,14 @@
       "build-commands": [
         "cargo --offline fetch --manifest-path Cargo.toml --locked --verbose",
         "cargo --offline build --release --locked",
-        "install -Dm755 target/release/envy /app/bin/envy"
+        "install -Dm755 target/release/envy /app/bin/envy",
+        "while read -r lang; do case \"$lang\" in \"\"|\\#*) continue ;; esac; dir=\"/app/share/locale/$lang/LC_MESSAGES\"; install -d \"$dir\" && msgfmt --check -o \"$dir/envy.mo\" \"po/$lang.po\" || exit 1; done < po/LINGUAS",
+        "install -d /app/share/applications /app/share/metainfo",
+        "msgfmt --desktop --template=data/io.github.oscar503sv.Envy.desktop -d po -o /app/share/applications/io.github.oscar503sv.Envy.desktop",
+        "msgfmt --xml --template=data/io.github.oscar503sv.Envy.metainfo.xml -d po -o /app/share/metainfo/io.github.oscar503sv.Envy.metainfo.xml",
+        "install -Dm644 data/io.github.oscar503sv.Envy.mime.xml /app/share/mime/packages/io.github.oscar503sv.Envy.xml",
+        "install -Dm644 data/icons/hicolor/scalable/apps/io.github.oscar503sv.Envy.svg /app/share/icons/hicolor/scalable/apps/io.github.oscar503sv.Envy.svg",
+        "install -Dm644 data/icons/hicolor/symbolic/apps/io.github.oscar503sv.Envy-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.oscar503sv.Envy-symbolic.svg"
       ],
       "sources": [
         {

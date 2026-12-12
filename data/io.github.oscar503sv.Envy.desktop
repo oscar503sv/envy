@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Envy
+GenericName=Environment File Editor
+Comment=Edit dotenv files safely
+Keywords=dotenv;environment;variables;env;secrets;editor;
+Exec=envy %U
+Icon=io.github.oscar503sv.Envy
+Terminal=false
+Type=Application
+Categories=Utility;TextEditor;
+StartupNotify=true
+MimeType=application/x-dotenv;
