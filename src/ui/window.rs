@@ -71,6 +71,13 @@ mod shortcuts;
 #[path = "workspace_close.rs"]
 mod workspace_close;
 
+#[path = "example_comparison.rs"]
+mod example_comparison;
+
+#[cfg(test)]
+#[path = "example_comparison_test.rs"]
+mod example_comparison_test;
+
 #[path = "paste_dialog.rs"]
 mod paste_dialog;
 
@@ -122,11 +129,13 @@ mod imp {
         pub(super) is_close_save_waiting: Cell<bool>,
         pub(super) is_paste_pending: Cell<bool>,
         pub(super) is_choosing_file: Cell<bool>,
+        pub(super) is_choosing_example_folder: Cell<bool>,
         pub(super) is_opening_add_variable: Cell<bool>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) is_destroyed: Cell<bool>,
         pub(super) document: RefCell<Option<Rc<conflict_view::ExternalState>>>,
         pub(super) editor: RefCell<Option<EditorView>>,
+        pub(super) comparison: RefCell<Option<example_comparison::ExampleComparison>>,
     }
 
     #[glib::object_subclass]
@@ -155,6 +164,7 @@ mod imp {
             self.obj().install_open_action();
             self.obj().install_welcome();
             self.obj().install_shortcut_actions();
+            self.obj().install_example_comparison_action();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -229,6 +239,7 @@ impl Window {
         } else {
             self.banner().set_revealed(false);
         }
+        self.refresh_example_comparison();
         self.publish_workspace_dirty_state();
         self.resume_workspace_redirect();
     }
@@ -326,6 +337,7 @@ mod tests {
         check_workspace_actions();
         workspace_sidebar_test::check_workspace_sidebar();
         duplicate_keys_test::check_duplicate_keys();
+        example_comparison_test::check_example_comparison();
         workspace_restore_test::check_workspace_restore();
         environment_labels_test::check_environment_labels();
         workspace_narrow_test::check_workspace_narrow();

@@ -94,7 +94,7 @@ pub struct KeyPresence {
     pub reference_count: usize,
 }
 
-/// Result of [`compare_keys`].
+/// Result of [`compare_keys`] and [`compare_with_reference`].
 // Derived Debug is safe because every entry redacts its key.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyComparison {
@@ -106,6 +106,50 @@ pub struct KeyComparison {
     pub in_both: Vec<KeyPresence>,
 }
 
+/// Value-free key set extracted from a reference document.
+///
+/// The UI keeps this after the `.env.example` document has been dropped, so it
+/// must contain keys and occurrence counts only.
+// Derived Debug is safe because every key is wrapped in Redacted.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReferenceKeys {
+    entries: Vec<(Redacted<String>, usize)>,
+}
+
+impl ReferenceKeys {
+    /// Extracts the live assignment keys of `document`, in first-occurrence
+    /// order. Values and every other node kind are ignored.
+    pub fn from_document(document: &EnvDocument) -> Self {
+        let entries = group_keys(document)
+            .into_iter()
+            .map(|(key, ids)| (Redacted::new(key.to_owned()), ids.len()))
+            .collect();
+        Self { entries }
+    }
+
+    /// Number of distinct keys in the reference.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Distinct keys in reference order.
+    pub fn keys(&self) -> impl Iterator<Item = &Redacted<String>> {
+        self.entries.iter().map(|(key, _)| key)
+    }
+
+    /// Live occurrences of `key` in the reference, or `None` when absent.
+    pub fn occurrence_count(&self, key: &str) -> Option<usize> {
+        self.entries
+            .iter()
+            .find(|(candidate, _)| candidate.expose() == key)
+            .map(|(_, count)| *count)
+    }
+}
+
 /// Compares the key sets of `current` and `reference` (for example `.env`
 /// against `.env.example`).
 ///
@@ -115,15 +159,24 @@ pub struct KeyComparison {
 /// but never collapse the grouping. Only keys are compared; values are not
 /// read.
 pub fn compare_keys(current: &EnvDocument, reference: &EnvDocument) -> KeyComparison {
+    compare_with_reference(current, &ReferenceKeys::from_document(reference))
+}
+
+/// Compares `current` against a previously extracted reference key set.
+///
+/// Same ordering and counting rules as [`compare_keys`]. This variant lets a
+/// caller drop the reference document, and with it every value, before the
+/// comparison runs.
+pub fn compare_with_reference(current: &EnvDocument, reference: &ReferenceKeys) -> KeyComparison {
     let current_groups = group_keys(current);
-    let reference_groups = group_keys(reference);
     let current_counts: HashMap<&str, usize> = current_groups
         .iter()
         .map(|(key, ids)| (*key, ids.len()))
         .collect();
-    let reference_counts: HashMap<&str, usize> = reference_groups
+    let reference_counts: HashMap<&str, usize> = reference
+        .entries
         .iter()
-        .map(|(key, ids)| (*key, ids.len()))
+        .map(|(key, count)| (key.expose().as_str(), *count))
         .collect();
 
     let presence = |key: &str, current_count: usize, reference_count: usize| KeyPresence {
@@ -143,9 +196,10 @@ pub fn compare_keys(current: &EnvDocument, reference: &EnvDocument) -> KeyCompar
             None => result.only_in_current.push(presence(key, ids.len(), 0)),
         }
     }
-    for (key, ids) in &reference_groups {
+    for (key, count) in &reference.entries {
+        let key = key.expose().as_str();
         if !current_counts.contains_key(key) {
-            result.missing.push(presence(key, 0, ids.len()));
+            result.missing.push(presence(key, 0, *count));
         }
     }
     result
@@ -586,6 +640,25 @@ mod tests {
         let reference = doc("A=two\n");
         let result = compare_keys(&current, &reference);
         assert!(keys(&result.in_both) == ["A"]);
+    }
+
+    #[test]
+    fn reference_keys_match_compare_keys_and_keep_only_keys() {
+        let current = doc("A=1\nB=2\nC=3\n");
+        let reference = doc(&format!(
+            "C={SENTINEL}\nA={SENTINEL}\nD={SENTINEL}\nA={SENTINEL}\n"
+        ));
+        let expected = compare_keys(&current, &reference);
+
+        let extracted = ReferenceKeys::from_document(&reference);
+        let actual = compare_with_reference(&current, &extracted);
+        assert!(actual == expected);
+        let names: Vec<&str> = extracted.keys().map(|key| key.expose().as_str()).collect();
+        assert!(names == ["C", "A", "D"]);
+        assert!(extracted.len() == 3 && !extracted.is_empty());
+        assert!(extracted.occurrence_count("A") == Some(2));
+        assert!(extracted.occurrence_count("Z").is_none());
+        assert!(!format!("{extracted:?}").contains(SENTINEL));
     }
 
     #[test]

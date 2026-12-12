@@ -8,6 +8,14 @@ use std::cmp::Ordering;
 /// Trailing extensions excluded by D-29 because they denote other formats.
 const EXCLUDED_EXTENSIONS: &[&str] = &["txt", "md", "bak", "orig", "swp"];
 
+/// The conventional template file used for key comparison (ENV-018).
+pub const EXAMPLE_FILE_NAME: &str = ".env.example";
+
+/// Returns whether `name` is the exact example template expected by comparison.
+pub fn is_example_name(name: &str) -> bool {
+    name == EXAMPLE_FILE_NAME
+}
+
 /// Returns whether `name` is a dotenv file name.
 ///
 /// Accepted shapes are `.env`, `*.env` with a non-empty stem, and
@@ -130,7 +138,7 @@ fn trim_leading_zeros(bytes: &[u8]) -> &[u8] {
 mod tests {
     use std::cmp::Ordering;
 
-    use super::{compare_dotenv_names, is_dotenv_name};
+    use super::{compare_dotenv_names, is_dotenv_name, is_example_name};
 
     #[test]
     fn accepts_the_documented_dotenv_shapes() {
@@ -179,6 +187,15 @@ mod tests {
         }
         assert!(is_dotenv_name(".env.example.local"));
         assert!(is_dotenv_name(".env.txt.local"));
+    }
+
+    #[test]
+    fn only_the_exact_example_name_is_the_template() {
+        assert!(is_example_name(".env.example"));
+        assert!(!is_example_name(".env"));
+        assert!(!is_example_name(".env.example.local"));
+        assert!(!is_example_name(".env.example.txt"));
+        assert!(!is_example_name("example.env"));
     }
 
     #[test]

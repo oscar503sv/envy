@@ -3,7 +3,7 @@ use envy::services::document_service::DocumentSession;
 use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gio, glib};
 
-use super::{EditorView, Window};
+use super::{EditorView, Window, example_comparison};
 use crate::ui::workspace_refresh::REFRESH_ACTION;
 
 impl Window {
@@ -57,6 +57,7 @@ impl Window {
     pub(crate) fn has_modal_shortcut_block(&self) -> bool {
         self.visible_dialog().is_some()
             || self.imp().is_choosing_file.get()
+            || self.imp().is_choosing_example_folder.get()
             || self.imp().is_choosing_destination.get()
             || self.imp().is_opening_add_variable.get()
     }
@@ -72,6 +73,10 @@ impl Window {
             (
                 "add-variable",
                 is_editable && session.is_some_and(|session| !session.is_saving()),
+            ),
+            (
+                example_comparison::COMPARE_ACTION,
+                is_available && example_comparison::can_compare(session),
             ),
             (REFRESH_ACTION, is_available && self.is_workspace_visible()),
             ("navigate-back", is_available && self.back_split().is_some()),

@@ -12,6 +12,10 @@
         <attribute name="label" translatable="yes">Add Variable…</attribute>
         <attribute name="action">win.add-variable</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">Compare with .env.example</attribute>
+        <attribute name="action">win.compare-example</attribute>
+      </item>
     </section>
     <section>
       <item>
