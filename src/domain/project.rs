@@ -315,8 +315,16 @@ impl Project {
         &self.name
     }
 
+    pub(crate) fn set_uri(&mut self, uri: String) {
+        self.uri = uri;
+    }
+
     pub fn uri(&self) -> &str {
         &self.uri
+    }
+
+    pub(crate) fn set_last_view(&mut self, uri: String) {
+        self.last_view = Some(uri);
     }
 
     pub fn last_view(&self) -> Option<&str> {
@@ -348,6 +356,10 @@ impl Project {
             self.environment_labels
                 .push(FileLabel::new(file_uri, label.kind()));
         }
+    }
+
+    pub(crate) fn environment_labels_mut(&mut self) -> &mut Vec<FileLabel> {
+        &mut self.environment_labels
     }
 
     pub fn environment_labels(&self) -> &[FileLabel] {
@@ -395,6 +407,10 @@ impl Service {
         &self.name
     }
 
+    pub(crate) fn set_uri(&mut self, uri: String) {
+        self.uri = uri;
+    }
+
     pub fn uri(&self) -> &str {
         &self.uri
     }
@@ -420,6 +436,10 @@ impl FileLabel {
             file_uri: file_uri.into(),
             kind: kind.into(),
         }
+    }
+
+    pub(crate) fn set_file_uri(&mut self, uri: String) {
+        self.file_uri = uri;
     }
 
     pub fn file_uri(&self) -> &str {

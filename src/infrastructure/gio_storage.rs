@@ -667,21 +667,7 @@ fn acl_presence(file: &File, name: &CStr) -> Option<bool> {
 }
 
 fn read_xattr(file: &File, name: &CStr) -> Option<Option<Vec<u8>>> {
-    let read = || {
-        let size = get_xattr(file, name, &mut [])?;
-        let mut value = vec![0; size];
-        let size = get_xattr(file, name, &mut value)?;
-        // A zero-length buffer acts as a size query if the value grew.
-        if size > value.len() {
-            return Err(libc::ERANGE);
-        }
-        value.truncate(size);
-        Ok(value)
-    };
-    let result = match read() {
-        Err(libc::ERANGE) => read(),
-        result => result,
-    };
+    let result = read_xattr_value(|buffer| get_xattr(file, name, buffer));
     match result {
         Ok(value) => Some(Some(value)),
         Err(libc::ENODATA) => Some(None),
@@ -692,6 +678,48 @@ fn read_xattr(file: &File, name: &CStr) -> Option<Option<Vec<u8>>> {
         }
         Err(_) => None,
     }
+}
+
+/// Reads the host path supplied by the document portal for a selected folder.
+pub fn document_portal_host_path(path: &Path) -> Option<Vec<u8>> {
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    read_xattr_value(|buffer| get_path_xattr(&path, c"user.document-portal.host-path", buffer)).ok()
+}
+
+fn read_xattr_value(mut get: impl FnMut(&mut [u8]) -> Result<usize, i32>) -> Result<Vec<u8>, i32> {
+    let mut read = || {
+        let size = get(&mut [])?;
+        let mut value = vec![0; size];
+        let size = get(&mut value)?;
+        // A zero-length buffer acts as a size query if the value grew.
+        if size > value.len() {
+            return Err(libc::ERANGE);
+        }
+        value.truncate(size);
+        Ok(value)
+    };
+    match read() {
+        Err(libc::ERANGE) => read(),
+        result => result,
+    }
+}
+
+#[allow(
+    unsafe_code,
+    reason = "Linux path-based xattr query for the document portal"
+)]
+fn get_path_xattr(path: &CStr, name: &CStr, buffer: &mut [u8]) -> Result<usize, i32> {
+    // SAFETY: The path and name are NUL-terminated, and the buffer is writable
+    // for its full length. A zero length requests only the size.
+    let result = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            name.as_ptr(),
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+        )
+    };
+    xattr_size(result)
 }
 
 #[allow(unsafe_code, reason = "Linux descriptor-based xattr query")]
@@ -706,6 +734,10 @@ fn get_xattr(file: &File, name: &CStr, buffer: &mut [u8]) -> Result<usize, i32> 
             buffer.len(),
         )
     };
+    xattr_size(result)
+}
+
+fn xattr_size(result: libc::ssize_t) -> Result<usize, i32> {
     usize::try_from(result).map_err(|_| io::Error::last_os_error().raw_os_error().unwrap_or(0))
 }
 

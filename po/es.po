@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 12:38-0600\n"
+"POT-Creation-Date: 2026-12-12 16:46-0600\n"
 "PO-Revision-Date: 2026-12-12 00:00+0000\n"
 "Last-Translator: Envy contributors\n"
 "Language-Team: Spanish\n"
@@ -184,13 +184,13 @@ msgstr "Añadir variable"
 #: src/ui/add_variable.rs:111 src/ui/close_guard.rs:311
 #: src/ui/conflict_view.rs:570 src/ui/conflict_view.rs:602
 #: src/ui/example_comparison.rs:494 src/ui/paste_dialog.rs:376
-#: src/ui/value_edit.rs:104 src/ui/workspace.rs:377
+#: src/ui/value_edit.rs:104 src/ui/workspace.rs:447
 #: src/ui/workspace_close.rs:74
 msgid "Cancel"
 msgstr "Cancelar"
 
 #: src/ui/add_variable.rs:111 src/ui/example_comparison.rs:494
-#: src/ui/workspace.rs:127
+#: src/ui/workspace.rs:156
 msgid "Add"
 msgstr "Añadir"
 
@@ -628,7 +628,8 @@ msgid_plural "{count} more keys are not shown."
 msgstr[0] "No se muestra {count} clave más."
 msgstr[1] "No se muestran {count} claves más."
 
-#: src/ui/example_comparison.rs:266
+#: src/ui/example_comparison.rs:266 src/ui/workspace_sidebar.rs:758
+#: src/ui/workspace_sidebar.rs:763
 msgid "Choose Folder…"
 msgstr "Elegir carpeta…"
 
@@ -649,11 +650,11 @@ msgstr ""
 msgid "The document changed. Review the comparison before adding the key."
 msgstr "El documento cambió. Revisa la comparación antes de añadir la clave."
 
-#: src/ui/example_comparison.rs:547
+#: src/ui/example_comparison.rs:547 src/ui/workspace.rs:127
 msgid "Choose Folder"
 msgstr "Elegir carpeta"
 
-#: src/ui/example_comparison.rs:566 src/ui/workspace.rs:110
+#: src/ui/example_comparison.rs:566 src/ui/workspace.rs:139
 msgid "The folder dialog could not be opened."
 msgstr "No se pudo abrir el selector de carpetas."
 
@@ -946,7 +947,7 @@ msgstr "Guardando…"
 msgid "File permissions may have changed."
 msgstr "Es posible que hayan cambiado los permisos del archivo."
 
-#: src/ui/window.rs:1071 src/ui/workspace.rs:162
+#: src/ui/window.rs:1071 src/ui/workspace.rs:197
 msgid "The folder and its files stay on disk."
 msgstr "La carpeta y sus archivos se conservan en el disco."
 
@@ -1026,127 +1027,131 @@ msgstr ""
 msgid "The file was written, but verification failed."
 msgstr "Se escribió el archivo, pero falló la verificación."
 
-#: src/ui/workspace.rs:96
-msgid "Add Service Folder"
-msgstr "Añadir carpeta de servicio"
-
-#: src/ui/workspace.rs:98
+#: src/ui/workspace.rs:125
 msgid "Add Project"
 msgstr "Añadir proyecto"
 
-#: src/ui/workspace.rs:125
+#: src/ui/workspace.rs:126
+msgid "Add Service Folder"
+msgstr "Añadir carpeta de servicio"
+
+#: src/ui/workspace.rs:154
 msgid "Add this folder?"
 msgstr "¿Añadir esta carpeta?"
 
-#: src/ui/workspace.rs:126
+#: src/ui/workspace.rs:155
 msgid "This folder is your home folder or the root of a mounted filesystem."
 msgstr ""
 "Esta carpeta es tu carpeta personal o la raíz de un sistema de archivos "
 "montado."
 
-#: src/ui/workspace.rs:141
-msgid "Service added"
-msgstr "Servicio añadido"
-
-#: src/ui/workspace.rs:143
+#: src/ui/workspace.rs:170
 msgid "Project added"
 msgstr "Proyecto añadido"
 
-#: src/ui/workspace.rs:157
+#: src/ui/workspace.rs:171
+msgid "Service added"
+msgstr "Servicio añadido"
+
+#: src/ui/workspace.rs:172
+msgid "Folder changed"
+msgstr "Carpeta cambiada"
+
+#: src/ui/workspace.rs:192
 msgid "Remove Project?"
 msgstr "¿Quitar el proyecto?"
 
-#: src/ui/workspace.rs:157
+#: src/ui/workspace.rs:192
 msgid "Project removed"
 msgstr "Proyecto quitado"
 
-#: src/ui/workspace.rs:158
+#: src/ui/workspace.rs:193
 msgid "Remove Service?"
 msgstr "¿Quitar el servicio?"
 
-#: src/ui/workspace.rs:158
+#: src/ui/workspace.rs:193
 msgid "Service removed"
 msgstr "Servicio quitado"
 
-#: src/ui/workspace.rs:163
+#: src/ui/workspace.rs:198
 msgid "Remove"
 msgstr "Quitar"
 
-#: src/ui/workspace.rs:198 src/ui/workspace.rs:296
+#: src/ui/workspace.rs:233 src/ui/workspace.rs:331
 msgid "The Workspace operation failed."
 msgstr "La operación del espacio de trabajo falló."
 
-#: src/ui/workspace.rs:205
+#: src/ui/workspace.rs:240
 msgid "Rename Project"
 msgstr "Renombrar proyecto"
 
-#: src/ui/workspace.rs:205
+#: src/ui/workspace.rs:240
 msgid "Project renamed"
 msgstr "Proyecto renombrado"
 
-#: src/ui/workspace.rs:206
+#: src/ui/workspace.rs:241
 msgid "Rename Service"
 msgstr "Renombrar servicio"
 
-#: src/ui/workspace.rs:206
+#: src/ui/workspace.rs:241
 msgid "Service renamed"
 msgstr "Servicio renombrado"
 
-#: src/ui/workspace.rs:211
+#: src/ui/workspace.rs:246
 msgid "Rename"
 msgstr "Renombrar"
 
-#: src/ui/workspace.rs:222
+#: src/ui/workspace.rs:257
 msgid "_Name"
 msgstr "_Nombre"
 
-#: src/ui/workspace.rs:417
+#: src/ui/workspace.rs:487
 msgid "Enter a name."
 msgstr "Introduce un nombre."
 
-#: src/ui/workspace.rs:419
+#: src/ui/workspace.rs:489
 msgid "The name must not contain control or invisible formatting characters."
 msgstr ""
 "El nombre no debe contener caracteres de control ni de formato invisibles."
 
-#: src/ui/workspace.rs:421
+#: src/ui/workspace.rs:491
 msgid "Use 120 characters or fewer."
 msgstr "Usa como máximo 120 caracteres."
 
-#: src/ui/workspace.rs:427
+#: src/ui/workspace.rs:497
 msgid "This Workspace entry no longer exists."
 msgstr "Esta entrada del espacio de trabajo ya no existe."
 
-#: src/ui/workspace.rs:428
+#: src/ui/workspace.rs:498
 msgid "This folder is already registered."
 msgstr "Esta carpeta ya está registrada."
 
-#: src/ui/workspace.rs:430
+#: src/ui/workspace.rs:500
 msgid "Choose a valid local folder."
 msgstr "Elige una carpeta local válida."
 
-#: src/ui/workspace.rs:433
+#: src/ui/workspace.rs:503
 msgid "The Workspace catalog was saved by a newer version of Envy."
 msgstr ""
 "El catálogo del espacio de trabajo se guardó con una versión más reciente de "
 "Envy."
 
-#: src/ui/workspace.rs:435
+#: src/ui/workspace.rs:505
 msgid "The Workspace catalog is a symbolic link."
 msgstr "El catálogo del espacio de trabajo es un enlace simbólico."
 
-#: src/ui/workspace.rs:438
+#: src/ui/workspace.rs:508
 msgid "The configuration folder is a symbolic link or is not a folder."
 msgstr ""
 "La carpeta de configuración es un enlace simbólico o no es una carpeta."
 
-#: src/ui/workspace.rs:445
+#: src/ui/workspace.rs:515
 msgid "The Workspace catalog could not be opened for editing and is read-only."
 msgstr ""
 "No se pudo abrir el catálogo del espacio de trabajo para editarlo y está en "
 "modo de solo lectura."
 
-#: src/ui/workspace.rs:446
+#: src/ui/workspace.rs:516
 msgid "The Workspace catalog could not be saved."
 msgstr "No se pudo guardar el catálogo del espacio de trabajo."
 
@@ -1170,7 +1175,7 @@ msgid "Untitled"
 msgstr "Sin título"
 
 #: src/ui/workspace_sessions.rs:161 src/ui/workspace_sidebar.rs:511
-#: src/ui/workspace_sidebar.rs:738
+#: src/ui/workspace_sidebar.rs:740
 msgid "Loading…"
 msgstr "Cargando…"
 
@@ -1252,15 +1257,19 @@ msgstr "Acciones del proyecto"
 msgid "Rename Project…"
 msgstr "Renombrar proyecto…"
 
-#: src/ui/workspace_sidebar.rs:647
+#: src/ui/workspace_sidebar.rs:647 src/ui/workspace_sidebar.rs:680
+msgid "Change Folder…"
+msgstr "Cambiar carpeta…"
+
+#: src/ui/workspace_sidebar.rs:648
 msgid "Remove Project…"
 msgstr "Quitar proyecto…"
 
-#: src/ui/workspace_sidebar.rs:657
+#: src/ui/workspace_sidebar.rs:658
 msgid "No .env files found"
 msgstr "No se encontraron archivos .env"
 
-#: src/ui/workspace_sidebar.rs:665
+#: src/ui/workspace_sidebar.rs:666
 msgid ""
 "Envy looks only at the top level of the project folder and its service "
 "folders."
@@ -1268,43 +1277,43 @@ msgstr ""
 "Envy solo busca en el primer nivel de la carpeta del proyecto y de sus "
 "carpetas de servicio."
 
-#: src/ui/workspace_sidebar.rs:676
+#: src/ui/workspace_sidebar.rs:677
 msgid "Service actions"
 msgstr "Acciones del servicio"
 
-#: src/ui/workspace_sidebar.rs:678
+#: src/ui/workspace_sidebar.rs:679
 msgid "Rename Service…"
 msgstr "Renombrar servicio…"
 
-#: src/ui/workspace_sidebar.rs:679
+#: src/ui/workspace_sidebar.rs:681
 msgid "Remove Service…"
 msgstr "Quitar servicio…"
 
-#: src/ui/workspace_sidebar.rs:741
+#: src/ui/workspace_sidebar.rs:743
 msgid "This folder is not responding."
 msgstr "Esta carpeta no responde."
 
-#: src/ui/workspace_sidebar.rs:743
+#: src/ui/workspace_sidebar.rs:745
 msgid "Folder access was removed or the folder is missing."
 msgstr "Se retiró el acceso a la carpeta o falta la carpeta."
 
-#: src/ui/workspace_sidebar.rs:746
+#: src/ui/workspace_sidebar.rs:748
 msgid "Permission to list this folder was denied."
 msgstr "Se denegó el permiso para listar esta carpeta."
 
-#: src/ui/workspace_sidebar.rs:748
+#: src/ui/workspace_sidebar.rs:750
 msgid "This location is no longer a folder."
 msgstr "Esta ubicación ya no es una carpeta."
 
-#: src/ui/workspace_sidebar.rs:749
+#: src/ui/workspace_sidebar.rs:751
 msgid "This folder is unavailable."
 msgstr "Esta carpeta no está disponible."
 
-#: src/ui/workspace_sidebar.rs:753 src/ui/workspace_sidebar.rs:755
+#: src/ui/workspace_sidebar.rs:770
 msgid "Try Again"
 msgstr "Volver a intentar"
 
-#: src/ui/workspace_sidebar.rs:792
+#: src/ui/workspace_sidebar.rs:822
 msgid ""
 "Some files could not be listed because this folder has too many entries."
 msgstr ""

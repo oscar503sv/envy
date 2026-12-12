@@ -1,10 +1,17 @@
 //! Workspace action handlers and dialogs.
 
-use std::{fs, io::ErrorKind, os::unix::fs::MetadataExt, path::Path};
+use std::{
+    ffi::OsStr,
+    fs,
+    io::ErrorKind,
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    path::{Component, Path},
+};
 
 use adw::prelude::*;
 use envy::{
     domain::project::CatalogError,
+    infrastructure::gio_storage::document_portal_host_path,
     services::{
         project_service::{InvalidName, ProjectServiceError, validate_name},
         project_store::ProjectStoreError,
@@ -23,17 +30,25 @@ enum Target {
     Service(String, String),
 }
 
+enum FolderOperation {
+    AddProject,
+    AddService(String),
+    Relocate(Target),
+}
+
 impl Window {
     pub(crate) fn attach_workspace(&self, workspace: Arc<ProjectService>) {
         self.imp().workspace.replace(Some(workspace));
         self.install_environment_label_action();
-        self.install_workspace_action("add-project", None, |window, _| window.choose_folder(None));
+        self.install_workspace_action("add-project", None, |window, _| {
+            window.choose_folder(FolderOperation::AddProject)
+        });
         self.install_workspace_action(
             "add-service",
             Some(glib::VariantTy::STRING),
             |window, arg| {
                 if let Some(id) = arg.and_then(glib::Variant::get::<String>) {
-                    window.choose_folder(Some(id));
+                    window.choose_folder(FolderOperation::AddService(id));
                 }
             },
         );
@@ -57,6 +72,16 @@ impl Window {
                 "remove-service",
                 <(String, String)>::static_variant_type().as_ref(),
                 Self::prompt_remove,
+            ),
+            (
+                "relocate-project",
+                glib::VariantTy::STRING,
+                Self::prompt_relocate,
+            ),
+            (
+                "relocate-service",
+                <(String, String)>::static_variant_type().as_ref(),
+                Self::prompt_relocate,
             ),
         ] {
             self.install_workspace_action(name, Some(parameter), move |window, argument| {
@@ -90,12 +115,16 @@ impl Window {
         self.add_action(&action);
     }
 
-    fn choose_folder(&self, project: Option<String>) {
+    fn prompt_relocate(&self, target: Target) {
+        self.choose_folder(FolderOperation::Relocate(target));
+    }
+
+    fn choose_folder(&self, operation: FolderOperation) {
         let chooser = gtk::FileDialog::builder()
-            .title(if project.is_some() {
-                gettext("Add Service Folder")
-            } else {
-                gettext("Add Project")
+            .title(match &operation {
+                FolderOperation::AddProject => gettext("Add Project"),
+                FolderOperation::AddService(_) => gettext("Add Service Folder"),
+                FolderOperation::Relocate(_) => gettext("Choose Folder"),
             })
             .modal(true)
             .build();
@@ -127,26 +156,32 @@ impl Window {
                             &gettext("Add"),
                             adw::ResponseAppearance::Suggested,
                         );
-                        present_confirmation(&window, &dialog, move |window| window.add_folder(project, uri));
+                        present_confirmation(&window, &dialog, move |window| window.save_folder(operation, uri));
                     }
-                    Ok(Ok((false, uri))) => window.add_folder(project, uri),
+                    Ok(Ok((false, uri))) => window.save_folder(operation, uri),
                     _ => window.toast(&error_message(ProjectServiceError::InvalidFolder)),
                 }
             });
         });
     }
 
-    fn add_folder(&self, project: Option<String>, uri: String) {
-        let success = if project.is_some() {
-            gettext("Service added")
-        } else {
-            gettext("Project added")
+    fn save_folder(&self, operation: FolderOperation, uri: String) {
+        let success = match &operation {
+            FolderOperation::AddProject => gettext("Project added"),
+            FolderOperation::AddService(_) => gettext("Service added"),
+            FolderOperation::Relocate(_) => gettext("Folder changed"),
         };
         self.run_workspace_mutation(
             success,
-            move |workspace| match project {
-                Some(id) => workspace.add_service(&id, &uri).map(|_| ()),
-                None => workspace.add_project(&uri).map(|_| ()),
+            move |workspace| match operation {
+                FolderOperation::AddProject => workspace.add_project(&uri).map(|_| ()),
+                FolderOperation::AddService(id) => workspace.add_service(&id, &uri).map(|_| ()),
+                FolderOperation::Relocate(Target::Project(id)) => {
+                    workspace.relocate_project(&id, &uri)
+                }
+                FolderOperation::Relocate(Target::Service(project, service)) => {
+                    workspace.relocate_service(&project, &service, &uri)
+                }
             },
             |_| {},
         );
@@ -345,12 +380,16 @@ fn inspect_folder(path: &Path) -> std::io::Result<(bool, String)> {
     if !folder.is_dir() {
         return Err(ErrorKind::NotADirectory.into());
     }
-    let registered = if is_portal_path(path) {
-        path
-    } else {
-        canonical.as_path()
-    };
-    let uri = gio::File::for_path(registered).uri().to_string();
+    if is_portal_path(path) {
+        let host_path = document_portal_host_path(path);
+        let needs_confirmation =
+            portal_folder_needs_confirmation(host_path.as_deref(), &glib::home_dir());
+        return Ok((
+            needs_confirmation,
+            gio::File::for_path(path).uri().to_string(),
+        ));
+    }
+    let uri = gio::File::for_path(&canonical).uri().to_string();
     if fs::metadata(glib::home_dir())
         .is_ok_and(|home| home.dev() == folder.dev() && home.ino() == folder.ino())
     {
@@ -361,6 +400,44 @@ fn inspect_folder(path: &Path) -> std::io::Result<(bool, String)> {
         None => false,
     };
     Ok((needs_confirmation, uri))
+}
+
+fn portal_folder_needs_confirmation(host_path: Option<&[u8]>, home: &Path) -> bool {
+    let Some(mut bytes) = host_path else {
+        return true;
+    };
+    while let Some(rest) = bytes.strip_suffix(&[0]) {
+        bytes = rest;
+    }
+    let path = Path::new(OsStr::from_bytes(bytes));
+    // The portal stores resolved paths; anything else cannot be compared
+    // reliably, so it gets the cautious answer.
+    if !path.is_absolute()
+        || bytes.contains(&0)
+        || path
+            .components()
+            .any(|component| !matches!(component, Component::RootDir | Component::Normal(_)))
+    {
+        return true;
+    }
+    if path == home
+        || home
+            .strip_prefix("/")
+            .is_ok_and(|relative| path == Path::new("/var").join(relative))
+    {
+        return true;
+    }
+    [("/run/media", 2), ("/media", 2), ("/mnt", 1)]
+        .into_iter()
+        .any(|(root, depth)| {
+            path.strip_prefix(root).is_ok_and(|relative| {
+                let components = relative.components();
+                components.clone().count() == depth
+                    && components
+                        .into_iter()
+                        .all(|component| matches!(component, Component::Normal(_)))
+            })
+        })
 }
 
 fn is_portal_path(path: &Path) -> bool {
@@ -444,5 +521,48 @@ pub(super) fn error_message(error: ProjectServiceError) -> String {
             | ProjectStoreError::Catalog(_),
         ) => gettext("The Workspace catalog could not be opened for editing and is read-only."),
         ProjectServiceError::Store(_) => gettext("The Workspace catalog could not be saved."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::portal_folder_needs_confirmation;
+    use std::path::Path;
+
+    #[test]
+    fn confirms_for_portal_home_and_exact_mount_roots() {
+        let home = Path::new("/home/ENVY_TEST_SENTINEL_9F2C");
+        for path in [
+            b"/home/ENVY_TEST_SENTINEL_9F2C".as_slice(),
+            b"/var/home/ENVY_TEST_SENTINEL_9F2C",
+            b"/run/media/ENVY_TEST_SENTINEL_9F2C/drive",
+            b"/media/ENVY_TEST_SENTINEL_9F2C/drive",
+            b"/mnt/drive\xff",
+            b"/mnt/drive\0\0",
+            b"/mnt/..",
+            b"/home/ENVY_TEST_SENTINEL_9F2C/project/..",
+            b"relative/drive",
+        ] {
+            assert!(portal_folder_needs_confirmation(Some(path), home));
+        }
+        assert!(portal_folder_needs_confirmation(None, home));
+    }
+
+    #[test]
+    fn skips_confirmation_for_other_portal_paths() {
+        let home = Path::new("/home/ENVY_TEST_SENTINEL_9F2C");
+        for path in [
+            b"/home/ENVY_TEST_SENTINEL_9F2C/project".as_slice(),
+            b"/run/media/ENVY_TEST_SENTINEL_9F2C",
+            b"/run/media/ENVY_TEST_SENTINEL_9F2C/drive/project",
+            b"/media/ENVY_TEST_SENTINEL_9F2C",
+            b"/media/ENVY_TEST_SENTINEL_9F2C/drive/project",
+            b"/mnt",
+            b"/mnt/drive/project",
+            b"/mnt-extra/drive",
+            b"/work/project",
+        ] {
+            assert!(!portal_folder_needs_confirmation(Some(path), home));
+        }
     }
 }

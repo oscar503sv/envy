@@ -57,7 +57,7 @@ enum RowKind {
         manual_label: Option<EnvironmentLabel>,
     },
     Notice,
-    Retry,
+    FolderAction,
 }
 
 struct Row {
@@ -375,7 +375,7 @@ impl WorkspacePage {
                         .is_some_and(|key| row.key.as_ref() == Some(key))
                         || (key.is_none()
                             && row.parent == parent
-                            && matches!(row.kind, RowKind::Retry)))
+                            && matches!(row.kind, RowKind::FolderAction)))
             });
             if let Some(row) = equivalent {
                 if is_action && row.action.as_ref().is_some_and(WidgetExt::grab_focus) {
@@ -550,7 +550,7 @@ impl WorkspacePage {
                 None
             }
             RowKind::File { uri, .. } => Some(uri.clone()),
-            RowKind::Notice | RowKind::Retry => None,
+            RowKind::Notice | RowKind::FolderAction => None,
         }
     }
 
@@ -644,6 +644,7 @@ impl WorkspacePage {
             &[
                 (&gettext("Add Service Folder…"), "win.add-service"),
                 (&gettext("Rename Project…"), "win.rename-project"),
+                (&gettext("Change Folder…"), "win.relocate-project"),
                 (&gettext("Remove Project…"), "win.remove-project"),
             ],
         );
@@ -676,6 +677,7 @@ impl WorkspacePage {
                 &gettext("Service actions"),
                 &[
                     (&gettext("Rename Service…"), "win.rename-service"),
+                    (&gettext("Change Folder…"), "win.relocate-service"),
                     (&gettext("Remove Service…"), "win.remove-service"),
                 ],
             );
@@ -750,15 +752,55 @@ impl WorkspacePage {
             };
             let row = self.add_notice(Some(parent.clone()), depth, &message);
             row.remove_css_class("dim-label");
-            let retry = gtk::Button::with_label(&gettext("Try Again"));
-            retry.set_action_name(Some("win.refresh-workspace"));
-            retry.update_property(&[gtk::accessible::Property::Label(&gettext("Try Again"))]);
-            retry.set_valign(gtk::Align::Center);
-            retry.add_css_class("flat");
-            row.add_suffix(&retry);
+            let (label, action, target) = match folder_error_action(error) {
+                FolderErrorAction::ChooseFolder => match parent {
+                    RowKey::Project(id) => (
+                        gettext("Choose Folder…"),
+                        "win.relocate-project",
+                        Some(id.to_variant()),
+                    ),
+                    RowKey::Service(project, service) => (
+                        gettext("Choose Folder…"),
+                        "win.relocate-service",
+                        Some((project, service).to_variant()),
+                    ),
+                    RowKey::File(..) => return,
+                },
+                FolderErrorAction::TryAgain => {
+                    (gettext("Try Again"), "win.refresh-workspace", None)
+                }
+            };
+            let button = gtk::Button::builder()
+                .label(&label)
+                .halign(gtk::Align::Start)
+                .build();
+            button.set_action_target_value(target.as_ref());
+            button.set_action_name(Some(action));
+            button.update_property(&[gtk::accessible::Property::Label(&label)]);
+            // A narrow sidebar leaves no room for the message and the button
+            // side by side, so the message spans the row and the button sits
+            // below it. The row keeps its title for lookups and accessibility.
+            let text = gtk::Label::builder()
+                .label(&message)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .xalign(0.0)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build();
+            let content = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .margin_top(8)
+                .margin_bottom(8)
+                .margin_start(12)
+                .margin_end(12)
+                .build();
+            content.append(&text);
+            content.append(&button);
+            row.set_child(Some(&content));
             if let Some(entry) = self.rows.last_mut() {
-                entry.kind = RowKind::Retry;
-                entry.action = Some(retry.upcast());
+                entry.kind = RowKind::FolderAction;
+                entry.action = Some(button.upcast());
             }
         }
         for file in folder.entries() {
@@ -797,6 +839,10 @@ impl WorkspacePage {
 
     fn add_notice(&mut self, parent: Option<RowKey>, depth: i32, message: &str) -> adw::ActionRow {
         let widget = make_row(message, depth);
+        widget.set_title_lines(0);
+        widget
+            .upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Label(message)]);
         widget.set_activatable(false);
         widget.set_selectable(false);
         widget.set_focusable(false);
@@ -877,6 +923,21 @@ fn header_button(icon: &str, label: &str, action: &str) -> gtk::Button {
     button
 }
 
+#[derive(PartialEq, Eq)]
+enum FolderErrorAction {
+    ChooseFolder,
+    TryAgain,
+}
+
+fn folder_error_action(error: FolderError) -> FolderErrorAction {
+    match error {
+        FolderError::Missing | FolderError::NotADirectory | FolderError::PermissionDenied => {
+            FolderErrorAction::ChooseFolder
+        }
+        _ => FolderErrorAction::TryAgain,
+    }
+}
+
 fn make_row(title: &str, depth: i32) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .margin_start(depth * 16)
@@ -897,4 +958,27 @@ pub(super) fn isolated_name(name: &str) -> String {
     // invisible characters could make two rows look identical.
     let name = name.replace(is_spoofing_char, "\u{fffd}");
     format!("\u{2068}{name}\u{2069}")
+}
+
+#[cfg(test)]
+mod folder_error_tests {
+    use super::{FolderError, FolderErrorAction, folder_error_action};
+
+    #[test]
+    fn offers_relocation_for_folders_that_cannot_be_retried() {
+        for error in [
+            FolderError::Missing,
+            FolderError::NotADirectory,
+            FolderError::PermissionDenied,
+        ] {
+            assert!(folder_error_action(error) == FolderErrorAction::ChooseFolder);
+        }
+        for error in [
+            FolderError::TimedOut,
+            FolderError::Unavailable,
+            FolderError::Cancelled,
+        ] {
+            assert!(folder_error_action(error) == FolderErrorAction::TryAgain);
+        }
+    }
 }

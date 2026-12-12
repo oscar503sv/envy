@@ -20,7 +20,10 @@ use envy::{
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{Arc, Window, gettext, gio, glib, project_temp_dir::TempDir, tests::drain_until};
+use super::{
+    Arc, Window, gettext, gio, glib, project_temp_dir::TempDir, tests::drain_until,
+    workspace_narrow_test::find_widget,
+};
 use crate::{application::new_with_stores, test_support::SENTINEL};
 
 #[allow(clippy::expect_used, reason = "GTK setup uses fixed failure messages")]
@@ -84,12 +87,32 @@ pub(super) fn check_workspace_restore() {
     let message = gettext("Folder access was removed or the folder is missing.");
     drain_until(|| row(&window, &message).is_some());
     let notice = row(&window, &message).expect("missing folder notice");
-    let retry = button(&notice, "Try Again");
-    assert!(retry.is_sensitive() && retry.has_css_class("flat"));
-    assert!(retry.action_name().as_deref() == Some("win.refresh-workspace"));
+    let choose = find_widget::<gtk::Button>(&notice, |button| {
+        button.action_name().as_deref() == Some("win.relocate-project")
+    })
+    .expect("choose folder button");
+    assert!(choose.is_sensitive() && choose.halign() == gtk::Align::Start);
+    assert!(
+        choose
+            .action_target_value()
+            .and_then(|target| target.get::<String>())
+            .as_deref()
+            == Some("project")
+    );
+    assert!(notice.title_lines() == 0);
+    assert!(super::a11y_test_support::has_text_property(
+        notice.upcast_ref::<gtk::Widget>(),
+        gtk::AccessibleProperty::Label,
+        &message,
+    ));
+    assert!(super::a11y_test_support::has_text_property(
+        &choose,
+        gtk::AccessibleProperty::Label,
+        &gettext("Choose Folder…"),
+    ));
     assert!(!notice.is_activatable() && !notice.is_selectable());
     assert!(notice.child_focus(gtk::DirectionType::TabForward));
-    assert!(GtkWindowExt::focus(&window).as_ref() == Some(retry.upcast_ref()));
+    assert!(GtkWindowExt::focus(&window).as_ref() == Some(choose.upcast_ref()));
     assert!(visible_status(&content).title() == gettext("Select a file"));
     assert!(fs::create_dir(&root).is_ok());
 
@@ -98,7 +121,7 @@ pub(super) fn check_workspace_restore() {
     for path in [&first, &second] {
         assert!(fs::write(path, b"FEATURE=enabled\n").is_ok());
     }
-    retry.emit_clicked();
+    assert!(WidgetExt::activate_action(&window, "win.refresh-workspace", None).is_ok());
     let second_title = "\u{2068}.env.other\u{2069}";
     drain_until(|| row(&window, second_title).is_some());
     let selected = row(&window, second_title).expect("second file row");

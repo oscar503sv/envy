@@ -265,7 +265,7 @@ fn check_folder_deadline(window: &Window, backend: &Path) {
             .and_downcast::<gtk::Button>()
             .filter(|button| {
                 button.is_ancestor(&notice)
-                    && button.label().as_deref() == Some(&gettext("Try Again"))
+                    && button.action_name().as_deref() == Some("win.refresh-workspace")
             })
     });
     let Some(retry) = retry else {

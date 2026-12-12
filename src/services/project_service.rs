@@ -1,6 +1,7 @@
 //! Catalog operations shared by all Workspace windows.
 
 use std::{
+    collections::HashSet,
     fmt,
     sync::{
         Arc, Mutex,
@@ -109,6 +110,27 @@ impl ProjectService {
         })
     }
 
+    pub fn relocate_project(&self, id: &str, folder_uri: &str) -> Result<(), ProjectServiceError> {
+        let uri = canonical_uri(folder_uri)?;
+        self.mutate(|catalog| {
+            let old = project_mut(catalog, id)?.uri().to_owned();
+            if same_folder(&old, &uri) {
+                return Ok(());
+            }
+            if catalog
+                .projects()
+                .iter()
+                .any(|project| project.id() != id && same_folder(project.uri(), &uri))
+            {
+                return Err(ProjectServiceError::AlreadyRegistered);
+            }
+            let project = project_mut(catalog, id)?;
+            rewrite_folder_references(project, &old, &uri);
+            project.set_uri(uri);
+            Ok(())
+        })
+    }
+
     pub fn remove_project(&self, id: &str) -> Result<(), ProjectServiceError> {
         self.mutate(|catalog| remove_entry(catalog.projects_mut(), |project| project.id() == id))
     }
@@ -150,6 +172,44 @@ impl ProjectService {
                 .find(|service| service.id() == service_id)
                 .ok_or(ProjectServiceError::NotFound)?;
             service.set_name(name.to_owned());
+            Ok(())
+        })
+    }
+
+    pub fn relocate_service(
+        &self,
+        project_id: &str,
+        service_id: &str,
+        folder_uri: &str,
+    ) -> Result<(), ProjectServiceError> {
+        let uri = canonical_uri(folder_uri)?;
+        self.mutate(|catalog| {
+            let project = project_mut(catalog, project_id)?;
+            let old = project
+                .services()
+                .iter()
+                .find(|service| service.id() == service_id)
+                .ok_or(ProjectServiceError::NotFound)?
+                .uri()
+                .to_owned();
+            if same_folder(&old, &uri) {
+                return Ok(());
+            }
+            if same_folder(project.uri(), &uri)
+                || project
+                    .services()
+                    .iter()
+                    .any(|service| service.id() != service_id && same_folder(service.uri(), &uri))
+            {
+                return Err(ProjectServiceError::AlreadyRegistered);
+            }
+            rewrite_folder_references(project, &old, &uri);
+            let service = project
+                .services_mut()
+                .iter_mut()
+                .find(|service| service.id() == service_id)
+                .ok_or(ProjectServiceError::NotFound)?;
+            service.set_uri(uri);
             Ok(())
         })
     }
@@ -270,6 +330,37 @@ fn same_folder(existing: &str, canonical: &str) -> bool {
     canonical_uri(existing).is_ok_and(|uri| uri == canonical)
 }
 
+fn rewrite_folder_references(project: &mut Project, old: &str, new: &str) {
+    let Ok(old) = canonical_uri(old) else { return };
+    let moved_uri = |uri: &str| {
+        let (folder, name) = uri.rsplit_once('/')?;
+        (!matches!(name, "" | "." | "..") && same_folder(folder, &old))
+            .then(|| format!("{new}/{name}"))
+    };
+    // A catalog can already have a label at the destination, for example
+    // when the new project root is also a service folder. Keep that label.
+    let mut used_uris: HashSet<_> = project
+        .environment_labels()
+        .iter()
+        .map(|label| label.file_uri())
+        .filter(|uri| moved_uri(uri).is_none())
+        .map(str::to_owned)
+        .collect();
+    project.environment_labels_mut().retain_mut(|label| {
+        let Some(uri) = moved_uri(label.file_uri()) else {
+            return true;
+        };
+        if !used_uris.insert(uri.clone()) {
+            return false;
+        }
+        label.set_file_uri(uri);
+        true
+    });
+    if let Some(uri) = project.last_view().and_then(moved_uri) {
+        project.set_last_view(uri);
+    }
+}
+
 fn folder_name(uri: &str, fallback: &str) -> String {
     let segment = uri.rsplit('/').next().unwrap_or_default();
     let mut bytes = segment.bytes();
@@ -350,6 +441,7 @@ mod tests {
         loads: AtomicUsize,
         fail_load: AtomicBool,
         fail_save: AtomicBool,
+        read_only: AtomicBool,
     }
 
     impl ProjectStore for MemoryStore {
@@ -366,7 +458,14 @@ mod tests {
                 .map_err(Into::into)
         }
 
+        fn is_read_only(&self) -> bool {
+            self.read_only.load(Ordering::Relaxed)
+        }
+
         fn save(&self, catalog: &Catalog) -> Result<(), ProjectStoreError> {
+            if self.is_read_only() {
+                return Err(ProjectStoreError::ReadOnly);
+            }
             if self.fail_save.load(Ordering::Relaxed) {
                 return Err(ProjectStoreError::Write(ErrorKind::PermissionDenied));
             }
@@ -565,6 +664,184 @@ mod tests {
             projects
                 .last()
                 .is_some_and(|project| project.services().len() == 1)
+        );
+    }
+
+    fn relocation_project(root: &str, service: &str, last_view: &str) -> Project {
+        use crate::domain::project::FileLabel;
+
+        Project::new(SENTINEL, SENTINEL, root)
+            .with_service(Service::new(SENTINEL, SENTINEL, service))
+            .with_service(Service::new(
+                "other-service",
+                SENTINEL,
+                "file:///other-service",
+            ))
+            .with_label(FileLabel::new(format!("{root}/.env"), "production"))
+            .with_label(FileLabel::new(format!("{service}/.env.%C3%A9"), "staging"))
+            .with_label(FileLabel::new(format!("{service}/.env"), "production"))
+            .with_label(FileLabel::new("file:///old/nested/.env", "staging"))
+            .with_label(FileLabel::new(
+                "file:///old/service-extra/.env",
+                "production",
+            ))
+            .with_label(FileLabel::new("file:///old/service/nested/.env", "staging"))
+            .with_last_view(last_view)
+    }
+
+    fn relocation_store(project: Project) -> Arc<MemoryStore> {
+        Arc::new(MemoryStore {
+            catalog: Mutex::new(Catalog::with_projects(vec![
+                project,
+                Project::new("other-project", SENTINEL, "file:///other-project"),
+            ])),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn relocates_project_and_rewrites_only_root_references_from_latest_catalog() {
+        let store = relocation_store(Project::new(SENTINEL, "Stale", "file:///stale"));
+        let workspace = ProjectService::new(store.clone());
+        assert!(workspace.load().is_ok());
+        let original = relocation_project(
+            "FILE://localhost/old",
+            "file:///old/service",
+            "file:///old/.env",
+        );
+        assert!(store.save(&Catalog::with_projects(vec![original])).is_ok());
+        assert!(
+            workspace
+                .relocate_project(SENTINEL, "file://localhost/new///")
+                .is_ok()
+        );
+        let expected = relocation_project("file:///new", "file:///old/service", "file:///new/.env");
+        assert!(
+            workspace
+                .projects()
+                .is_ok_and(|projects| projects.as_slice() == std::slice::from_ref(&expected))
+        );
+        assert!(
+            store
+                .load()
+                .is_ok_and(|loaded| loaded.catalog().projects() == std::slice::from_ref(&expected))
+        );
+    }
+
+    #[test]
+    fn relocates_service_and_rewrites_only_its_direct_file_references() {
+        let original = relocation_project(
+            "file:///old",
+            "file:///old/service",
+            "FILE://localhost/old/service/.env.%C3%A9",
+        );
+        let store = relocation_store(original);
+        let workspace = ProjectService::new(store.clone());
+        assert!(
+            workspace
+                .relocate_service(SENTINEL, SENTINEL, "FILE://localhost/new///")
+                .is_ok()
+        );
+        let expected = relocation_project("file:///old", "file:///new", "file:///new/.env.%C3%A9");
+        assert!(
+            workspace
+                .projects()
+                .is_ok_and(|projects| projects.first() == Some(&expected))
+        );
+        assert!(
+            store
+                .load()
+                .is_ok_and(|loaded| loaded.catalog().projects().first() == Some(&expected))
+        );
+    }
+
+    #[test]
+    fn relocation_preserves_an_existing_label_for_the_destination_file() {
+        use crate::domain::project::FileLabel;
+
+        let original = Project::new(SENTINEL, SENTINEL, "file:///old")
+            .with_label(FileLabel::new("file:///old/.env", "production"))
+            .with_label(FileLabel::new("file:///new/.env", "staging"));
+        let store = relocation_store(original);
+        let workspace = ProjectService::new(store.clone());
+        assert!(workspace.relocate_project(SENTINEL, "file:///new").is_ok());
+
+        let expected = Project::new(SENTINEL, SENTINEL, "file:///new")
+            .with_label(FileLabel::new("file:///new/.env", "staging"));
+        assert!(
+            workspace
+                .projects()
+                .is_ok_and(|projects| projects.first() == Some(&expected))
+        );
+        assert!(
+            store
+                .load()
+                .is_ok_and(|loaded| loaded.catalog().projects().first() == Some(&expected))
+        );
+    }
+
+    #[test]
+    fn relocation_allows_current_folders_and_rejects_duplicates_and_missing_targets() {
+        let original = relocation_project("file:///old", "file:///old/service", "file:///old/.env");
+        let workspace = ProjectService::new(relocation_store(original.clone()));
+        assert!(
+            workspace
+                .relocate_project(SENTINEL, "FILE://localhost/old/")
+                .is_ok()
+        );
+        assert!(
+            workspace
+                .relocate_service(SENTINEL, SENTINEL, "file:///old/service/")
+                .is_ok()
+        );
+        assert!(matches!(
+            workspace.relocate_project(SENTINEL, "FILE://localhost/other-project/"),
+            Err(ProjectServiceError::AlreadyRegistered)
+        ));
+        for uri in ["file:///old/", "file://localhost/other-service/"] {
+            assert!(matches!(
+                workspace.relocate_service(SENTINEL, SENTINEL, uri),
+                Err(ProjectServiceError::AlreadyRegistered)
+            ));
+        }
+        for result in [
+            workspace.relocate_project("missing", "file:///new"),
+            workspace.relocate_service("missing", SENTINEL, "file:///new"),
+            workspace.relocate_service(SENTINEL, "missing", "file:///new"),
+        ] {
+            assert!(matches!(result, Err(ProjectServiceError::NotFound)));
+        }
+        assert!(
+            workspace
+                .projects()
+                .is_ok_and(|projects| projects.first() == Some(&original))
+        );
+    }
+
+    #[test]
+    fn relocation_refuses_read_only_catalogs() {
+        let original = relocation_project("file:///old", "file:///old/service", "file:///old/.env");
+        let store = relocation_store(original.clone());
+        store.read_only.store(true, Ordering::Relaxed);
+        let workspace = ProjectService::new(store.clone());
+        for result in [
+            workspace.relocate_project(SENTINEL, "file:///new"),
+            workspace.relocate_service(SENTINEL, SENTINEL, "file:///new"),
+        ] {
+            assert!(matches!(
+                result,
+                Err(ProjectServiceError::Store(ProjectStoreError::ReadOnly))
+            ));
+        }
+        assert!(
+            workspace
+                .projects()
+                .is_ok_and(|projects| projects.first() == Some(&original))
+        );
+        assert!(
+            store
+                .load()
+                .is_ok_and(|loaded| loaded.catalog().projects().first() == Some(&original))
         );
     }
 

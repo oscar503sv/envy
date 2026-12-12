@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 12:38-0600\n"
+"POT-Creation-Date: 2026-12-12 16:46-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -173,13 +173,13 @@ msgstr ""
 #: src/ui/add_variable.rs:111 src/ui/close_guard.rs:311
 #: src/ui/conflict_view.rs:570 src/ui/conflict_view.rs:602
 #: src/ui/example_comparison.rs:494 src/ui/paste_dialog.rs:376
-#: src/ui/value_edit.rs:104 src/ui/workspace.rs:377
+#: src/ui/value_edit.rs:104 src/ui/workspace.rs:447
 #: src/ui/workspace_close.rs:74
 msgid "Cancel"
 msgstr ""
 
 #: src/ui/add_variable.rs:111 src/ui/example_comparison.rs:494
-#: src/ui/workspace.rs:127
+#: src/ui/workspace.rs:156
 msgid "Add"
 msgstr ""
 
@@ -606,7 +606,8 @@ msgid_plural "{count} more keys are not shown."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/example_comparison.rs:266
+#: src/ui/example_comparison.rs:266 src/ui/workspace_sidebar.rs:758
+#: src/ui/workspace_sidebar.rs:763
 msgid "Choose Folder…"
 msgstr ""
 
@@ -625,11 +626,11 @@ msgstr ""
 msgid "The document changed. Review the comparison before adding the key."
 msgstr ""
 
-#: src/ui/example_comparison.rs:547
+#: src/ui/example_comparison.rs:547 src/ui/workspace.rs:127
 msgid "Choose Folder"
 msgstr ""
 
-#: src/ui/example_comparison.rs:566 src/ui/workspace.rs:110
+#: src/ui/example_comparison.rs:566 src/ui/workspace.rs:139
 msgid "The folder dialog could not be opened."
 msgstr ""
 
@@ -914,7 +915,7 @@ msgstr ""
 msgid "File permissions may have changed."
 msgstr ""
 
-#: src/ui/window.rs:1071 src/ui/workspace.rs:162
+#: src/ui/window.rs:1071 src/ui/workspace.rs:197
 msgid "The folder and its files stay on disk."
 msgstr ""
 
@@ -984,119 +985,123 @@ msgstr ""
 msgid "The file was written, but verification failed."
 msgstr ""
 
-#: src/ui/workspace.rs:96
-msgid "Add Service Folder"
-msgstr ""
-
-#: src/ui/workspace.rs:98
+#: src/ui/workspace.rs:125
 msgid "Add Project"
 msgstr ""
 
-#: src/ui/workspace.rs:125
+#: src/ui/workspace.rs:126
+msgid "Add Service Folder"
+msgstr ""
+
+#: src/ui/workspace.rs:154
 msgid "Add this folder?"
 msgstr ""
 
-#: src/ui/workspace.rs:126
+#: src/ui/workspace.rs:155
 msgid "This folder is your home folder or the root of a mounted filesystem."
 msgstr ""
 
-#: src/ui/workspace.rs:141
-msgid "Service added"
-msgstr ""
-
-#: src/ui/workspace.rs:143
+#: src/ui/workspace.rs:170
 msgid "Project added"
 msgstr ""
 
-#: src/ui/workspace.rs:157
+#: src/ui/workspace.rs:171
+msgid "Service added"
+msgstr ""
+
+#: src/ui/workspace.rs:172
+msgid "Folder changed"
+msgstr ""
+
+#: src/ui/workspace.rs:192
 msgid "Remove Project?"
 msgstr ""
 
-#: src/ui/workspace.rs:157
+#: src/ui/workspace.rs:192
 msgid "Project removed"
 msgstr ""
 
-#: src/ui/workspace.rs:158
+#: src/ui/workspace.rs:193
 msgid "Remove Service?"
 msgstr ""
 
-#: src/ui/workspace.rs:158
+#: src/ui/workspace.rs:193
 msgid "Service removed"
 msgstr ""
 
-#: src/ui/workspace.rs:163
+#: src/ui/workspace.rs:198
 msgid "Remove"
 msgstr ""
 
-#: src/ui/workspace.rs:198 src/ui/workspace.rs:296
+#: src/ui/workspace.rs:233 src/ui/workspace.rs:331
 msgid "The Workspace operation failed."
 msgstr ""
 
-#: src/ui/workspace.rs:205
+#: src/ui/workspace.rs:240
 msgid "Rename Project"
 msgstr ""
 
-#: src/ui/workspace.rs:205
+#: src/ui/workspace.rs:240
 msgid "Project renamed"
 msgstr ""
 
-#: src/ui/workspace.rs:206
+#: src/ui/workspace.rs:241
 msgid "Rename Service"
 msgstr ""
 
-#: src/ui/workspace.rs:206
+#: src/ui/workspace.rs:241
 msgid "Service renamed"
 msgstr ""
 
-#: src/ui/workspace.rs:211
+#: src/ui/workspace.rs:246
 msgid "Rename"
 msgstr ""
 
-#: src/ui/workspace.rs:222
+#: src/ui/workspace.rs:257
 msgid "_Name"
 msgstr ""
 
-#: src/ui/workspace.rs:417
+#: src/ui/workspace.rs:487
 msgid "Enter a name."
 msgstr ""
 
-#: src/ui/workspace.rs:419
+#: src/ui/workspace.rs:489
 msgid "The name must not contain control or invisible formatting characters."
 msgstr ""
 
-#: src/ui/workspace.rs:421
+#: src/ui/workspace.rs:491
 msgid "Use 120 characters or fewer."
 msgstr ""
 
-#: src/ui/workspace.rs:427
+#: src/ui/workspace.rs:497
 msgid "This Workspace entry no longer exists."
 msgstr ""
 
-#: src/ui/workspace.rs:428
+#: src/ui/workspace.rs:498
 msgid "This folder is already registered."
 msgstr ""
 
-#: src/ui/workspace.rs:430
+#: src/ui/workspace.rs:500
 msgid "Choose a valid local folder."
 msgstr ""
 
-#: src/ui/workspace.rs:433
+#: src/ui/workspace.rs:503
 msgid "The Workspace catalog was saved by a newer version of Envy."
 msgstr ""
 
-#: src/ui/workspace.rs:435
+#: src/ui/workspace.rs:505
 msgid "The Workspace catalog is a symbolic link."
 msgstr ""
 
-#: src/ui/workspace.rs:438
+#: src/ui/workspace.rs:508
 msgid "The configuration folder is a symbolic link or is not a folder."
 msgstr ""
 
-#: src/ui/workspace.rs:445
+#: src/ui/workspace.rs:515
 msgid "The Workspace catalog could not be opened for editing and is read-only."
 msgstr ""
 
-#: src/ui/workspace.rs:446
+#: src/ui/workspace.rs:516
 msgid "The Workspace catalog could not be saved."
 msgstr ""
 
@@ -1120,7 +1125,7 @@ msgid "Untitled"
 msgstr ""
 
 #: src/ui/workspace_sessions.rs:161 src/ui/workspace_sidebar.rs:511
-#: src/ui/workspace_sidebar.rs:738
+#: src/ui/workspace_sidebar.rs:740
 msgid "Loading…"
 msgstr ""
 
@@ -1200,57 +1205,61 @@ msgstr ""
 msgid "Rename Project…"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:647
+#: src/ui/workspace_sidebar.rs:647 src/ui/workspace_sidebar.rs:680
+msgid "Change Folder…"
+msgstr ""
+
+#: src/ui/workspace_sidebar.rs:648
 msgid "Remove Project…"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:657
+#: src/ui/workspace_sidebar.rs:658
 msgid "No .env files found"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:665
+#: src/ui/workspace_sidebar.rs:666
 msgid ""
 "Envy looks only at the top level of the project folder and its service "
 "folders."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:676
+#: src/ui/workspace_sidebar.rs:677
 msgid "Service actions"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:678
+#: src/ui/workspace_sidebar.rs:679
 msgid "Rename Service…"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:679
+#: src/ui/workspace_sidebar.rs:681
 msgid "Remove Service…"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:741
+#: src/ui/workspace_sidebar.rs:743
 msgid "This folder is not responding."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:743
+#: src/ui/workspace_sidebar.rs:745
 msgid "Folder access was removed or the folder is missing."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:746
+#: src/ui/workspace_sidebar.rs:748
 msgid "Permission to list this folder was denied."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:748
+#: src/ui/workspace_sidebar.rs:750
 msgid "This location is no longer a folder."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:749
+#: src/ui/workspace_sidebar.rs:751
 msgid "This folder is unavailable."
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:753 src/ui/workspace_sidebar.rs:755
+#: src/ui/workspace_sidebar.rs:770
 msgid "Try Again"
 msgstr ""
 
-#: src/ui/workspace_sidebar.rs:792
+#: src/ui/workspace_sidebar.rs:822
 msgid ""
 "Some files could not be listed because this folder has too many entries."
 msgstr ""

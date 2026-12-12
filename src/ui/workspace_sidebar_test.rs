@@ -103,21 +103,27 @@ pub(super) fn check_workspace_sidebar() {
         focus == *focused_menu.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&focused_menu)
     }));
     window.imp().workspace_monitor.replace(monitor);
-    // Focus on the retry action of a failed-folder notice must survive a
-    // re-listing: the notice is re-created with its own Try Again button.
-    let try_again = || {
+    // Re-listing recreates the notice and its action, which must retain focus.
+    let choose_folder = || {
         find_widget::<gtk::Button>(&row_at(6), |button| {
-            button.label().as_deref() == Some(&gettext("Try Again"))
+            button.action_name().as_deref() == Some("win.relocate-service")
         })
-        .expect("try again button")
+        .expect("choose folder button")
     };
-    assert!(try_again().grab_focus());
+    let choose = choose_folder();
+    assert!(
+        choose
+            .action_target_value()
+            .and_then(|target| target.get::<(String, String)>())
+            == Some(("project".to_owned(), "missing".to_owned()))
+    );
+    assert!(choose.grab_focus());
     let monitor = window.imp().workspace_monitor.take();
     window.refresh_listing();
     drain_until(|| !window.imp().is_listing.get());
-    let retry = try_again();
+    let choose = choose_folder();
     assert!(GtkWindowExt::focus(&window).is_some_and(|focus| {
-        focus == *retry.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&retry)
+        focus == *choose.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&choose)
     }));
     window.imp().workspace_monitor.replace(monitor);
     let service_row = row_at(3);
