@@ -1880,7 +1880,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059, ENV-T052 |
 | Bloquea a | ENV-T063, ENV-T082 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, src/ui/window.rs |
 
@@ -1891,6 +1891,33 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Reiniciar la app restaura el último proyecto/archivo si sigue accesible.
 
 **Pruebas:** Prueba manual de cada estado.
+
+**Heredado de ENV-T061 (2026-12-11), para ENV-T062, ENV-T063, ENV-T072 y ENV-T082:**
+- **Estructura:** la última vista (D-49) se guarda en `$XDG_STATE_HOME/envy/state.toml`.
+  - **Tipo y almacén:** el tipo y el trait están en `src/services/state_store.rs`. El archivo lo gestiona `src/infrastructure/state_store.rs`, con un límite de 64 KiB, `O_NOFOLLOW` y sin seguir FIFO.
+  - **Escritura:** `src/workspace_state.rs` agrupa los cambios rápidos (150 ms) y escribe fuera del hilo principal. La escritura atómica privada (0700/0600, staging, `fsync`, `rename`) está ahora en `src/infrastructure/private_file.rs`, compartida con `projects.toml`. El prefijo del staging pasa a ser `.envy-`.
+  - **Restauración:** `restore_workspace`, en `src/ui/workspace_view.rs`, solo actúa en la ventana creada por una activación sin archivos, una vez y tras el primer listado. Solo abre una URI que esté listada en la barra lateral; si no coincide literalmente, compara (dispositivo, inodo). Un symlink o un error se ignoran en silencio.
+  - **Estados vacíos:** están en `src/ui/workspace_sidebar.rs`.
+    - Un proyecto sin archivos muestra el aviso «No .env files found» con la carpeta.
+    - La página «No Environment Files» ofrece «Add Service Folder…» (solo con un proyecto) y «Open File…». Se muestra solo si todas las carpetas se listaron bien; si alguna falló, se mantiene «Select a file».
+    - Los avisos de carpeta inaccesible tienen «Try Again».
+- **GLib:** `glib::user_state_dir` obliga a usar la feature `v2_72` de `gio`, así que el mínimo en ejecución pasa a ser GLib 2.72. Ubuntu 24.04, Fedora y el runtime de GNOME lo cumplen; hay que tenerlo en cuenta en el manifiesto de Flatpak (ENV-T082).
+- **Montajes colgados (ENV-T063):**
+  - Ctrl+Q espera la escritura pendiente del estado como mucho 2 s.
+  - Al cerrar la última ventana no hay límite: el `hold` del escritor mantiene vivo el proceso hasta que termine `save`. Si el directorio de estado está en un montaje colgado, el proceso queda sin ventanas.
+  - Los fallos de escritura del estado son silenciosos, así que la restauración deja de funcionar sin avisar.
+  - Un kill duro puede dejar un staging `.envy-*` (0600) huérfano.
+- **Directorio de estado enlazado (seguridad F-3):** si `~/.local/state/envy` es un symlink, la carga lo sigue y el guardado lo rechaza. Es el mismo comportamiento que el catálogo y no es explotable entre usuarios.
+- **Teclado (ENV-T072):** no se ha comprobado que Tab alcance el botón «Try Again» dentro de una fila no enfocable. Conviene una aserción de foco en la prueba GTK.
+- **Ventana estrecha (ENV-T062):** las páginas «No Environment Files» y «Select a file» viven en el panel de contenido. Con la vista colapsada hay que decidir qué se muestra al iniciar sin selección y cómo se vuelve a la barra.
+- **D-48 al restaurar:** si el último archivo ya está abierto en Quick Edit, el Workspace muestra «Open in Another Window» sin que el usuario lo haya elegido. Es coherente con D-48.
+- **Sin probar en GTK:**
+  - restaurar con el archivo en un proyecto eliminado;
+  - restaurar con el archivo convertido en symlink;
+  - clic en otro archivo mientras se restaura;
+  - una ráfaga de cambios seguida de salir;
+  - la página vacía con varios proyectos;
+  - un aviso en una carpeta de servicio con error o truncada.
 
 <a id="env-t062"></a>
 #### ENV-T062 — Implementar la navegación adaptable en ventana estrecha
