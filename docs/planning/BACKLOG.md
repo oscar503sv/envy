@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 68 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T061, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 69 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T061, ENV-T062, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -1931,15 +1931,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059 |
 | Bloquea a | ENV-T063, ENV-T073 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, resources/ui/*.ui |
 
 **Descripción.** Breakpoints de libadwaita: split view colapsado con navegación de ida y vuelta, acciones de cabecera reorganizadas y filas utilizables en ancho de móvil.
 
 **Criterios de aceptación**
-- [ ] A 360 px de ancho se completa el flujo elegir archivo > editar > guardar > volver.
-- [ ] No hay contenido recortado ni inaccesible por teclado.
+- [x] A 360 px de ancho se completa el flujo elegir archivo > editar > guardar > volver.
+- [x] No hay contenido recortado ni inaccesible por teclado.
 
 **Pruebas:** Prueba manual redimensionando; captura como evidencia.
 
