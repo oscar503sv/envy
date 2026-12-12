@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 79 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079, ENV-T080 y ENV-T081 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 80 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079, ENV-T080, ENV-T081 y ENV-T082 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2560,15 +2560,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T077, ENV-T061, ENV-T042, ENV-T060 |
 | Bloquea a | ENV-T076, ENV-T083, ENV-T086 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Resultados en docs/testing/MANUAL_TESTS.md; lista de limitaciones |
 
 **Descripción.** Agregar proyecto por selector > enumerar > editar > guardar > salir > reiniciar > reabrir proyecto > editar > modificación externa > detectar conflicto; además, conservación de 0600, solo lectura y enlace simbólico por portal. Registrar resultados y limitaciones.
 
 **Criterios de aceptación**
-- [ ] Cada paso de TD §12 tiene evidencia o la limitación queda registrada para decisión.
-- [ ] Ningún caso termina con pérdida de datos.
+- [x] Cada paso de TD §12 tiene evidencia o la limitación queda registrada para decisión.
+- [x] Ningún caso termina con pérdida de datos.
 
 **Pruebas:** Ejecución manual en sesión GNOME real.
 
