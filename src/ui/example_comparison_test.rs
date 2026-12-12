@@ -614,7 +614,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty() && haystack.windows(needle.len()).any(|part| part == needle)
 }
 
-fn find_row(root: &impl IsA<gtk::Widget>, key: &str) -> Option<adw::ActionRow> {
+pub(super) fn find_row(root: &impl IsA<gtk::Widget>, key: &str) -> Option<adw::ActionRow> {
     fn find(root: &gtk::Widget, key: &str) -> Option<adw::ActionRow> {
         if let Some(row) = root.downcast_ref::<adw::ActionRow>()
             && row.title().contains(key)

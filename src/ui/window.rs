@@ -54,6 +54,14 @@ mod workspace_sessions;
 mod workspace_sessions_test;
 
 #[cfg(test)]
+#[path = "workspace_situations_test.rs"]
+mod workspace_situations_test;
+
+#[cfg(test)]
+#[path = "workspace_integration_test.rs"]
+mod workspace_integration_test;
+
+#[cfg(test)]
 #[path = "workspace_restore_test.rs"]
 mod workspace_restore_test;
 
@@ -117,7 +125,14 @@ mod imp {
         pub(super) is_setting_environment: Cell<bool>,
         pub(super) is_listing: Cell<bool>,
         pub(super) should_relist: Cell<bool>,
-        pub(super) listing_cancel: RefCell<Option<envy::services::environment_service::CancelFlag>>,
+        pub(super) listing_cancel: RefCell<Vec<envy::services::environment_service::CancelFlag>>,
+        pub(super) listing_generation: Cell<u64>,
+        pub(super) last_listing_started: Cell<Option<std::time::Instant>>,
+        pub(super) listing_cache: RefCell<
+            std::collections::HashMap<String, envy::services::environment_service::FolderListing>,
+        >,
+        #[cfg(test)]
+        pub(super) folder_discovery: RefCell<super::workspace_view::FolderDiscovery>,
         pub(super) workspace_monitor:
             RefCell<Option<envy::infrastructure::directory_monitor::DirectoryMonitor>>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
@@ -343,6 +358,8 @@ mod tests {
         workspace_narrow_test::check_workspace_narrow();
         workspace_narrow_test::check_workspace_narrow_extras();
         workspace_sessions_test::check_workspace_sessions();
+        workspace_situations_test::check_workspace_situations();
+        workspace_integration_test::check_workspace_integration();
         check_situation_a();
         check_situation_d();
         check_chosen_symlink_target();

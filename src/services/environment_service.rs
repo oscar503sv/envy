@@ -152,6 +152,10 @@ pub enum FolderError {
     NotADirectory,
     #[error("folder is unavailable")]
     Unavailable,
+    #[error("folder listing timed out")]
+    TimedOut,
+    #[error("listing pending")]
+    Pending,
     #[error("listing cancelled")]
     Cancelled,
 }
@@ -169,6 +173,17 @@ pub trait DirectoryLister: Send + Sync {
         limit: usize,
         cancel: &CancelFlag,
     ) -> Result<DirectoryListing, FolderError>;
+}
+
+impl<L: DirectoryLister + ?Sized> DirectoryLister for &L {
+    fn list_children(
+        &self,
+        folder_uri: &str,
+        limit: usize,
+        cancel: &CancelFlag,
+    ) -> Result<DirectoryListing, FolderError> {
+        (*self).list_children(folder_uri, limit, cancel)
+    }
 }
 
 /// One dotenv entry found in a folder. The name and URI are hidden from `Debug`.
@@ -299,6 +314,20 @@ pub struct ProjectListing {
 }
 
 impl ProjectListing {
+    pub fn from_folders(project: &Project, mut folder: impl FnMut(&str) -> FolderListing) -> Self {
+        Self {
+            root: folder(project.uri()),
+            services: project
+                .services()
+                .iter()
+                .map(|service| ServiceListing {
+                    service_id: service.id().to_owned(),
+                    folder: folder(service.uri()),
+                })
+                .collect(),
+        }
+    }
+
     pub fn root(&self) -> &FolderListing {
         &self.root
     }
@@ -345,16 +374,7 @@ impl<L: DirectoryLister> EnvironmentService<L> {
     /// Folders skipped because of cancellation are reported as
     /// [`FolderError::Cancelled`] instead of being enumerated.
     pub fn discover_with_cancel(&self, project: &Project, cancel: &CancelFlag) -> ProjectListing {
-        let root = self.discover_folder(project.uri(), cancel);
-        let services = project
-            .services()
-            .iter()
-            .map(|service| ServiceListing {
-                service_id: service.id().to_owned(),
-                folder: self.discover_folder(service.uri(), cancel),
-            })
-            .collect();
-        ProjectListing { root, services }
+        ProjectListing::from_folders(project, |uri| self.discover_folder(uri, cancel))
     }
 
     /// Re-lists only the project root, for a directory monitor event.

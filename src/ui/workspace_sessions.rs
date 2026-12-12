@@ -51,6 +51,29 @@ impl Window {
         }
     }
 
+    fn release_clean_workspace_document(&self) {
+        let Some(document) = self.document() else {
+            return;
+        };
+        let session = document.session.borrow();
+        if session.is_dirty() || session.is_saving() || session.is_conflicted() {
+            return;
+        }
+        drop(session);
+        if let Some(key) = self.workspace_key(&document) {
+            self.imp()
+                .workspace_sessions
+                .documents
+                .borrow_mut()
+                .remove(&key);
+            if let Some(registry) = self.registry() {
+                registry
+                    .borrow_mut()
+                    .remove_if(&key, |handle| handle.id == self.registry_id());
+            }
+        }
+    }
+
     pub(super) fn workspace_key(&self, document: &Rc<ExternalState>) -> Option<SessionKey> {
         self.imp()
             .workspace_sessions
@@ -282,6 +305,7 @@ impl Window {
             .document()
             .is_none_or(|active| !Rc::ptr_eq(&active, &document))
         {
+            self.release_clean_workspace_document();
             self.show_document_state(Rc::clone(&document));
             self.poll_document(&document);
         } else {
@@ -371,6 +395,7 @@ impl Window {
         let Some(content) = self.workspace_content() else {
             return;
         };
+        self.release_clean_workspace_document();
         self.imp().document.take();
         let editor = self.imp().editor.borrow().clone();
         if let Some(editor) = editor {

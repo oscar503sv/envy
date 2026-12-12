@@ -47,7 +47,7 @@ pub(super) fn check_workspace_sidebar() {
         .active_window()
         .and_downcast::<Window>()
         .expect("workspace window");
-    drain_until(|| window.is_workspace_visible());
+    drain_until(|| window.is_workspace_visible() && !window.imp().is_listing.get());
     let page = window.imp().workspace_page.borrow();
     let list = page.as_ref().expect("workspace page").list();
     drop(page);
@@ -81,7 +81,7 @@ pub(super) fn check_workspace_sidebar() {
 
     list.select_row(Some(&service_row));
     window.refresh_listing();
-    drain_until(|| list.row_at_index(3).is_some_and(|row| row != service_row));
+    drain_until(|| !window.imp().is_listing.get());
     let service_row = row_at(3);
     let file_row = row_at(4);
     assert!(!file_row.is_visible());
@@ -129,7 +129,7 @@ pub(super) fn check_workspace_sidebar() {
     drain_until(|| row_titled(local_title).is_some());
     assert!(row_titled(local_title).is_some());
     assert!(std::fs::remove_file(root.join(".env.local")).is_ok());
-    drain_until(|| row_titled(local_title).is_none());
+    drain_until(|| row_titled(local_title).is_none() && !window.imp().is_listing.get());
     assert!(row_titled(local_title).is_none());
 
     // Stop watching so only the manual action can pick up the next file.

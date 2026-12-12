@@ -1,0 +1,21 @@
+# Registro de defectos del Workspace — ENV-T063
+
+Los casos usan proyectos y archivos desechables. P0 bloquea el lanzamiento, P1 afecta un flujo esencial, P2 afecta un flujo secundario y P3 es un problema menor. Hay cero P0 abiertos en este registro.
+
+| ID | Gravedad | Situación y pasos | Esperado | Observado antes de la corrección | Estado |
+|---|---|---|---|---|---|
+| WS-01 | P1 | B. Abrir un archivo, guardarlo, pasar a otro proyecto y abrir el archivo original desde Quick Edit. | El Workspace libera la sesión limpia, el monitor y el registro. Quick Edit puede volver a leer el archivo. | El Workspace conservaba los valores y el monitor. Quick Edit redirigía al Workspace y cada activación volvía a sondear la sesión. | Corregido en ENV-T063 (D-51). Pruebas GTK de B, reapertura y retención de cambios sin guardar. |
+| WS-02 | P1 | C. Refrescar con una carpeta de servicio en un montaje que no responde. | Aparecen los resultados de las demás carpetas. Tras 5 s se muestra «This folder is not responding.» con «Try Again». | El listado entero esperaba a que terminara la carpeta bloqueada. | Corregido en ENV-T063 (D-52). Prueba GTK con plazo reducido, foco por Tab, reintento y resultado tardío. |
+| WS-03 | P2 | B. Cerrar la última ventana con una escritura de estado pendiente en un montaje bloqueado. | El proceso puede salir tras 2 s. | El proceso se quedaba sin ventanas y seguía esperando la escritura. | Corregido en ENV-T063. Se aplica el mismo plazo que en Ctrl+Q. |
+| WS-04 | P2 | C. Modificar dos archivos llamados `.env` en carpetas distintas y cerrar el Workspace. | El diálogo identifica cada archivo por su carpeta. | Las dos entradas mostraban solo `.env`. | Corregido en ENV-T063. Se muestra la ruta relativa al proyecto cuando permite distinguir las entradas. |
+| WS-05 | P2 | C. Dejar de responder un montaje después de que termine el listado pero antes de que GIO instale su monitor. | La instalación del monitor no bloquea la interfaz. | Crear un monitor aún puede resolver la ruta de forma síncrona. El plazo cubre la enumeración. | Abierto para ENV-T075. Evaluar el registro de monitores fuera del hilo principal. |
+| WS-06 | P3 | E. Cambiar el archivo de ejemplo mientras la comparación está abierta. | La comparación refleja las claves actuales. | El panel refleja el ejemplo leído al abrirlo. Para actualizarlo hay que cerrarlo y abrirlo de nuevo. | Abierto para ENV-T073. |
+| WS-07 | P2 | C. Registrar muchas carpetas en montajes bloqueados y volver a intentar el listado. | Los listados de carpetas accesibles siguen teniendo capacidad de ejecución. | Los plazos liberan la interfaz, pero una llamada síncrona bloqueada puede seguir ocupando un hilo compartido de GIO. Cada «Try Again» sobre la misma carpeta colgada ocupa otro hilo, y ese grupo de hilos lo comparten los guardados y la escritura del estado. | Abierto para ENV-T075. |
+
+## Guion manual en GNOME nativo
+
+Preparar dos proyectos desechables. En el primero, crear `.env.development` con `FEATURE=ENVY_TEST_SENTINEL_9F2C_initial`. Crear también `.env` y `.env.example` en esa carpeta y añadir al ejemplo la línea `MISSING=ENVY_TEST_SENTINEL_9F2C`. Usar archivos de prueba análogos en el segundo proyecto y en las dos carpetas de servicio.
+
+1. **Situación B.** Abrir Envy desde el lanzador sin argumentos y registrar ambos proyectos con «Add Project…». Elegir `.env.development` en la barra lateral. Cambiar el valor a `ENVY_TEST_SENTINEL_9F2C`, guardar y verificar que solo cambió esa línea. Elegir un archivo del segundo proyecto. Abrir el archivo de desarrollo desde Quick Edit y verificar que aparece una ventana nueva con el valor guardado. Cerrar Quick Edit.
+2. **Situación C.** En el primer proyecto, registrar `backend/` y `frontend/` con «Add Service Folder…». Expandir ambos grupos y verificar qué archivos aparecen bajo cada uno. Editar y guardar un archivo desde una de las filas. Comprobar en disco que el archivo del otro servicio sigue intacto.
+3. **Situación E.** Seleccionar `.env` desde la barra lateral y abrir «Compare with .env.example». Activar la fila `MISSING` y confirmar. Cerrar la comparación y guardar. Verificar que se añadió exactamente `MISSING=` y que el valor del ejemplo no aparece en esa línea.

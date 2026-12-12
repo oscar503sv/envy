@@ -8,7 +8,7 @@ use super::{
     Cell, DocumentSession, Rc, RefCell, Window, conflict_view::ExternalState, gettext, gio, glib,
 };
 
-const STATE_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+use crate::workspace_state::STATE_WRITE_TIMEOUT;
 
 struct ClosePrompt(glib::WeakRef<Window>);
 

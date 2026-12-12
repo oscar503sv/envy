@@ -276,25 +276,34 @@ pub(super) fn check_workspace_sessions() {
             .session()
             .is_some_and(|document| !Rc::ptr_eq(&session, &document))
     });
+    assert!(registry.borrow().lookup(&copy_key).is_none());
     app.open(&[copy_file], "");
-    drain_until(|| {
-        window
-            .session()
-            .is_some_and(|document| Rc::ptr_eq(&session, &document))
-    });
-    assert!(app.windows().len() == 1);
+    drain_until(|| app.windows().len() == 2);
+    let quick = app
+        .windows()
+        .into_iter()
+        .filter_map(|item| item.downcast::<Window>().ok())
+        .find(|item| item != &window)
+        .expect("new Quick Edit window");
+    let reopened = quick.session().expect("reopened copy");
+    assert!(!Rc::ptr_eq(&session, &reopened));
+    assert!(contents(&reopened) == b_saved);
+    quick.destroy();
+    drain_until(|| registry.borrow().lookup(&copy_key).is_none());
 
-    edit(&mut session.borrow_mut());
+    let original = window.session().expect("selected original");
+    edit(&mut original.borrow_mut());
     window.refresh_status();
     window.close();
     drain_until(|| window.visible_dialog().is_some());
+    let shown = std::time::Instant::now();
+    drain_until(|| shown.elapsed() > std::time::Duration::from_millis(500));
     let dialog = window
         .visible_dialog()
         .and_downcast::<adw::AlertDialog>()
         .expect("discard dialog");
     assert!(dialog.body() == gettext("1 file has unsaved changes."));
     respond(dialog.upcast_ref(), "discard");
-    drain_until(|| !window.is_visible());
-    assert!(registry.borrow().lookup(&copy_key).is_none());
+    drain_until(|| !window.is_visible() && window.visible_dialog().is_none());
     assert!(fs::read(&copy).is_ok_and(|bytes| bytes == b_saved));
 }

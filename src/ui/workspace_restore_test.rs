@@ -1,7 +1,12 @@
 use std::{
     fs,
     path::Path,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
 };
 
 use adw::prelude::*;
@@ -27,6 +32,8 @@ pub(super) fn check_workspace_restore() {
     let store = Arc::new(TestStateStore {
         file: TomlStateStore::with_path(temp.path("state/state.toml")),
         did_load: AtomicBool::new(false),
+        write_gate: Mutex::new(None),
+        is_waiting: AtomicBool::new(false),
     });
     let (app, window) = launch(&catalog, &store);
     drain_until(|| !window.imp().is_listing.get());
@@ -159,13 +166,28 @@ pub(super) fn check_workspace_restore() {
     );
     assert!(list.selected_row().is_none());
     assert!(window.session().is_none());
-    window.destroy();
-    drop(app);
+
+    let (release, gate) = mpsc::channel();
+    *store.write_gate.lock().expect("state write gate") = Some(gate);
+    window.open_workspace_file(&uri(&first));
+    drain_until(|| shows(&window, &uri(&first)) && store.is_waiting.load(Ordering::Acquire));
+    let writer = window.workspace_state_writer().expect("state writer");
+    assert!(writer.test_has_application_hold());
+    let closed = Instant::now();
+    window.close();
+    drain_until(|| app.windows().is_empty());
+    drain_until(|| !writer.test_has_application_hold());
+    assert!(closed.elapsed() >= crate::workspace_state::STATE_WRITE_TIMEOUT);
+    assert!(writer.pending_write().is_some());
+    assert!(release.send(()).is_ok());
+    drain_until(|| writer.pending_write().is_none());
 }
 
 struct TestStateStore {
     file: TomlStateStore,
     did_load: AtomicBool,
+    write_gate: Mutex<Option<mpsc::Receiver<()>>>,
+    is_waiting: AtomicBool,
 }
 
 impl TestStateStore {
@@ -184,6 +206,11 @@ impl StateStore for TestStateStore {
     }
 
     fn save(&self, state: &WorkspaceState) -> Result<(), StateWriteError> {
+        if let Some(gate) = self.write_gate.lock().map_err(|_| StateWriteError)?.take() {
+            self.is_waiting.store(true, Ordering::Release);
+            gate.recv_timeout(Duration::from_secs(8))
+                .map_err(|_| StateWriteError)?;
+        }
         self.file.save(state)
     }
 }

@@ -34,6 +34,7 @@ pub(super) struct WorkspacePage {
     add_project: gtk::Button,
     add_service: gtk::Button,
     rows: Vec<Row>,
+    project_roots: Vec<std::path::PathBuf>,
     collapsed: HashSet<RowKey>,
     selection: Option<(String, Option<SessionKey>)>,
 }
@@ -244,6 +245,7 @@ impl WorkspacePage {
             add_project: add,
             add_service,
             rows: Vec::new(),
+            project_roots: Vec::new(),
             collapsed: HashSet::new(),
             selection: None,
         }
@@ -299,6 +301,7 @@ impl WorkspacePage {
 
         self.list.remove_all();
         self.rows.clear();
+        self.project_roots.clear();
         let (is_fully_listed, only_project) = match &listing {
             Ok(projects) if projects.is_empty() => {
                 self.add_notice(None, 0, gettext("No projects"));
@@ -306,6 +309,8 @@ impl WorkspacePage {
             }
             Ok(projects) => {
                 for (project, listing) in projects {
+                    self.project_roots
+                        .extend(gio::File::for_uri(project.uri()).path());
                     self.add_project(project, listing);
                 }
                 let only_project = match projects.as_slice() {
@@ -362,6 +367,19 @@ impl WorkspacePage {
                 SELECT_FILE_PAGE
             });
         }
+    }
+
+    pub(super) fn relative_document_path(
+        &self,
+        path: &std::path::Path,
+    ) -> Option<std::path::PathBuf> {
+        let root = self
+            .project_roots
+            .iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())?;
+        let relative = path.strip_prefix(root).ok()?;
+        Some(std::path::Path::new(root.file_name()?).join(relative))
     }
 
     pub(super) fn has_selected_file(&self) -> bool {
@@ -660,6 +678,11 @@ impl WorkspacePage {
     ) {
         if let Some(error) = folder.error() {
             let message = match error {
+                FolderError::Pending => {
+                    self.add_notice(Some(parent.clone()), depth, gettext("Loading…"));
+                    return;
+                }
+                FolderError::TimedOut => gettext("This folder is not responding."),
                 FolderError::Missing => {
                     gettext("Folder access was removed or the folder is missing.")
                 }

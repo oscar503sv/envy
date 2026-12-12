@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use adw::prelude::*;
+use glib::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{
     Rc, Window, close_guard::configure_close_responses, conflict_view::ExternalState, gettext, gio,
@@ -7,11 +10,44 @@ use super::{
 
 impl Window {
     pub(super) fn workspace_close_dialog(&self) -> adw::AlertDialog {
-        let mut names: Vec<_> = self
-            .unsaved_documents()
+        let documents = self.unsaved_documents();
+        let base_names: Vec<_> = documents
             .iter()
             .map(|document| display_name(document))
             .collect();
+        let counts = |labels: &[String]| {
+            let mut counts = HashMap::new();
+            for label in labels {
+                *counts.entry(label.clone()).or_insert(0) += 1;
+            }
+            counts
+        };
+        let base_counts = counts(&base_names);
+        let page = self.imp().workspace_page.borrow();
+        let mut names: Vec<_> = documents
+            .iter()
+            .zip(base_names)
+            .map(|(document, base)| {
+                if base_counts.get(&base) == Some(&1) {
+                    return base;
+                }
+                document_path(document).map_or(base, |path| {
+                    let label = page
+                        .as_ref()
+                        .and_then(|page| page.relative_document_path(&path))
+                        .unwrap_or(path);
+                    isolated_name(&glib::filename_display_name(label))
+                })
+            })
+            .collect();
+        let name_counts = counts(&names);
+        for (document, name) in documents.iter().zip(&mut names) {
+            if name_counts.get(name) != Some(&1)
+                && let Some(path) = document_path(document)
+            {
+                *name = isolated_name(&glib::filename_display_name(path));
+            }
+        }
         names.sort_unstable();
         let summary = if names.len() == 1 {
             gettext("1 file has unsaved changes.").to_owned()
@@ -62,11 +98,13 @@ impl Window {
 }
 
 fn display_name(document: &ExternalState) -> String {
-    let name = gio::File::for_uri(document.session.borrow().resource().uri())
-        .path()
-        .map_or_else(
-            || gettext("Untitled").into(),
-            glib::filename_display_basename,
-        );
+    let name = document_path(document).map_or_else(
+        || gettext("Untitled").into(),
+        glib::filename_display_basename,
+    );
     isolated_name(&name)
+}
+
+fn document_path(document: &ExternalState) -> Option<std::path::PathBuf> {
+    gio::File::for_uri(document.session.borrow().resource().uri()).path()
 }

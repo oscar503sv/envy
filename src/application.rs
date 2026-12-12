@@ -161,12 +161,19 @@ pub(crate) fn new_with_stores(
     let state = state.map(|store| Rc::new(WorkspaceStateWriter::new(store)));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
 
-    app.connect_window_removed(|app, _| {
+    let close_state = state.clone();
+    app.connect_window_removed(move |app, _| {
         // Recompute after GTK has removed the closing document from its list.
         let weak = app.downgrade();
+        let state = close_state.clone();
         glib::idle_add_local_once(move || {
             if let Some(app) = weak.upgrade() {
                 Window::refresh_workspace_modified(&app);
+                if app.windows().is_empty()
+                    && let Some(state) = state
+                {
+                    state.bound_hold_after_last_window(app.upcast_ref());
+                }
             }
         });
     });
