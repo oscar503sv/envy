@@ -171,7 +171,7 @@ Referencia de Flatpak según D-06: `org.gnome.Platform//51`, GTK 4.24.1 y libadw
 - **Estado:** texto e icono a la izquierda, sobre la lista: `Unchanged`, `Modified`, `Conflict`, `Read-only…` o `File unavailable…`.
 - **`ENV-T###` y `D-xx`:** identificadores de las tareas y decisiones del proyecto. Se incluyen para trazabilidad; no hacen falta para ejecutar los pasos.
 - Las rutas de menú se escriben así: botón de menú de tres líneas junto al botón `Save` (tooltip `Document actions`) → `Copy Document`.
-- «Nativo» significa ejecutar `target/debug/envy` fuera de Flatpak. «Flatpak» significa `flatpak run io.github.oscar503sv.Envy` cuando exista el bundle de ENV-T082.
+- «Nativo» significa ejecutar `target/debug/envy` fuera de Flatpak. «Flatpak» significa `flatpak run io.github.oscar503sv.Envy` con el Flatpak construido desde `packaging/flatpak/`.
 
 Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido si la función aún no existe en la compilación probada; escribe en `Notas` qué tarea la introduce.
 
@@ -2633,7 +2633,9 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 
 ### 2.10 Flatpak (ENV-T082)
 
-> Estos casos son **marcadores**. Se ejecutan cuando ENV-T082 produzca un bundle Flatpak con la política de D-19: sin `--filesystem`, solo portal, sondeo en lugar del monitor y estados de acceso. No se deben dar por aprobados con una build nativa.
+> Estos casos se ejecutan con el Flatpak construido desde `packaging/flatpak/` (sin `--filesystem`, solo portal, sondeo en lugar del monitor). No se dan por aprobados con una build nativa, salvo los pasos de MT-069 marcados como «nativo». El orden de ejecución y la hoja de resultados de ENV-T082 están en [§4.1](#41-ejecución-de-env-t082-flatpak).
+>
+> **Datos de prueba:** `scripts/flatpak-manual-setup.sh setup` crea `~/EnvyFlatpakTest` con datos falsos (`demo/` con `.env` 0600, `.env.example`, `.env.production` 0400, `real.env` 0640, `link.env` → `real.env`, `notes.txt` y `api/.env`; `loose/`, `cli/` y `saveas/`). Está en una carpeta visible porque el selector del portal oculta las carpetas que empiezan por punto. `scripts/flatpak-manual-setup.sh snapshot` imprime modo, propietario, inodo y hash de cada archivo: guárdalo antes y después de cada caso. En los casos MT-061 a MT-065, `~/proyectos/demo` equivale a `~/EnvyFlatpakTest/demo`.
 
 <a id="mt-061"></a>
 ### MT-061 — Flatpak: elegir carpeta por el portal y conservar el acceso
@@ -2835,6 +2837,201 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 |---|---|---|---|
 | ☐ | ☐ | ☐ | |
 
+<a id="mt-066"></a>
+### MT-066 — Flatpak: flujo completo de TD §12
+
+| Campo | Valor |
+|---|---|
+| Criterio | TD §12 (pruebas obligatorias); TD §14.2 (0600 y URI del portal); PRD §9 |
+| Precondiciones | Flatpak instalado desde `main`; `scripts/flatpak-manual-setup.sh setup` ejecutado; ningún proyecto registrado con esa carpeta |
+| Entorno | Flatpak, GNOME |
+
+**Pasos**
+
+1. Guarda el estado inicial: `scripts/flatpak-manual-setup.sh snapshot > ~/EnvyFlatpakTest-antes.txt`.
+2. Ejecuta `flatpak run io.github.oscar503sv.Envy 2>&1 | tee ~/EnvyFlatpakTest-log.txt` y deja la terminal abierta durante toda la sesión (la usa MT-070).
+3. Pulsa `Add Project…` y elige `~/EnvyFlatpakTest/demo` en el selector del portal.
+4. Comprueba el toast `Project added` y la lista de archivos: `.env`, `.env.example`, `.env.production`, `link.env` y `real.env`; `notes.txt` no debe aparecer.
+5. Abre `.env`, cambia el valor de `APP_NAME` a `ENVY_TEST_SENTINEL_9F2C_EDIT1` y pulsa `Ctrl+S`.
+6. En otra terminal: `stat -c '%a %U:%G %i' ~/EnvyFlatpakTest/demo/.env` y `grep APP_NAME ~/EnvyFlatpakTest/demo/.env`.
+7. Cierra Envy con `Ctrl+Q`. Vuelve a lanzarlo con el mismo comando del paso 2 (añade `-a` a `tee`).
+8. Comprueba que el proyecto sigue en la barra lateral y que sus archivos se listan sin volver a elegir la carpeta.
+9. Abre `.env` y cambia `APP_NAME` a `ENVY_TEST_SENTINEL_9F2C_EDIT2`, **sin guardar**.
+10. Desde la otra terminal: `sed -i 's/^API_TOKEN=.*/API_TOKEN=ENVY_TEST_SENTINEL_9F2C_EXTERNAL/' ~/EnvyFlatpakTest/demo/.env`.
+11. Espera unos 5 segundos sin tocar Envy; si no aparece nada, cambia el foco a otra ventana y vuelve.
+12. Pulsa `Review Changes` en el banner y comprueba que la revisión muestra las claves afectadas sin valores.
+13. Cierra la revisión sin resolver y pulsa `Ctrl+S`.
+14. Resuelve con `Reload and Discard` y confirma. Comprueba el contenido.
+15. Repite el paso 6 y guarda el estado final: `scripts/flatpak-manual-setup.sh snapshot > ~/EnvyFlatpakTest-despues-mt066.txt`.
+
+**Resultado esperado**
+
+1. El selector es el del portal; no hace falta `--filesystem`.
+2. La enumeración muestra solo archivos dotenv de la raíz del proyecto; `link.env` aparece marcado como enlace.
+3. Tras el paso 5, el archivo del host contiene `EDIT1`, conserva el modo `600` y el propietario. El inodo puede cambiar (guardado atómico), el modo no.
+4. Tras reiniciar, el proyecto se restaura sin pedir de nuevo la carpeta.
+5. El cambio externo se detecta por sondeo (≈3 s o al recuperar el foco) y aparece el banner `The file changed on disk and you have unsaved changes`; el borrador `EDIT2` sigue en la fila.
+6. `Ctrl+S` en conflicto no escribe: el archivo del host conserva `EXTERNAL` y no contiene `EDIT2`.
+7. `Reload and Discard` muestra `EXTERNAL` y descarta `EDIT2` solo tras confirmar.
+8. En ningún momento el archivo queda vacío, truncado o con un modo más permisivo.
+
+**Evidencia**
+
+- `~/EnvyFlatpakTest-antes.txt` y `~/EnvyFlatpakTest-despues-mt066.txt`.
+- Salida del paso 6 tras el primer guardado y al final.
+- Captura de la lista del proyecto, del banner de conflicto y de la revisión.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
+<a id="mt-067"></a>
+### MT-067 — Flatpak: solo lectura por el portal
+
+| Campo | Valor |
+|---|---|
+| Criterio | TD §14.2 (archivo sin permisos de escritura); PRD §6 US-05.5 |
+| Precondiciones | Proyecto `demo` registrado (MT-066); `.env.production` con modo `400` |
+| Entorno | Flatpak, GNOME |
+
+**Pasos**
+
+1. En el proyecto `demo`, abre `.env.production`.
+2. Comprueba el estado y si los campos se pueden editar.
+3. Si se puede editar algo, cambia un valor y pulsa `Ctrl+S`.
+4. Pulsa `Ctrl+Shift+S` (Guardar como) y guarda una copia como `~/EnvyFlatpakTest/demo/.env.production.copy`.
+5. Comprueba con `stat -c '%a' ~/EnvyFlatpakTest/demo/.env.production*` y `sha256sum ~/EnvyFlatpakTest/demo/.env.production`.
+
+**Resultado esperado**
+
+1. El archivo se muestra como `Read-only. File permissions prevent editing.` (o el banner `This file is read-only`), igual que en nativo.
+2. Guardar no modifica el archivo ni su modo `400`; si el guardado se intenta, el mensaje ofrece Guardar como.
+3. Guardar como crea la copia con permisos no más permisivos que el original (`600` o `400`) y el original no cambia.
+4. Si el portal no informa del bit de escritura y Envy permite editar, se registra como defecto con la salida de `stat`.
+
+**Evidencia**
+
+- Captura del estado de solo lectura.
+- Salida del paso 5 antes y después.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
+<a id="mt-068"></a>
+### MT-068 — Flatpak: Guardar como y alias del portal
+
+| Campo | Valor |
+|---|---|
+| Criterio | Heredados de ENV-T030 (Guardar como → New sobre el FUSE del portal, `RENAME_NOREPLACE`/`linkat`) y de ENV-T040 (alias del original devuelto por el portal) |
+| Precondiciones | `~/EnvyFlatpakTest/saveas/source.env` (modo `600`) |
+| Entorno | Flatpak, GNOME |
+
+**Pasos**
+
+1. Abre `source.env` como archivo suelto: `flatpak run --file-forwarding io.github.oscar503sv.Envy @@ ~/EnvyFlatpakTest/saveas/source.env @@`.
+2. Cambia `SOURCE` a `ENVY_TEST_SENTINEL_9F2C_NEW` y pulsa `Ctrl+Shift+S`. Guarda como `~/EnvyFlatpakTest/saveas/new.env` (archivo que no existe).
+3. Comprueba `stat -c '%a' ~/EnvyFlatpakTest/saveas/new.env` y su contenido.
+4. Repite Guardar como eligiendo `~/EnvyFlatpakTest/saveas/source.env`, el **mismo** archivo abierto, y acepta `Replace` en el diálogo del portal.
+5. Comprueba qué hace Envy: si rechaza el reemplazo, si guarda sobre el original o si muestra un error; y el contenido y modo de `source.env`.
+6. Guardar como dentro de la carpeta del proyecto `demo` (registrada en MT-066): abre `demo/.env` desde el Workspace y guárdalo como `demo/.env.saveas`.
+7. Busca restos de archivos temporales: `ls -la ~/EnvyFlatpakTest/saveas ~/EnvyFlatpakTest/demo`.
+
+**Resultado esperado**
+
+1. Guardar como → archivo nuevo funciona tanto suelto como dentro de una carpeta compartida. Si falla siempre con un error de permisos no conservables, se anota el mensaje exacto: es la limitación prevista en D-19 (las ACL no se pueden leer en el FUSE del portal) y se decide una exención acotada al portal.
+2. El archivo nuevo tiene modo `600` (o más restrictivo).
+3. Elegir el mismo archivo no lo trunca ni lo deja vacío. Lo correcto es rechazar el reemplazo («Choose a different file for Save As.») o guardar sobre el original con las mismas garantías que `Ctrl+S`. Si se guarda sin detectar el alias, se anota como hallazgo para ENV-T086.
+4. No quedan archivos temporales visibles tras guardar.
+
+**Evidencia**
+
+- Salidas de `stat`, `sha256sum` y `ls -la` de los pasos 3, 5 y 7.
+- Captura de cualquier error o diálogo.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
+<a id="mt-069"></a>
+### MT-069 — Abrir desde Archivos y desde la línea de órdenes
+
+| Campo | Valor |
+|---|---|
+| Criterio | ENV-T081, D-53 (fallos agrupados), D-54 (`--version`); asociación MIME `application/x-dotenv` |
+| Precondiciones | `~/EnvyFlatpakTest/cli/good.env` y `cli/notes.txt`; Flatpak instalado; build nativa en `target/debug/envy` para los pasos «nativo» |
+| Entorno | Flatpak y nativo, GNOME |
+
+**Pasos**
+
+1. En Archivos (Nautilus), ve a `~/EnvyFlatpakTest/cli` y haz doble clic en `good.env`.
+2. Clic derecho en `notes.txt` → `Abrir con…`: comprueba la aplicación predeterminada y si Envy aparece en la lista.
+3. Muestra los archivos ocultos (`Ctrl+H`) en `~/EnvyFlatpakTest/demo` y haz doble clic en `.env`.
+4. Flatpak: `cd ~/EnvyFlatpakTest/cli && flatpak run --file-forwarding io.github.oscar503sv.Envy @@ falta1.env falta2.env @@`.
+5. Flatpak: `flatpak run --file-forwarding io.github.oscar503sv.Envy @@ good.env falta.env @@`.
+6. Nativo: `target/debug/envy falta1.env falta2.env` y `target/debug/envy good.env falta.env`, desde `~/EnvyFlatpakTest/cli` (usa la ruta absoluta del binario).
+7. `flatpak run io.github.oscar503sv.Envy --version` y `target/debug/envy --version`.
+
+**Resultado esperado**
+
+1. El doble clic abre `good.env` y `.env` en Envy (Flatpak, porque es el predeterminado de `application/x-dotenv`).
+2. `notes.txt` sigue abriéndose con el editor de texto; Envy no es su predeterminado.
+3. Con dos archivos inexistentes aparece **un solo** diálogo `Could Not Open 2 Files` con cada motivo una vez y sin nombres ni rutas.
+4. Con uno bueno y uno inexistente se abre `good.env` y el diálogo `Could Not Open File` aparece sobre su ventana.
+5. Si `--file-forwarding` no puede reenviar un archivo inexistente, se anota cómo se comporta (error de `flatpak` o argumento sin reenviar): es una limitación del portal, no de Envy, y se documenta en el README.
+6. `--version` imprime `Envy 0.1.0` y sale sin abrir ventana.
+
+**Evidencia**
+
+- Captura del diálogo de cada paso 4 a 6.
+- Captura de `Abrir con…` sobre `notes.txt`.
+- Salida del paso 7.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
+<a id="mt-070"></a>
+### MT-070 — Flatpak: privacidad de la salida de diagnóstico
+
+| Campo | Valor |
+|---|---|
+| Criterio | PRD §8.2 (sin claves, valores ni rutas en logs); heredado de ENV-T070 (URI con esquema distinto de `file`) |
+| Precondiciones | `~/EnvyFlatpakTest-log.txt` de la sesión de MT-066 a MT-068 |
+| Entorno | Flatpak, GNOME |
+
+**Pasos**
+
+1. Ejecuta `flatpak run io.github.oscar503sv.Envy sftp://sentinel.invalid/ENVY_TEST_SENTINEL_9F2C.env 2>&1 | tee -a ~/EnvyFlatpakTest-log.txt` y cierra el diálogo y Envy.
+2. Ejecuta `grep -c -e ENVY_TEST_SENTINEL -e EnvyFlatpakTest -e sentinel.invalid -e /run/user ~/EnvyFlatpakTest-log.txt`.
+3. Si el número no es 0, revisa las líneas con `grep -n` y anota solo el origen del mensaje (biblioteca y tipo), no el texto completo.
+4. Lee el catálogo del sandbox: `grep -c ENVY_TEST_SENTINEL ~/.var/app/io.github.oscar503sv.Envy/config/envy/*.toml`.
+
+**Resultado esperado**
+
+1. La URI `sftp://` se rechaza con un mensaje legible y sin mostrar la URI.
+2. El log no contiene el centinela, nombres de la carpeta de prueba ni rutas del portal; avisos genéricos de GTK o del portal sin datos del usuario son aceptables.
+3. El catálogo guarda rutas y nombres de proyecto, pero ningún valor (0 coincidencias del centinela).
+
+**Evidencia**
+
+- Salida de los pasos 2 y 4.
+- Si hay coincidencias, el origen de cada mensaje.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
 ---
 
 ## 3. Trazabilidad con PRD §6
@@ -2899,15 +3096,63 @@ Antes de dar el guion por válido, ejecuta estos tres casos en una sesión GNOME
 
 **Regla del piloto:** si uno de los tres falla, no se marca ENV-T071 como terminada hasta corregir el defecto o registrar una excepción aprobada. Los tres deben ejecutarse en la misma versión y anotar el entorno de §1.3.
 
+### 4.1 Ejecución de ENV-T082 (Flatpak)
+
+Ejecuta los casos en este orden, en una sesión GNOME real y con el Flatpak construido desde el `main` actual. Tiempo estimado: 30–40 minutos.
+
+**Preparación**
+
+```sh
+cd /ruta/al/repositorio
+git pull
+flatpak-builder --user --install --force-clean \
+  --state-dir="$HOME/.cache/envy-flatpak/state" \
+  "$HOME/.cache/envy-flatpak/build" \
+  packaging/flatpak/io.github.oscar503sv.Envy.json
+flatpak info io.github.oscar503sv.Envy | grep -E 'Commit|Fecha|Date'
+cargo build --locked            # solo para los pasos «nativo» de MT-069
+scripts/flatpak-manual-setup.sh setup
+```
+
+Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/EnvyFlatpakTest/demo` en otra prueba, quítalo antes (`Remove Project…`).
+
+| Orden | Caso | Qué cubre | Resultado | Notas |
+|---|---|---|---|---|
+| 1 | [MT-066](#mt-066) | Flujo completo de TD §12, 0600 y conflicto | Pasa (tras corregir D-001) | 2026-12-12. Guardado por el portal con 0600, inodo nuevo y etiqueta SELinux `user_home_t`; el proyecto se restaura tras reiniciar; el sondeo detecta el cambio externo sin cambiar el foco; `Ctrl+S` en conflicto no escribe; la revisión no muestra valores; «Recargar y descartar» pide confirmación |
+| 2 | [MT-061](#mt-061) | Portal, persistencia y acceso a hermanos | Pasa | 2026-12-12. El proyecto se restaura sin volver a elegir la carpeta; `--file-forwarding` exporta solo `standalone.env` (el sandbox no ve `sibling.env`); Envy solo muestra nombres base, nunca la ruta `/run/user/…/doc` |
+| 3 | [MT-063](#mt-063) | Sondeo en lugar del monitor | Pasa | 2026-12-12. Con el documento limpio, el sondeo muestra el banner y el valor cambia solo al pulsar «Volver a cargar»; con cambios locales, conflicto (MT-066); el guardado propio no produce un falso conflicto |
+| 4 | [MT-067](#mt-067) | Solo lectura | Pasa | 2026-12-12. `.env.production` (0400) se abre en solo lectura y no se puede editar; Guardar como crea la copia en 0600 con el mismo contenido; el original no cambia |
+| 5 | [MT-065](#mt-065) | Enlaces simbólicos y metadatos | Pasa | 2026-12-12. `link.env` se lista como enlace y no se edita; guardar `real.env` conserva 0640, dueño y grupo (el sandbox ve el gid real, no 65534) y el enlace sigue apuntando a `real.env`. Limitación de D-19.7: la etiqueta SELinux no se verifica dentro del sandbox; en el host queda `user_home_t` |
+| 6 | [MT-068](#mt-068) | Guardar como y alias del portal | Pasa | 2026-12-12. Guardar como → archivo nuevo funciona como archivo suelto (exportación de un solo archivo) y dentro de la carpeta del proyecto, en 0600 y sin temporales (resuelve la duda de ENV-T030). Elegir el mismo archivo abierto con «Reemplazar» se rechaza con «Elige otro archivo para Guardar como» aunque el portal lo entregue con otra ruta (resuelve la de ENV-T040). Reemplazar otro archivo existente publica los bytes y cambia la ventana al destino |
+| 7 | [MT-062](#mt-062) | Aviso de `$HOME` y raíz de montaje | Falla (D-002) | 2026-12-12. Elegir la carpeta personal por el portal la registra sin aviso. Sin pérdida de datos; el proyecto se quitó y la exportación del portal se revocó. Raíz de montaje no probada (sin memoria USB) |
+| 8 | [MT-064](#mt-064) | Acceso retirado y carpeta recreada | Falla (D-003, D-004) | 2026-12-12. Carpeta recreada y exportación del portal retirada dan el mismo estado: fila de aviso recortada a «Se ret…» y solo «Volver a intentar», que no recupera. La única salida es quitar el proyecto y añadirlo de nuevo, que funciona. Ningún archivo del host cambia |
+| 9 | [MT-069](#mt-069) | Archivos, «Abrir con» y CLI | Pasa, con limitación | 2026-12-12. Doble clic en `good.env` abre Envy (Flatpak); `notes.txt` sigue con el editor de texto; `--version` imprime `Envy 0.1.0` sin ventana. Nativo: un solo diálogo «No se pudieron abrir 2 archivos» y, con un archivo bueno, el diálogo sobre su ventana. Flatpak: `--file-forwarding` rechaza archivos inexistentes antes de iniciar Envy (limitación de `flatpak`, documentada en los README) |
+| 10 | [MT-070](#mt-070) | Privacidad del log y del catálogo | Pasa | 2026-12-12. El log de toda la sesión solo contiene avisos genéricos de GDK sobre tiempos de fotograma: ni el centinela, ni nombres de carpeta, ni rutas, ni la URI `sftp://`, que se rechaza con «Envy solo puede abrir archivos locales». `projects.toml` y `state.toml` del sandbox guardan solo nombres y URI del portal, sin valores |
+
+**Entorno de la ejecución (2026-12-12):** Fedora 44, GNOME en Wayland, Flatpak 1.18.6, runtime `org.gnome.Platform//51`. Ejecutado por el usuario con el Flatpak construido desde el árbol de trabajo de `main` con la corrección de D-001.
+
+**Limitaciones registradas:**
+
+- **Raíz de montaje (MT-062):** no se probó por falta de una memoria USB; se repite al corregir D-002.
+- **`--file-forwarding` con archivos inexistentes (MT-069):** `flatpak` termina con error antes de iniciar Envy, así que el diálogo agrupado de D-53 no se ve en Flatpak desde la terminal. Documentado en los README.
+- **Carpeta recreada frente a acceso retirado (MT-064):** el document portal responde `NotFound` en los dos casos, así que Envy no puede distinguirlos con un mensaje distinto; los dos necesitan la misma acción de recuperación (D-004).
+- **SELinux (MT-065):** la etiqueta no se verifica dentro del sandbox (D-19.7); en el host los archivos guardados quedan con `user_home_t`.
+- **Ruta mostrada:** Envy solo muestra nombres base en Flatpak y en nativo, así que nunca expone la ruta `/run/user/<uid>/doc`; no usa el xattr `user.document-portal.host-path` (necesario para D-002).
+
+**Al terminar:** `scripts/flatpak-manual-setup.sh snapshot > ~/EnvyFlatpakTest-final.txt`, quita el proyecto de Envy y ejecuta `scripts/flatpak-manual-setup.sh clean`. Los archivos `~/EnvyFlatpakTest-*.txt` contienen solo datos falsos y se pueden adjuntar.
+
+**Regla de ENV-T082:** ningún caso puede terminar con pérdida de datos. Un `Falla` que no pierde datos se registra en §5 y se corrige en ENV-T086 o se documenta como limitación con una decisión.
+
 ---
 
 ## 5. Registro de defectos y observaciones
 
 | ID | Caso | Descripción | Gravedad | Estado | Enlace |
 |---|---|---|---|---|---|
-| D-001 | | | | | |
-| D-002 | | | | | |
-| D-003 | | | | | |
+| D-001 | MT-066 | Flatpak: ningún guardado por el portal funciona; aparece «Envy could not safely replace this file». Causa: `/run/user/<uid>/doc` es un enlace del usuario y solo se confiaba en enlaces de root en los ancestros. No hubo pérdida de datos. | Crítica | Corregido y verificado en ENV-T082 (D-12, revisión del 2026-12-12; MT-066, MT-065 y MT-068 guardan por el portal) | ENV-T082 |
+| D-002 | MT-062 | Flatpak: «Añadir proyecto» con la carpeta personal no muestra el aviso de D-19.9, porque la comprobación compara la ruta del portal (`/run/user/<uid>/doc/…`) en lugar de la ruta del host. El xattr `user.document-portal.host-path` sí está disponible dentro del sandbox. | Media | Abierto, para ENV-T086 | ENV-T082 |
+| D-003 | MT-064 | El mensaje de error de una carpeta del Workspace («Se retiró el acceso a la carpeta o la carpeta no existe», y los demás de `add_folder`) se recorta a «Se ret…» o «…» en la barra lateral, aunque se ensanche la ventana; el usuario solo ve «Volver a intentar» sin explicación. Afecta también a la build nativa. | Media | Abierto, para ENV-T086 | ENV-T082 |
+| D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Abierto, para ENV-T086 | ENV-T082 |
 
 Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisión; `Alta` si una acción esencial no se puede completar con teclado o se expone un secreto; `Media` si la interfaz confunde o incumple una decisión sin pérdida; `Baja` si es cosmética.
 
@@ -2916,6 +3161,6 @@ Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisi�
 ## 6. Límites conocidos de esta versión del guion
 
 - La barra lateral del Workspace, la selección de archivos, los estados vacíos y la navegación adaptable aún no existen en la compilación de referencia (ENV-T059 a ENV-T062). Los casos MT-058, MT-059 y MT-060 quedan bloqueados; MT-055 solo cubre la ventana del editor.
-- La integración Flatpak (ENV-T082) aún no tiene bundle. MT-061 a MT-065 son marcadores y no deben ejecutarse con la build nativa.
+- Los casos Flatpak (MT-061 a MT-070) no deben ejecutarse con la build nativa, salvo los pasos marcados como «nativo» en MT-069.
 - La restauración de la última vista (US-01.2) y los diálogos de Workspace dependen de tareas posteriores; se documentan como parciales, no como aprobados.
 - La lista de comprobaciones de permisos y guardado seguro más detallada está en [`SAVE_SAFETY_MATRIX.md`](./SAVE_SAFETY_MATRIX.md); este guion no repite las filas que ya tienen prueba automática.

@@ -108,6 +108,8 @@ alias envy='flatpak run --file-forwarding io.github.oscar503sv.Envy @@'
 
 Con ese alias, termina la orden con `@@`, por ejemplo `envy .env @@`. Al abrir desde GNOME Files o desde el selector de archivos, el portal se usa automáticamente.
 
+`--file-forwarding` solo reenvía archivos que existen: si falta alguno de la lista, `flatpak` termina con un error antes de iniciar Envy, así que el diálogo agrupado de arriba solo aparece con una compilación nativa.
+
 ## Compilar desde el código fuente
 
 Stack:

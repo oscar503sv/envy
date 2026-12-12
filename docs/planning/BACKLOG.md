@@ -2560,7 +2560,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T077, ENV-T061, ENV-T042, ENV-T060 |
 | Bloquea a | ENV-T076, ENV-T083, ENV-T086 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Resultados en docs/testing/MANUAL_TESTS.md; lista de limitaciones |
 
@@ -2579,6 +2579,11 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Heredado de seguridad de ENV-T040 (2026-12-06):** en Flatpak, `GtkFileDialog` puede devolver una ruta del portal (`/run/user/<uid>/doc/...`) con otro dispositivo e inodo que el archivo original abierto por la ruta del host; la comprobación anti-alias de Guardar como («Reemplazar» sobre el propio original) podría no detectarlo. Verificarlo y, si ocurre, resolver la ruta del host o rechazar el reemplazo cuando la identidad venga del portal.
 
 **Heredado de ENV-T043 (2026-12-06):** comprobar en Flatpak qué devuelve el selector del portal al elegir un enlace (probablemente el destino ya resuelto en `/run/user/…/doc/`, lo que encaja con D-41 porque es una elección explícita) y qué carpeta inicial recibe el selector del aviso.
+
+**Heredado de ENV-T082 (2026-12-12), para ENV-T086:** la validación manual del Flatpak (MANUAL_TESTS §4.1) pasa en el flujo completo de TD §12 sin pérdida de datos, tras corregir en la propia tarea el defecto crítico D-001 (ningún guardado por el portal funcionaba porque `/run/user/<uid>/doc` es un enlace del usuario; revisión de D-12 del 2026-12-12). Quedan abiertos tres defectos de gravedad media, sin pérdida de datos:
+- **D-002:** «Añadir proyecto» con la carpeta personal no avisa en Flatpak (D-19.9). Leer el xattr `user.document-portal.host-path`, disponible dentro del sandbox, y comparar esa ruta con `$HOME` y las raíces de montaje; si falta, avisar siempre. Repetir MT-062 con una memoria USB.
+- **D-003:** los mensajes de error de carpeta del Workspace (`add_folder` en `src/ui/workspace_sidebar.rs`) se recortan a «…» en la barra lateral aunque se ensanche la ventana. Mostrar el texto completo (subtítulo con varias líneas o etiqueta que se ajuste) y comprobar con Orca que se anuncia.
+- **D-004:** una carpeta recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no la recupera. Añadir «Elegir carpeta…», que abra el selector del portal y actualice la URI del proyecto conservando nombre, servicios y etiquetas; el portal no permite distinguir los dos casos, así que basta un mensaje. Repetir MT-064.
 
 <a id="env-t083"></a>
 #### ENV-T083 — Redactar README, añadir la licencia y documentar limitaciones
