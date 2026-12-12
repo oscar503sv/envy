@@ -2017,6 +2017,12 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Pruebas:** Prueba manual en los tres modos de contraste; test de persistencia.
 
+**Heredado de ENV-T064 (2026-12-11), para ENV-T063, ENV-T073 y ENV-T082:**
+- **Estructura:** la etiqueta (texto, icono y clase `success`, `accent` o `error`) está en `src/ui/environment_labels.rs` (`EnvironmentBadge`, acción `win.set-environment-label` con `automatic|development|staging|production|other`). Se muestra como sufijo en cada fila de archivo de la barra lateral y como barra bajo la cabecera del editor del Workspace. El submenú «Environment» va en el menú del documento del Workspace. Quick Edit no muestra etiqueta; corregirla exige que el archivo esté en un proyecto.
+- **Persistencia:** `ProjectService::set_environment_label` guarda la corrección bajo la URI canónica del archivo (esquema en minúsculas, sin `localhost`), solo si la carpeta es la raíz o un servicio del proyecto. «Automatic» la borra. Con el catálogo en solo lectura, el submenú pasa a «Environment (Catalog Read-Only)» y las opciones se desactivan.
+- **Accesibilidad (ENV-T073):** el texto del badge es un `GtkLabel` real, pero la fila no lo anuncia como parte de su nombre. Valorar una descripción accesible («Environment: Production»). Falta revisar a mano el contraste en claro, oscuro y alto contraste; la prueba GTK pasa forzando oscuro y alto contraste.
+- **QA (P3, sin corregir):** tras una corrección, el menú y el badge muestran la etiqueta anterior hasta que llega el re-listado (una fracción de segundo). Un `kind` desconocido escrito a mano en el catálogo se conserva, pero se muestra como «Automatic». Quitar un servicio deja sus etiquetas huérfanas en el catálogo (reaparecen si se vuelve a añadir la misma carpeta); quitar el proyecto sí las borra. Un archivo renombrado pierde su etiqueta, porque la clave es la URI exacta.
+
 <a id="env-t065"></a>
 #### ENV-T065 — Implementar la comparación de claves con .env.example e inserción de faltantes
 
