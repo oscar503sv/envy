@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 69 de 88 tareas en `Done`: S01–S10 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054, y en S11 ENV-T058, ENV-T059, ENV-T060, ENV-T061, ENV-T062, ENV-T066 y ENV-T074. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 70 de 88 tareas en `Done`: S01–S11 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2213,15 +2213,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T046, ENV-T047, ENV-T052, ENV-T045 |
 | Bloquea a | ENV-T073 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/application.rs, src/ui/window.rs |
 
 **Descripción.** Todos los atajos de PRD §7.4 registrados como GAction con aceleradores; verificación de conflictos con campos de texto (Ctrl+Z, Ctrl+C) y comportamiento de Esc.
 
 **Criterios de aceptación**
-- [ ] Cada atajo de PRD §7.4 funciona con foco en lista y en campo, según la política D-13.
-- [ ] Ctrl+C en un campo copia la selección del campo, no el documento.
+- [x] Cada atajo de PRD §7.4 funciona con foco en lista y en campo, según la política D-13.
+- [x] Ctrl+C en un campo copia la selección del campo, no el documento.
 
 **Pruebas:** Guion manual de atajos.
 
