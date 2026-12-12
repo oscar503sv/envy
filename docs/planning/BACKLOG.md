@@ -2447,7 +2447,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T033 |
 | Bloquea a | ENV-T081, ENV-T084 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/`APP_ID`.desktop, data/`APP_ID`.metainfo.xml, data/`APP_ID`.gschema.xml (si aplica) |
 
@@ -2471,7 +2471,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | Ninguna |
 | Bloquea a | ENV-T084 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/icons/ |
 
@@ -2497,7 +2497,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T063, ENV-T053 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | po/, src/i18n.rs (o equivalente), build |
 
@@ -2510,6 +2510,12 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Prueba manual con LANGUAGE de prueba; búsqueda de cadenas sin marcar.
 
 **Heredado de ENV-T036 (2026-12-05):** los textos «N lines» (filas multilínea y Raw) y «Variables: N» se construyen concatenando; al migrar a gettext usar `ngettext` y cadenas con marcador para que cada idioma ordene los campos.
+
+**Heredado de ENV-T078, ENV-T079 y ENV-T080 (2026-12-12), para ENV-T081, ENV-T082, ENV-T083 y ENV-T084:** los metadatos están en `data/` (`.desktop`, metainfo, paquete MIME `application/x-dotenv` e iconos). `tests/app_metadata.rs` comprueba que el app ID coincide en todos los archivos y que se cumple D-20. Las traducciones están en `po/` (`envy.pot` y `es.po`); se actualizan con `scripts/update-po.sh` y las comprueban `tests/i18n_catalog.rs` y `tests/i18n_runtime.rs`. El manifiesto genera el `.desktop` y el metainfo traducidos con `msgfmt`; los `.mo` van a la extensión `.Locale` del Flatpak.
+- **ENV-T081:** al exportar, Flatpak reescribe `Exec=envy %U` como `flatpak run … --file-forwarding … @@u %U @@`, así que D-20 se cumple sin tocar el `.desktop`. Falta probar «Abrir con» desde GNOME Files en nativo y en Flatpak. El glob de shared-mime-info no distingue mayúsculas: `.ENV` también se abre como `application/x-dotenv`.
+- **ENV-T082:** al probar a mano, ninguna otra instancia de Envy debe tener el app ID abierto, o GApplication le reenvía los archivos. Usar `dbus-run-session` o cerrar la sesión de Envy del usuario.
+- **ENV-T084:** las tres capturas de `data/screenshots/` son reales y con datos falsos, pero están en tema oscuro y el aspecto es pobre (filas sin estilo de tarjeta). Rehacerlas en una sesión GNOME real, en tema claro y con el tamaño de ventana por defecto, antes de publicar. Sus URLs de `raw.githubusercontent.com` dan 404 hasta que estén en `main`; por eso `flatpak-builder-lint builddir/repo` da `appstream-missing-screenshots` y `appstream-screenshots-not-mirrored-in-ostree`. El icono sigue la rejilla de la HIG con un plato redondeado de margen 4 px, dentro del rango de iconos GNOME reales. El simbólico pierde nitidez a 16 px: valorar simplificarlo. `appstreamcli validate --pedantic` solo avisa de `cid-contains-uppercase-letter`, que es consecuencia de D-07.
+- **ENV-T080 (observaciones de QA, sin acción):** la prueba de cadenas sin marcar no vigila `gtk::StringList::new` (hoy está marcado). «Volver a cargar y descartar» es largo para un botón, pero `AdwAlertDialog` lo ajusta.
 
 <a id="env-t081"></a>
 #### ENV-T081 — Configurar la asociación de archivos y documentar la CLI en Flatpak

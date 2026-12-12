@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51** y **D-52** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20** y **D-21** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -245,7 +245,8 @@ Resultados:
 - **Revisión de seguridad (2026-11-22):** veredicto REVIEW, sin hallazgos críticos ni altos. finish-args aprobables tal cual. F2 (caché del FUSE) se descartó con medición; F1 se midió y da las condiciones 6–7; el resto queda recogido en las condiciones 8–10. Detalle en el §4 del [informe](spikes/ENV-T054-flatpak-portals.md).
 
 <a id="d-20"></a>
-#### D-20 — Asociación de archivos (MIME) y CLI en Flatpak
+#### D-20 — Asociación de archivos (MIME) y CLI en Flatpak — **RESUELTA**
+- **Resolución (2026-12-12, usuario):** tipo MIME propio. GNOME clasifica `.env`, `.env.local` y `prod.env` como `text/plain` (comprobado con shared-mime-info 2.4), así que Envy instala `application/x-dotenv` con los patrones `.env`, `.env.*` y `*.env`, y el `.desktop` declara solo ese tipo. Envy nunca declara `text/plain`. El `.desktop` del Flatpak usa `@@u %U @@` (evidencia de ENV-T054). El flujo CLI en Flatpak se documenta aparte (ENV-T081).
 - **Contexto:** PRD §7.1, TD §9: no reclamar `text/plain` genérico. Puede requerir definir un tipo MIME propio por patrón de nombre o limitarse a "Abrir con".
 - **Recomendación:** decidir con la evidencia de ENV-T054 y validar en ENV-T081; documentar el flujo CLI Flatpak (`flatpak run` con reenvío de archivos) como experiencia separada (PRD US-01).
 - **Evidencia ENV-T054 (2026-11-22):** `flatpak run --file-forwarding <app> @@ <ruta> @@` entrega archivos y carpetas como rutas del document portal, con la ruta del host disponible en el xattr. Una ruta plana sin reenvío falla con `NotFound`. El `.desktop` debe usar `@@u %U @@` ([informe](spikes/ENV-T054-flatpak-portals.md), casos 9–10).
@@ -286,6 +287,7 @@ Resultados:
 
   Motivo: la distribución objetivo es Flatpak (PRD §9), los primeros seis sprints son núcleo puro sin datos instalables, y el spike demuestra que el manifiesto puede compilar con `cargo` directamente. Criterio de reapertura: si ENV-T080 necesita traducir desktop/metainfo, o si se decide soportar instalación nativa, migrar a (b) antes de ENV-T078; coste estimado bajo porque el código Rust no cambia.
 - **Fecha límite:** S07 (ENV-T033), 2027-01-04. Propuesta producida por ENV-T001 en S01.
+- **Confirmación (2026-12-12, usuario):** D-09 no se reabre. El `.desktop` y el metainfo se traducen con `msgfmt --desktop` y `msgfmt --xml` dentro del manifiesto Flatpak; se mantiene Cargo + `build.rs` y no hay instalación nativa.
 
 <a id="d-13"></a>
 #### D-13 — Política única de undo (Ctrl+Z en campos)
@@ -300,7 +302,8 @@ Resultados:
   - **Recarga externa con la sesión limpia:** el historial se conserva hasta que el usuario acepta recargar; al aceptar empieza un historial nuevo sobre la versión externa, porque los comandos anteriores se calcularon sobre otro contenido. Sustituye a la recarga automática actual (nota del QA de ENV-T029) y se implementa con el flujo de conflictos (ENV-T042).
 
 <a id="d-21"></a>
-#### D-21 — Alcance de traducciones e idioma fuente de la UI
+#### D-21 — Alcance de traducciones e idioma fuente de la UI — **RESUELTA**
+- **Resolución (2026-12-12, usuario):** cadenas fuente en inglés y traducción al español completa en v0.1, que también sirve como traducción de prueba de ENV-T080. Se aprueba la dependencia `gettext-rs` con la feature `gettext-system` (libintl de glibc): GTK traduce las plantillas `.ui` con el gettext de C, por lo que hacen falta `bindtextdomain` y `textdomain`.
 - **Contexto:** PRD §11 hito 4 pide "traducciones preparadas"; no dice qué idiomas se entregan.
 - **Recomendación:** cadenas fuente en inglés (convención GNOME), infraestructura gettext preparada; incluir traducción al español solo si hay holgura y se aprueba.
 - **Fecha límite:** S13 (ENV-T080), 2027-02-15.
