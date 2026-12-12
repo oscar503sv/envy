@@ -1931,7 +1931,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T059 |
 | Bloquea a | ENV-T063, ENV-T073 |
 | Sprint propuesto | S11 (2027-02-01 → 2027-02-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | src/ui/workspace.rs, resources/ui/*.ui |
 
@@ -1942,6 +1942,30 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] No hay contenido recortado ni inaccesible por teclado.
 
 **Pruebas:** Prueba manual redimensionando; captura como evidencia.
+
+**Heredado de ENV-T062 (2026-12-11), para ENV-T063, ENV-T072, ENV-T073 y ENV-T082:**
+- **Estructura (D-50):** `WorkspacePage` (`src/ui/workspace_sidebar.rs`) construye dos `AdwNavigationPage`, cada una con su `AdwToolbarView` y su `AdwHeaderBar`:
+  - **Barra lateral:** «Add Project…» (`list-add-symbolic`) y «Refresh».
+  - **Editor:** título del archivo aislado, Guardar (`win.save`, con icono cuando está colapsado) y el mismo `document_menu` que la cabecera de la ventana.
+  - **Punto de colapso:** el `AdwBreakpoint` `max-width: 600sp` se crea en `install_workspace_page` (`src/ui/workspace_view.rs`). La ventana tiene `width-request` 360 y `height-request` 294.
+- **Banner y estado del guardado:** son los mismos widgets (`document_status` en `window.ui`). `place_document_status` los mueve de la barra de la ventana a la del editor cuando el `GtkStack` muestra el Workspace, y los devuelve con la bienvenida. La cabecera de la ventana se oculta en el Workspace. Quien añada otra página al stack debe tenerlo en cuenta.
+- **Navegación:**
+  - Al volver, el foco va a la fila seleccionada; al abrir un archivo, al contenido.
+  - Si se colapsa con «Select a file», «No Environment Files» o un estado de archivo, la barra lateral muestra «View Workspace Details» para llegar a esa página.
+  - Al entrar en el Workspace, el foco va a «Add Project…». Si el botón aún no está mapeado, el foco se pide al mapearse, porque libadwaita 1.5 pierde un `grab_focus` sobre un widget sin mapear.
+- **libadwaita 1.5:**
+  - Al colapsar el split view, GTK imprime `gtk_at_context_set_accessible_role: assertion '!self->realized' failed`. Sale de dentro de libadwaita (`adw_navigation_split_view_set_collapsed`), no se ve con 1.9 y no rompe las pruebas.
+  - Los atajos de volver (Escape, Alt+Left) los instala libadwaita ≥ 1.6. En 1.5 solo está el botón Volver, que se alcanza con Tab. ENV-T072/ENV-T073 pueden añadir `Alt+Left` a mano si hace falta.
+- **Mejoras de QA aplicadas:** el título de Quick Edit también se aísla con `isolated_name`. «View Workspace Details» incluye el estado «Open in Another Window».
+- **Sin probar:**
+  - Escape y Alt+Left reales en un compositor;
+  - el gesto táctil de volver;
+  - texto grande (el colapso en `sp`) y el recorte vertical a 294 px;
+  - RTL;
+  - el aviso de carpeta truncada a 360 px;
+  - el estado «Saving…» al mover paneles a mitad de un guardado;
+  - el foco por Tab en «Try Again» (pendiente también de ENV-T061).
+- **Evidencia:** capturas a 360 × 480 de la barra lateral, el editor tras guardar y la vuelta con el archivo seleccionado (fuera del repositorio, en la copia local del orquestador).
 
 <a id="env-t063"></a>
 #### ENV-T063 — Integrar Workspace de extremo a extremo y corregir defectos
