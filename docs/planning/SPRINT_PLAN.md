@@ -1,7 +1,7 @@
 # Envy v0.1.0 — Plan de sprints
 
 > **Estado:** plan provisional; las fechas son **estimadas**, no compromisos aprobados.  
-> **Progreso real (2026-12-11):** S01–S12 completados entre el 2026-11-20 y el 2026-12-11, muy por delante del calendario estimado (S12 terminaba el 2027-02-12). Las 75 tareas de S01–S12 están en `Done` en Orbit, Linear y [BACKLOG.md](BACKLOG.md). Siguiente: S13. Las fechas de los sprints restantes no se han replanificado; ver §5 (regla de replanificación) y la sección de progreso al final.  
+> **Progreso real (2026-12-12):** S01–S13 completados entre el 2026-11-20 y el 2026-12-12, muy por delante del calendario estimado (S13 terminaba el 2027-02-19). Las 81 tareas de S01–S13 están en `Done` en Orbit, Linear y [BACKLOG.md](BACKLOG.md). Siguiente: S14. Las fechas de los sprints restantes no se han replanificado; ver §5 (regla de replanificación) y la sección de progreso al final.  
 > **Fuente de tareas:** [BACKLOG.md](BACKLOG.md). Hitos en [MILESTONES.md](MILESTONES.md).
 
 ## 1. Supuestos de capacidad
@@ -407,6 +407,7 @@ Las estimaciones de cada tarea ya incluyen sus pruebas unitarias, revisión e in
 | S10 | Completado | 2026-12-07 | CI con pruebas de GTK que nunca pasan en silencio (ENV-T005), catálogo de proyectos sin secretos (D-10), gestión de proyectos y carpetas de servicio, descubrimiento de dotenv (D-29), integración de Quick Edit con D-45 a D-47 y Situaciones A y D automatizadas, guion manual ([MANUAL_TESTS](../testing/MANUAL_TESTS.md)) con piloto de tres casos aprobado y registro de defectos ([QUICK_EDIT_DEFECTS](../testing/QUICK_EDIT_DEFECTS.md)). Hito M3. |
 | S11 | Completado | 2026-12-11 | Barra lateral del Workspace con refresco por monitor, avisos de claves duplicadas, edición de varios archivos en el Workspace con un archivo por ventana (D-48), estados vacíos y restauración de la última vista (D-49), línea base de rendimiento, navegación en ventana estrecha con cabecera por panel (D-50) y atajos de PRD §7.4 como acciones ([SHORTCUTS](../testing/SHORTCUTS.md)). |
 | S12 | Completado | 2026-12-11 | Insignias de entorno con corrección manual, comparación con `.env.example` sin valores, sesiones limpias liberadas y listado de carpetas con plazo (D-51, D-52, [WORKSPACE_DEFECTS](../testing/WORKSPACE_DEFECTS.md)), auditoría de accesibilidad con anuncios seguros para lectores de pantalla ([A11Y_AUDIT](../testing/A11Y_AUDIT.md)) y manifiesto Flatpak con fuentes Cargo offline (D-18). |
+| S13 | Completado | 2026-12-12 | Desktop entry, AppStream y esquema de ajustes, icono y variante simbólica, internacionalización con gettext y traducción al español, asociación de archivos y CLI en Flatpak (D-53, D-54), y validación completa en Flatpak con el usuario ([MANUAL_TESTS](../testing/MANUAL_TESTS.md) §4.1). Se corrigieron el guardado a través del portal de documentos (revisión de D-12), el aviso de carpetas amplias (D-55) y la recuperación de carpetas desaparecidas (D-56). Hito M5 pendiente de S14. |
 
 ## 7. Historial del plan
 

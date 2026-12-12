@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 80 de 88 tareas en `Done`: S01–S12 completos y ENV-T078, ENV-T079, ENV-T080, ENV-T081 y ENV-T082 de S13, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 81 de 88 tareas en `Done`: S01–S13 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2669,14 +2669,14 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T082 |
 | Bloquea a | ENV-T076 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/ y packaging/ |
 
 **Descripción.** Tiempo reservado para corregir defectos de T082 o ajustar permisos/documentación según las decisiones tomadas.
 
 **Criterios de aceptación**
-- [ ] Defectos P0 de Flatpak = 0 o limitación aprobada por el usuario.
+- [x] Defectos P0 de Flatpak = 0 o limitación aprobada por el usuario.
 
 **Pruebas:** Repetición de los casos fallidos de T082.
 
