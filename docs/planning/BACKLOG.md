@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 70 de 88 tareas en `Done`: S01–S11 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 71 de 88 tareas en `Done`: S01–S11 completos y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2391,15 +2391,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T054, ENV-T033 |
 | Bloquea a | ENV-T081, ENV-T082, ENV-T084 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, Security Reviewer |
 | Entregables / archivos | packaging/flatpak/`APP_ID`.json o .yml, cargo-sources.json |
 
 **Descripción.** Manifiesto con runtime GNOME de D-06, extensión rust-stable, fuentes Cargo generadas para build offline y finish-args mínimos según D-19 (sin --filesystem=home silencioso); build y ejecución local.
 
 **Criterios de aceptación**
-- [ ] flatpak-builder construye y la app se ejecuta en el sandbox.
-- [ ] Cada permiso de finish-args está justificado por escrito.
+- [x] flatpak-builder construye y la app se ejecuta en el sandbox.
+- [x] Cada permiso de finish-args está justificado por escrito.
 
 **Pruebas:** Build local; arranque y Quick Edit básico dentro del sandbox.
 
