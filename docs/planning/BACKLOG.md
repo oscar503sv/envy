@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 74 de 88 tareas en `Done`: S01–S11 completos y ENV-T063, ENV-T064, ENV-T065 y ENV-T077 de S12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-11:** 75 de 88 tareas en `Done`: S01–S12 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2278,15 +2278,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T062, ENV-T064, ENV-T065, ENV-T072 |
 | Bloquea a | ENV-T075 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/ y resources/; informe de auditoría en la tarea |
 
 **Descripción.** Orca en los flujos principales, finalización con solo teclado de todas las acciones esenciales, foco visible, nombres y descripciones accesibles en botones de icono y valores ocultos, oscuro y alto contraste, color siempre acompañado de texto. Se corrigen hallazgos dentro del presupuesto y el resto se registra como defectos.
 
 **Criterios de aceptación**
-- [ ] Todas las acciones esenciales se completan con teclado.
-- [ ] Ningún estado o etiqueta depende solo del color.
+- [x] Todas las acciones esenciales se completan con teclado.
+- [x] Ningún estado o etiqueta depende solo del color.
 
 **Pruebas:** Guion manual con Orca; capturas en alto contraste.
 
