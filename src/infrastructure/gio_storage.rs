@@ -286,8 +286,13 @@ fn pin_parent(parent: &Path, uid: u32) -> Result<File, StorageError> {
     Ok(directory)
 }
 
-fn trusted_ancestor_symlink(link_uid: u32, parent_uid: u32, parent_mode: u32) -> bool {
-    link_uid == 0 && parent_uid == 0 && parent_mode & 0o022 == 0
+// Only the directory owner (or a privileged process) can create or swap a link
+// in a directory nobody else can write, so such a link is as trustworthy as the
+// directory. Sticky directories are excluded on purpose because others can add
+// entries there. The Flatpak sandbox relies on this: `/run/user/<uid>/doc` is a
+// link owned by the user that points at the document portal mount.
+fn trusted_ancestor_symlink(link_uid: u32, parent_uid: u32, parent_mode: u32, uid: u32) -> bool {
+    link_uid == parent_uid && (parent_uid == 0 || parent_uid == uid) && parent_mode & 0o022 == 0
 }
 
 fn safe_ancestors(parent: &Path, uid: u32) -> Option<(PathBuf, Metadata)> {
@@ -322,7 +327,7 @@ fn resolve_safe_components(
                 let next = resolved.join(name);
                 let metadata = next.symlink_metadata().ok()?;
                 if metadata.is_symlink() {
-                    if !trusted_ancestor_symlink(metadata.uid(), info.uid(), info.mode()) {
+                    if !trusted_ancestor_symlink(metadata.uid(), info.uid(), info.mode(), uid) {
                         return None;
                     }
                     *links_left = links_left.checked_sub(1)?;
@@ -1002,12 +1007,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ancestor_symlink_requires_root_ownership_and_a_non_writable_parent() {
-        assert!(trusted_ancestor_symlink(0, 0, 0o755));
-        assert!(!trusted_ancestor_symlink(1000, 0, 0o755));
-        assert!(!trusted_ancestor_symlink(0, 1000, 0o755));
-        assert!(!trusted_ancestor_symlink(0, 0, 0o775));
-        assert!(!trusted_ancestor_symlink(0, 0, 0o1777));
+    fn ancestor_symlink_requires_the_parent_owner_and_a_non_writable_parent() {
+        assert!(trusted_ancestor_symlink(0, 0, 0o755, 1000));
+        assert!(trusted_ancestor_symlink(1000, 1000, 0o700, 1000));
+        assert!(trusted_ancestor_symlink(1000, 1000, 0o755, 1000));
+        assert!(!trusted_ancestor_symlink(1000, 0, 0o755, 1000));
+        assert!(!trusted_ancestor_symlink(0, 1000, 0o755, 1000));
+        assert!(!trusted_ancestor_symlink(1001, 1001, 0o700, 1000));
+        assert!(!trusted_ancestor_symlink(1001, 1000, 0o700, 1000));
+        assert!(!trusted_ancestor_symlink(0, 0, 0o775, 1000));
+        assert!(!trusted_ancestor_symlink(0, 0, 0o1777, 1000));
+        assert!(!trusted_ancestor_symlink(1000, 1000, 0o770, 1000));
+        assert!(!trusted_ancestor_symlink(1000, 1000, 0o702, 1000));
+        assert!(!trusted_ancestor_symlink(1000, 1000, 0o1777, 1000));
     }
 
     #[test]

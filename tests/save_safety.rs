@@ -441,6 +441,65 @@ fn ancestor_symlink_loop_refuses_save_and_create_new() {
     check_entries(&root.0, [directory.as_path()]);
 }
 
+#[test]
+fn ancestor_symlink_owned_by_the_user_allows_save_like_the_portal_doc_link() {
+    let root = TempDir::new();
+    let mount = root.0.join("mount");
+    let project = mount.join("project");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&project)
+        .unwrap();
+    let links = root.0.join("links");
+    fs::DirBuilder::new().mode(0o700).create(&links).unwrap();
+    let real_path = project.join(SENTINEL);
+    let mut expected = original().into_bytes();
+    fs::write(&real_path, &expected).unwrap();
+    set_mode(&real_path, 0o600);
+
+    // Relative, absolute (like `/run/user/<uid>/doc`), `..` and chained links.
+    symlink("mount", root.0.join("relative")).unwrap();
+    symlink(&mount, root.0.join("absolute")).unwrap();
+    symlink("../mount", links.join("dotdot")).unwrap();
+    symlink("absolute", root.0.join("chained")).unwrap();
+    for (index, alias) in [
+        root.0.join("relative"),
+        root.0.join("absolute"),
+        links.join("dotdot"),
+        root.0.join("chained"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut session = open(&alias.join("project").join(SENTINEL));
+        expected = edit(&mut session, &format!("LOCAL_{index}"));
+        assert!(session.save().is_ok());
+        assert!(fs::read(&real_path).unwrap() == expected);
+        assert!(fs::metadata(&real_path).unwrap().mode() & 0o7777 == 0o600);
+        assert!(fs::symlink_metadata(alias).unwrap().is_symlink());
+    }
+
+    let refuse = |alias: &Path| {
+        let mut session = open(&alias.join("project").join(SENTINEL));
+        edit(&mut session, "REFUSED");
+        session.save()
+    };
+    // safe_directory accepts a sticky folder, so only the link rule refuses it.
+    set_mode(&links, 0o1777);
+    let sticky = refuse(&links.join("dotdot"));
+    set_mode(&links, 0o700);
+    // Trusting a link must not skip the checks of the folders behind it.
+    set_mode(&mount, 0o777);
+    let unsafe_target = refuse(&root.0.join("absolute"));
+    set_mode(&mount, 0o700);
+    for refused in [sticky, unsafe_target] {
+        assert!(matches!(refused, Err(SessionError::SaveAsRequired { .. })));
+    }
+    assert!(fs::read(&real_path).unwrap() == expected);
+    check_entries(&project, [real_path.as_path()]);
+}
+
 const UMASK_CHILD: &str = "ENVY_T067_UMASK";
 const CRASH_CHILD: &str = "ENVY_T067_CRASH_DIRECTORY";
 const CRASH_BYTES: usize = 8 * 1024 * 1024;

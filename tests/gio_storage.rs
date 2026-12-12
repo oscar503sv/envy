@@ -497,16 +497,22 @@ fn unsafe_directories_and_read_only_files_block_save() {
         assert!(!capabilities.can_preserve_permissions);
     }
     set_mode(&parent, 0o700);
-    assert_eq!(
-        GioStorage.replace_if_unchanged(&resource(&alias.join(SENTINEL)), &base, b"new"),
-        Err(StorageError::PermissionsNotPreserved)
+    // A link the user owns in a folder only the user can write is trusted like
+    // the folder itself, which is how the Flatpak document portal is reached.
+    let aliased = resource(&alias.join(SENTINEL));
+    let base = GioStorage.read(&aliased).unwrap().version;
+    assert!(
+        GioStorage
+            .replace_if_unchanged(&aliased, &base, b"new")
+            .is_ok()
     );
+    assert!(fs::read(&path).unwrap() == b"new");
     set_mode(&path, 0o400);
     assert_eq!(
-        GioStorage.replace_if_unchanged(&destination, &base, b"new"),
+        GioStorage.replace_if_unchanged(&destination, &base, b"newer"),
         Err(StorageError::ReadOnly)
     );
-    assert!(fs::read(path).unwrap() == b"old");
+    assert!(fs::read(path).unwrap() == b"new");
 }
 
 #[test]
