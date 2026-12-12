@@ -2669,7 +2669,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T082 |
 | Bloquea a | ENV-T076 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/ y packaging/ |
 
@@ -2679,6 +2679,12 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Defectos P0 de Flatpak = 0 o limitación aprobada por el usuario.
 
 **Pruebas:** Repetición de los casos fallidos de T082.
+
+**Heredado de ENV-T086 (2026-12-12), para ENV-T076 y ENV-T083:** D-002, D-003 y D-004 están corregidos (D-55 y D-56) y MT-062 y MT-064 pasan en el Flatpak real. Quedan:
+- **Comportamiento conocido (QA, P2):** «Cambiar carpeta…» con un archivo del proyecto abierto deja ese documento apuntando a su URI original. Guardar sigue escribiendo en el archivo que se edita, así que no hay pérdida de datos, pero la fila de la barra lateral deja de aparecer seleccionada. Revisarlo en la regresión del RC.
+- **Raíz de montaje (MT-062):** la regla de rutas típicas solo tiene pruebas unitarias; repetir con una memoria USB en la regresión del RC.
+- **`Gtk-CRITICAL` previo:** `set_accessible_role` sobre widgets ya realizados en `src/ui/add_variable.rs` y `src/ui/workspace.rs` (diálogo de renombrar) emite `gtk_at_context_set_accessible_role: assertion '!self->realized' failed` en la prueba GTK; el rol no se aplica. Fijarlo en el constructor.
+- **Construcción local del Flatpak:** `flatpak-builder --install` no actualiza la extensión `.Locale` si se instaló desde otro origen; MANUAL_TESTS §4.1 incluye el `flatpak install --reinstall` necesario.
 
 <a id="env-t087"></a>
 #### ENV-T087 — Publicar v0.1.0 tras la aprobación go

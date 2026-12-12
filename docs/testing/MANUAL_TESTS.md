@@ -3109,12 +3109,13 @@ flatpak-builder --user --install --force-clean \
   --state-dir="$HOME/.cache/envy-flatpak/state" \
   "$HOME/.cache/envy-flatpak/build" \
   packaging/flatpak/io.github.oscar503sv.Envy.json
+flatpak install --user --reinstall -y envy-origin io.github.oscar503sv.Envy.Locale
 flatpak info io.github.oscar503sv.Envy | grep -E 'Commit|Fecha|Date'
 cargo build --locked            # solo para los pasos «nativo» de MT-069
 scripts/flatpak-manual-setup.sh setup
 ```
 
-Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/EnvyFlatpakTest/demo` en otra prueba, quítalo antes (`Remove Project…`).
+`flatpak-builder --install` no actualiza la extensión de traducciones si ya estaba instalada desde otro origen, así que se reinstala aparte; sin ese paso, las cadenas nuevas salen en inglés. Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/EnvyFlatpakTest/demo` en otra prueba, quítalo antes (`Remove Project…`).
 
 | Orden | Caso | Qué cubre | Resultado | Notas |
 |---|---|---|---|---|
@@ -3124,8 +3125,8 @@ Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/
 | 4 | [MT-067](#mt-067) | Solo lectura | Pasa | 2026-12-12. `.env.production` (0400) se abre en solo lectura y no se puede editar; Guardar como crea la copia en 0600 con el mismo contenido; el original no cambia |
 | 5 | [MT-065](#mt-065) | Enlaces simbólicos y metadatos | Pasa | 2026-12-12. `link.env` se lista como enlace y no se edita; guardar `real.env` conserva 0640, dueño y grupo (el sandbox ve el gid real, no 65534) y el enlace sigue apuntando a `real.env`. Limitación de D-19.7: la etiqueta SELinux no se verifica dentro del sandbox; en el host queda `user_home_t` |
 | 6 | [MT-068](#mt-068) | Guardar como y alias del portal | Pasa | 2026-12-12. Guardar como → archivo nuevo funciona como archivo suelto (exportación de un solo archivo) y dentro de la carpeta del proyecto, en 0600 y sin temporales (resuelve la duda de ENV-T030). Elegir el mismo archivo abierto con «Reemplazar» se rechaza con «Elige otro archivo para Guardar como» aunque el portal lo entregue con otra ruta (resuelve la de ENV-T040). Reemplazar otro archivo existente publica los bytes y cambia la ventana al destino |
-| 7 | [MT-062](#mt-062) | Aviso de `$HOME` y raíz de montaje | Falla (D-002) | 2026-12-12. Elegir la carpeta personal por el portal la registra sin aviso. Sin pérdida de datos; el proyecto se quitó y la exportación del portal se revocó. Raíz de montaje no probada (sin memoria USB) |
-| 8 | [MT-064](#mt-064) | Acceso retirado y carpeta recreada | Falla (D-003, D-004) | 2026-12-12. Carpeta recreada y exportación del portal retirada dan el mismo estado: fila de aviso recortada a «Se ret…» y solo «Volver a intentar», que no recupera. La única salida es quitar el proyecto y añadirlo de nuevo, que funciona. Ningún archivo del host cambia |
+| 7 | [MT-062](#mt-062) | Aviso de `$HOME` y raíz de montaje | Pasa tras ENV-T086 | 2026-12-12, ENV-T082: falla (D-002). Repetido en ENV-T086: la carpeta personal elegida por el portal muestra «¿Añadir esta carpeta?» y Cancelar no registra nada; `demo` se añade sin aviso (D-55). Raíz de montaje no probada por falta de memoria USB; la regla de rutas típicas tiene pruebas unitarias |
+| 8 | [MT-064](#mt-064) | Acceso retirado y carpeta recreada | Pasa tras ENV-T086 | 2026-12-12, ENV-T082: falla (D-003, D-004). Repetido en ENV-T086: carpeta recreada y acceso retirado muestran el mensaje completo con «Elegir carpeta…» debajo, legible a 360 px; el botón y «Cambiar carpeta…» del menú ⋮ recuperan el proyecto con su nombre y muestran «Carpeta cambiada» (D-56). Ningún archivo del host cambia |
 | 9 | [MT-069](#mt-069) | Archivos, «Abrir con» y CLI | Pasa, con limitación | 2026-12-12. Doble clic en `good.env` abre Envy (Flatpak); `notes.txt` sigue con el editor de texto; `--version` imprime `Envy 0.1.0` sin ventana. Nativo: un solo diálogo «No se pudieron abrir 2 archivos» y, con un archivo bueno, el diálogo sobre su ventana. Flatpak: `--file-forwarding` rechaza archivos inexistentes antes de iniciar Envy (limitación de `flatpak`, documentada en los README) |
 | 10 | [MT-070](#mt-070) | Privacidad del log y del catálogo | Pasa | 2026-12-12. El log de toda la sesión solo contiene avisos genéricos de GDK sobre tiempos de fotograma: ni el centinela, ni nombres de carpeta, ni rutas, ni la URI `sftp://`, que se rechaza con «Envy solo puede abrir archivos locales». `projects.toml` y `state.toml` del sandbox guardan solo nombres y URI del portal, sin valores |
 
@@ -3150,9 +3151,9 @@ Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/
 | ID | Caso | Descripción | Gravedad | Estado | Enlace |
 |---|---|---|---|---|---|
 | D-001 | MT-066 | Flatpak: ningún guardado por el portal funciona; aparece «Envy could not safely replace this file». Causa: `/run/user/<uid>/doc` es un enlace del usuario y solo se confiaba en enlaces de root en los ancestros. No hubo pérdida de datos. | Crítica | Corregido y verificado en ENV-T082 (D-12, revisión del 2026-12-12; MT-066, MT-065 y MT-068 guardan por el portal) | ENV-T082 |
-| D-002 | MT-062 | Flatpak: «Añadir proyecto» con la carpeta personal no muestra el aviso de D-19.9, porque la comprobación compara la ruta del portal (`/run/user/<uid>/doc/…`) en lugar de la ruta del host. El xattr `user.document-portal.host-path` sí está disponible dentro del sandbox. | Media | Abierto, para ENV-T086 | ENV-T082 |
-| D-003 | MT-064 | El mensaje de error de una carpeta del Workspace («Se retiró el acceso a la carpeta o la carpeta no existe», y los demás de `add_folder`) se recorta a «Se ret…» o «…» en la barra lateral, aunque se ensanche la ventana; el usuario solo ve «Volver a intentar» sin explicación. Afecta también a la build nativa. | Media | Abierto, para ENV-T086 | ENV-T082 |
-| D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Abierto, para ENV-T086 | ENV-T082 |
+| D-002 | MT-062 | Flatpak: «Añadir proyecto» con la carpeta personal no muestra el aviso de D-19.9, porque la comprobación compara la ruta del portal (`/run/user/<uid>/doc/…`) en lugar de la ruta del host. El xattr `user.document-portal.host-path` sí está disponible dentro del sandbox. | Media | Corregido y verificado en ENV-T086 (D-55) | ENV-T082 |
+| D-003 | MT-064 | El mensaje de error de una carpeta del Workspace («Se retiró el acceso a la carpeta o la carpeta no existe», y los demás de `add_folder`) se recorta a «Se ret…» o «…» en la barra lateral, aunque se ensanche la ventana; el usuario solo ve «Volver a intentar» sin explicación. Afecta también a la build nativa. | Media | Corregido y verificado en ENV-T086 (D-56: mensaje a todo el ancho y botón debajo) | ENV-T082 |
+| D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Corregido y verificado en ENV-T086 (D-56) | ENV-T082 |
 
 Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisión; `Alta` si una acción esencial no se puede completar con teclado o se expone un secreto; `Media` si la interfaz confunde o incumple una decisión sin pérdida; `Baja` si es cosmética.
 
