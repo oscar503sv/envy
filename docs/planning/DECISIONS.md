@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20** y **D-21** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20**, **D-21**, **D-53** y **D-54** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21, D-53, D-54 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -446,6 +446,14 @@ Resultados:
 #### D-52 — Listado del Workspace por carpeta con plazo — **RESUELTA**
 - **Contexto:** ENV-T063, heredado de ENV-T059. Todo el catálogo se lista en un único `spawn_blocking`, así que una carpeta en un montaje colgado (NFS, FUSE) deja la barra lateral entera en «Loading…».
 - **Resolución (2026-12-11, usuario):** cada carpeta (raíz y servicios) se lista por separado, con un plazo. Las que terminan se pintan en cuanto llegan; la que no responde a tiempo muestra un aviso recuperable con «Try Again», sin bloquear al resto.
+
+#### D-53 — Varios fallos al abrir archivos desde la CLI — **RESUELTA**
+- **Contexto:** ENV-T081, heredado de QA de ENV-T034. Con `envy a.env b.env`, cada archivo que falla abre su propio diálogo, todos iguales, y ninguno dice cuál falló porque el mensaje no puede llevar nombres ni rutas (PRD §8.2).
+- **Resolución (2026-12-12, usuario):** los fallos de una misma apertura se agrupan en un único diálogo. El título lleva el recuento con plural (`ngettext`) y el cuerpo enumera cada motivo distinto una sola vez. No se muestran nombres ni rutas. Un único fallo conserva el diálogo actual.
+
+#### D-54 — Opción `--version` — **RESUELTA**
+- **Contexto:** ENV-T081, heredado de QA de ENV-T034. TD §9 solo pide `--help`, y `envy --version` hoy no se reconoce.
+- **Resolución (2026-12-12, usuario):** se añade `--version`. Imprime «Envy» y la versión de `Cargo.toml` en la salida estándar y termina con código 0, sin abrir ventanas ni contactar con una instancia en marcha.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 

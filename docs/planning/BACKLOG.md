@@ -2529,7 +2529,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T077, ENV-T034, ENV-T078 |
 | Bloquea a | ENV-T083 |
 | Sprint propuesto | S13 (2027-02-15 → 2027-02-19) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | data/*.desktop, data/mime (si aplica), README (sección CLI) |
 
@@ -2542,6 +2542,11 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Prueba manual en GNOME Files.
 
 **Heredado de QA de ENV-T034 (2026-12-05):** `envy a.env b.env` con varios fallos muestra un diálogo idéntico por archivo sin decir cuál falló (el mensaje no lleva ruta, por PRD §8.2). Valorar agruparlos en un solo diálogo con recuento o incluir solo el nombre base, que ya aparece en el título de la ventana. `--version` no está registrado (TD §9 solo pide `--help`); decidir si se documenta o se añade.
+
+**Heredado de ENV-T081 (2026-12-12), para ENV-T082 y ENV-T084:** D-53 agrupa en un solo diálogo los fallos de una misma apertura desde la CLI (`cli::open_error_summary`, con pruebas unitarias). D-54 añade `--version`, que responde en `handle-local-options` sin pantalla ni D-Bus (`tests/cli_version.rs`, con plazo de 10 s). La sección «Command line» de los README documenta la CLI, `--file-forwarding` y un alias para Flatpak. La asociación MIME se verificó en un Fedora 44 limpio: `.env`, `.env.*`, `*.env` y `.ENV` → `application/x-dotenv` → Envy; `.envrc`, `.txt` y `environment` siguen en `text/plain`, que no tiene a Envy como predeterminado; `gio open` lanza `envy` con la ruta. El Flatpak instalado exporta el `.desktop` con `--file-forwarding` y queda como predeterminado de `application/x-dotenv`.
+- **ENV-T082:** probar a mano en una sesión GNOME real: doble clic en un `.env` desde Archivos (nativo y Flatpak), «Abrir con» en un `.txt` (Envy no debe ser el predeterminado), y `envy falta1.env falta2.env` y `envy bueno.env falta.env` (un solo diálogo, sobre la ventana correcta). El flujo agrupado solo tiene pruebas de la función pura; la integración con `connect_open` necesita GTK.
+- **ENV-T084:** las capturas de `data/screenshots/` se rehicieron el 2026-12-12 en tema claro (más una oscura y una en español para el README en español) con un proyecto inventado. Si cambia la interfaz antes de publicar, repetirlas con el mismo proyecto.
+- **Observación de QA (sin acción):** el singular de «Could Not Open {count} File» no se muestra en español porque un único fallo usa «Could Not Open File», pero se conserva para idiomas con otras reglas de plural.
 
 <a id="env-t082"></a>
 #### ENV-T082 — Validar el flujo completo en Flatpak y la matriz de permisos bajo portal
