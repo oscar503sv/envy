@@ -2278,7 +2278,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T062, ENV-T064, ENV-T065, ENV-T072 |
 | Bloquea a | ENV-T075 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/ y resources/; informe de auditoría en la tarea |
 
@@ -2291,6 +2291,11 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 **Pruebas:** Guion manual con Orca; capturas en alto contraste.
 
 **Heredado de QA de ENV-T041 (2026-12-06):** los cambios de estado del documento no se anuncian al lector de pantalla; valorar `gtk::Accessible::announce` (GTK ≥ 4.14) cuando el estado cambie con el foco en la lista.
+
+**Heredado de ENV-T073 (2026-12-11), para ENV-T075, ENV-T080, ENV-T083 y ENV-T084:** el informe está en `docs/testing/A11Y_AUDIT.md` (A11Y-01 a A11Y-10). Los anuncios para lectores de pantalla pasan todos por `Window::announce_status`. Ese método omite el anuncio sin contexto de accesibilidad (`GTK_A11Y=none`) o con el contexto de pruebas de GTK, porque GTK 4.14–4.22 llama sin comprobar a un método que ese contexto no implementa (segfault).
+- **ENV-T075:** pasar el guion de Orca, teclado físico y alto contraste de A11Y-08, incluidas las prioridades de los anuncios y el selector nativo. Añadir una prueba de humo que lance el binario con `GTK_A11Y=none` sobre un archivo de solo lectura; dentro del proceso de pruebas no se puede, porque GTK lee la variable una sola vez. Revisar con capturas la fila de entrada de Quick Edit, que ahora va dentro de un `GtkListBox` con `boxed-list`. `check_quit_guard` ya no comprueba qué ventana activa `request_quit`, porque el compositor puede rechazar la activación; el `present()` de `close_guard.rs` queda sin prueba automática. La descripción que se fija en `EditorRow` no llega por AT-SPI (rol genérico); la que llega es la del `GtkListItem` y la del campo de texto. Valorar asignar un rol a la fila o quitar la descripción redundante.
+- **ENV-T080:** `ngettext` en `src/i18n.rs` es un stub con la regla inglesa. Sustituirlo por las formas plurales de gettext. Pasar a `ngettext` las ramas manuales de singular y plural de `paste_dialog.rs` («Line/Lines {lines} cannot be read»).
+- **ENV-T083 y ENV-T084:** el mínimo pasa a GTK ≥ 4.14 (feature `v4_14` para `announce`; libadwaita 1.5 ya lo exigía). Documentarlo en el README y en la información de compilación.
 
 <a id="env-t074"></a>
 #### ENV-T074 — Medir la línea base de rendimiento y la métrica principal
