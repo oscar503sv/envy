@@ -64,19 +64,23 @@ struct AddVariableForm {
 
 impl AddVariableForm {
     fn new(session: &Rc<RefCell<DocumentSession>>) -> Self {
-        let key_label = field_label(gettext("_Key"));
+        let key_label = field_label(&gettext("_Key"));
         let key_entry = entry(KEY_ENTRY);
-        let value_label = field_label(gettext("_Value"));
+        let value_label = field_label(&gettext("_Value"));
         let value_entry = entry(VALUE_ENTRY);
         value_entry.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
         let error_label = feedback(
             ERROR_LABEL,
             "error",
-            gettext(
+            &gettext(
                 "The key must start with a letter or underscore and use only letters, digits and underscores.",
             ),
         );
-        let warning_label = feedback(WARNING_LABEL, "warning", gettext("This key already exists"));
+        let warning_label = feedback(
+            WARNING_LABEL,
+            "warning",
+            &gettext("This key already exists"),
+        );
 
         key_label.set_mnemonic_widget(Some(&key_entry));
         value_label.set_mnemonic_widget(Some(&value_entry));
@@ -103,8 +107,8 @@ impl AddVariableForm {
         content.append(&value_label);
         content.append(&value_entry);
 
-        let dialog = adw::AlertDialog::new(Some(gettext("Add Variable")), None);
-        dialog.add_responses(&[("cancel", gettext("Cancel")), ("add", gettext("Add"))]);
+        let dialog = adw::AlertDialog::new(Some(&gettext("Add Variable")), None);
+        dialog.add_responses(&[("cancel", &gettext("Cancel")), ("add", &gettext("Add"))]);
         dialog.set_default_response(Some("add"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
@@ -246,18 +250,18 @@ impl EditorView {
 
     fn add_error_toast(&self, error: SessionError) {
         match error {
-            SessionError::Edit(EditError::UnclosedQuote) => self.edit_toast(gettext(
+            SessionError::Edit(EditError::UnclosedQuote) => self.edit_toast(&gettext(
                 "A variable cannot be added after an unclosed quote",
             )),
             SessionError::Edit(EditError::InvalidKey) => {
-                self.edit_toast(gettext("The key is not valid"))
+                self.edit_toast(&gettext("The key is not valid"))
             }
-            SessionError::Edit(EditError::Unrepresentable) => self.edit_toast(gettext(
+            SessionError::Edit(EditError::Unrepresentable) => self.edit_toast(&gettext(
                 "This value contains a character that cannot be saved",
             )),
-            SessionError::Saving => self.edit_toast(gettext("Wait for the save to finish")),
-            SessionError::Protected => self.edit_toast(gettext("This file is read-only")),
-            _ => self.edit_toast(gettext("The variable could not be added")),
+            SessionError::Saving => self.edit_toast(&gettext("Wait for the save to finish")),
+            SessionError::Protected => self.edit_toast(&gettext("This file is read-only")),
+            _ => self.edit_toast(&gettext("The variable could not be added")),
         }
     }
 }

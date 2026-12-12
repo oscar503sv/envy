@@ -42,7 +42,7 @@ pub(crate) async fn probe_identity(resource: &ResourceRef) -> Result<(u64, u64),
     .unwrap_or(Err(ErrorKind::Other))
 }
 
-pub(crate) fn open_error_message(error: SessionError) -> &'static str {
+pub(crate) fn open_error_message(error: SessionError) -> String {
     match error {
         SessionError::Storage(StorageError::NotFound) => gettext("The file could not be found."),
         SessionError::Storage(
@@ -71,7 +71,7 @@ pub(crate) fn open_error_message(error: SessionError) -> &'static str {
     }
 }
 
-pub(crate) fn save_error_message(error: SessionError) -> &'static str {
+pub(crate) fn save_error_message(error: SessionError) -> String {
     match error {
         SessionError::Storage(StorageError::NotFound) => gettext("The file could not be found."),
         SessionError::Storage(StorageError::ReadOnly) => {

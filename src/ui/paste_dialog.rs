@@ -19,7 +19,7 @@ use envy::{
 use gtk::{gdk, gio, glib};
 
 use super::Window;
-use crate::i18n::gettext;
+use crate::i18n::{gettext, ngettext};
 
 const ACTION: &str = "paste-variables";
 const MAX_PREVIEW_ROWS: usize = 200;
@@ -40,7 +40,7 @@ enum ClipboardError {
 }
 
 impl ClipboardError {
-    fn message(self) -> &'static str {
+    fn message(self) -> String {
         match self {
             Self::Empty => gettext("The clipboard is empty"),
             Self::NonText => gettext("The clipboard does not contain text"),
@@ -130,16 +130,16 @@ impl PreviewRow {
         row.append(&key);
         let mut tags = vec![gettext("Line {line}").replace("{line}", &self.line.to_string())];
         tags.push(if self.occurrences.is_empty() {
-            gettext("New").to_owned()
+            gettext("New")
         } else {
             gettext("Existing key ({count})")
                 .replace("{count}", &self.occurrences.len().to_string())
         });
         if self.is_repeated {
-            tags.push(gettext("Repeated in paste").to_owned());
+            tags.push(gettext("Repeated in paste"));
         }
         row.append(&label(&tags.join(" · ")));
-        let value = label(gettext("Hidden value"));
+        let value = label(&gettext("Hidden value"));
         value.set_ellipsize(gtk::pango::EllipsizeMode::End);
         value.set_wrap(false);
         row.append(&value);
@@ -298,7 +298,7 @@ struct DecisionOptions {
 }
 
 fn decision_options(occurrences: &[NodeId], lines: &HashMap<NodeId, usize>) -> DecisionOptions {
-    let labels = gtk::StringList::new(&[gettext("Choose…"), gettext("Add as new")]);
+    let labels = gtk::StringList::new(&[&gettext("Choose…"), &gettext("Add as new")]);
     let mut targets = Vec::new();
     for (index, id) in occurrences.iter().take(MAX_REPLACE_TARGETS).enumerate() {
         if let Some(line) = lines.get(id) {
@@ -372,13 +372,13 @@ impl Preview {
     }
 
     fn dialog(self) -> (adw::AlertDialog, Rc<RefCell<PasteChoices>>) {
-        let dialog = adw::AlertDialog::new(Some(gettext("Paste Variables")), None);
-        dialog.add_responses(&[("cancel", gettext("Cancel")), ("apply", gettext("Apply"))]);
+        let dialog = adw::AlertDialog::new(Some(&gettext("Paste Variables")), None);
+        dialog.add_responses(&[("cancel", &gettext("Cancel")), ("apply", &gettext("Apply"))]);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        let conflict = label(gettext("Two pasted variables replace the same line"));
+        let conflict = label(&gettext("Two pasted variables replace the same line"));
         conflict.set_widget_name("envy-paste-replacement-conflict");
         let controls = Rc::new(ChoiceControls {
             choices: Rc::default(),
@@ -404,16 +404,17 @@ impl Preview {
             if self.invalid > self.invalid_sample.len() {
                 lines.push_str(", …");
             }
-            let warning = if self.invalid == 1 {
-                gettext("Line {lines} cannot be read")
-            } else {
-                gettext("Lines {lines} cannot be read")
-            };
+            let warning = ngettext(
+                // Translators: {lines} is a list of line numbers.
+                "Line {lines} cannot be read",
+                "Lines {lines} cannot be read",
+                self.invalid,
+            );
             content.append(&label(&warning.replace("{lines}", &lines)));
             let partial = gtk::CheckButton::new();
             let confirmation = gettext("Insert only the valid assignments");
-            partial.set_child(Some(&label(confirmation)));
-            partial.update_property(&[gtk::accessible::Property::Label(confirmation)]);
+            partial.set_child(Some(&label(&confirmation)));
+            partial.update_property(&[gtk::accessible::Property::Label(&confirmation)]);
             partial.set_widget_name("envy-paste-confirm-partial");
             let controls = Rc::clone(&controls);
             partial.connect_toggled(move |partial| {
@@ -423,18 +424,18 @@ impl Preview {
             content.append(&partial);
         }
         if self.has_hidden_choices {
-            content.append(&label(gettext(
+            content.append(&label(&gettext(
                 "Paste fewer variables to choose how to handle existing keys",
             )));
         }
         if self.rows.is_empty() {
-            content.append(&label(gettext("There are no assignments to paste")));
+            content.append(&label(&gettext("There are no assignments to paste")));
         }
         content.append(&controls.conflict);
 
         if !self.rows.is_empty() {
             let show = adw::SwitchRow::new();
-            show.set_title(gettext("Show values"));
+            show.set_title(&gettext("Show values"));
             show.set_widget_name("envy-paste-show-values");
             let group = adw::PreferencesGroup::new();
             group.add(&show);
@@ -465,12 +466,13 @@ impl Preview {
                         .replace("{count}", &more.to_string()),
                 ));
             }
+            let hidden = gettext("Hidden value");
             show.connect_active_notify(move |show| {
                 for (label, value) in &values {
                     label.set_label(if show.is_active() {
                         value.expose()
                     } else {
-                        gettext("Hidden value")
+                        &hidden
                     });
                 }
             });
@@ -483,7 +485,7 @@ impl Preview {
                 .focusable(true)
                 .child(&list)
                 .build();
-            scroll.update_property(&[gtk::accessible::Property::Label(gettext(
+            scroll.update_property(&[gtk::accessible::Property::Label(&gettext(
                 "Pasted assignments",
             ))]);
             content.append(&scroll);
@@ -579,7 +581,7 @@ impl Window {
         // Rebuilding the rows after Apply would drop an open draft silently (D-42).
         let editor = self.imp().editor.borrow().clone();
         if !editor.is_none_or(|editor| editor.confirm_open_drafts()) {
-            self.toast(gettext("Finish editing the value before pasting."));
+            self.toast(&gettext("Finish editing the value before pasting."));
             return;
         }
         self.set_paste_pending(true);
@@ -603,7 +605,7 @@ impl Window {
                 Ok(text) => text,
                 Err(error) => {
                     current.set_paste_pending(false);
-                    current.toast(error.message());
+                    current.toast(&error.message());
                     return;
                 }
             };
@@ -622,13 +624,13 @@ impl Window {
                 return;
             }
             if session.borrow().revision() != revision {
-                current.toast(gettext(
+                current.toast(&gettext(
                     "The document changed. Paste again to refresh the preview.",
                 ));
                 return;
             }
             let Ok((Some(preview), text)) = preview else {
-                current.toast(gettext("The paste preview could not be created"));
+                current.toast(&gettext("The paste preview could not be created"));
                 return;
             };
             let (dialog, choices) = preview.dialog();
@@ -693,11 +695,11 @@ impl Window {
                 .and_then(Result::ok)
                 .and_then(|paste| session.borrow_mut().apply_paste(paste).ok());
             let Some(commands) = commands else {
-                window.toast(gettext("The variables could not be pasted"));
+                window.toast(&gettext("The variables could not be pasted"));
                 return;
             };
             let Some(EditCommand::Batch(commands)) = commands else {
-                window.toast(gettext("No variables changed"));
+                window.toast(&gettext("No variables changed"));
                 return;
             };
             let mut added = 0;
@@ -730,11 +732,11 @@ impl Window {
             return false;
         }
         if !self.current_paste_session(session) {
-            self.toast(gettext("This file can no longer be edited"));
+            self.toast(&gettext("This file can no longer be edited"));
             return false;
         }
         if session.borrow().revision() != revision {
-            self.toast(gettext(
+            self.toast(&gettext(
                 "The document changed. Paste again to refresh the preview.",
             ));
             return false;

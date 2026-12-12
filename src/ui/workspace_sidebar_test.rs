@@ -67,7 +67,7 @@ pub(super) fn check_workspace_sidebar() {
     assert!(service_row.title() == format!("\u{2068}{name}\u{fffd}\u{2069}"));
     assert!(file_row.title() == format!("\u{2068}.env.<{SENTINEL}&>\u{fffd}\u{2069}"));
     assert!(row_at(1).title() == "\u{2068}.env\u{2069}");
-    assert!(row_at(2).subtitle().as_deref() == Some(gettext("Symbolic link")));
+    assert!(row_at(2).subtitle().as_deref() == Some(&gettext("Symbolic link")));
     super::a11y_test_support::check_description(
         row_at(2).upcast_ref::<gtk::Widget>(),
         "Environment: Other. Symbolic link",
@@ -107,7 +107,7 @@ pub(super) fn check_workspace_sidebar() {
     // re-listing: the notice is re-created with its own Try Again button.
     let try_again = || {
         find_widget::<gtk::Button>(&row_at(6), |button| {
-            button.label().as_deref() == Some(gettext("Try Again"))
+            button.label().as_deref() == Some(&gettext("Try Again"))
         })
         .expect("try again button")
     };
@@ -142,7 +142,7 @@ pub(super) fn check_workspace_sidebar() {
 
     edit(&mut session.borrow_mut());
     editor.refresh_status();
-    assert!(file_row.subtitle().as_deref() == Some(gettext("Modified")));
+    assert!(file_row.subtitle().as_deref() == Some(&gettext("Modified")));
     super::a11y_test_support::check_description(
         file_row.upcast_ref::<gtk::Widget>(),
         "Environment: Other. Modified",
@@ -153,7 +153,7 @@ pub(super) fn check_workspace_sidebar() {
     assert!(file_row.subtitle().as_deref() == Some(""));
     edit(&mut session.borrow_mut());
     editor.refresh_status();
-    assert!(file_row.subtitle().as_deref() == Some(gettext("Modified")));
+    assert!(file_row.subtitle().as_deref() == Some(&gettext("Modified")));
 
     let row_titled = |title: &str| {
         let mut index = 0;
@@ -194,7 +194,7 @@ pub(super) fn check_workspace_sidebar() {
     assert!(session.borrow().is_dirty());
     let file_title = format!("\u{2068}.env.<{SENTINEL}&>\u{fffd}\u{2069}");
     let file_row = row_titled(&file_title).expect("file row after refresh");
-    assert!(file_row.subtitle().as_deref() == Some(gettext("Modified")));
+    assert!(file_row.subtitle().as_deref() == Some(&gettext("Modified")));
 
     let link = root.join(".env.link");
     let link_row = row_titled("\u{2068}.env.link\u{2069}").expect("symlink row");

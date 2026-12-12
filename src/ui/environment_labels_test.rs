@@ -52,10 +52,10 @@ pub(crate) fn check_environment_labels() {
         (page.list(), page.editor_toolbar.clone(), page.split.clone())
     };
     let row = || list.row_at_index(1).expect("file row");
-    assert!(has_visible_label(&row(), gettext("Production")));
+    assert!(has_visible_label(&row(), &gettext("Production")));
     super::a11y_test_support::check_description(&row(), "Environment: Production");
     assert!(WidgetExt::activate(&row()));
-    drain_until(|| split.shows_content() && has_visible_label(&toolbar, gettext("Production")));
+    drain_until(|| split.shows_content() && has_visible_label(&toolbar, &gettext("Production")));
     assert!((340..=360).contains(&window.width()));
 
     let header = find_widget::<adw::HeaderBar>(&toolbar, |_| true).expect("editor header");
@@ -64,12 +64,12 @@ pub(crate) fn check_environment_labels() {
         .menu_model()
         .and_then(|model| model.item_link(1, gio::MENU_LINK_SECTION))
         .expect("environment section");
-    let submenu_title = |title| {
+    let submenu_title = |title: &str| {
         environment_section
             .item_attribute_value(0, gio::MENU_ATTRIBUTE_LABEL, None)
             .is_some_and(|value| value.str() == Some(title))
     };
-    assert!(submenu_title(gettext("Environment")));
+    assert!(submenu_title(&gettext("Environment")));
     let choices = environment_section
         .item_link(0, gio::MENU_LINK_SUBMENU)
         .expect("choices");
@@ -97,8 +97,8 @@ pub(crate) fn check_environment_labels() {
     };
     assert!(state_is("automatic") && action.is_enabled());
     action.activate(Some(&"staging".to_variant()));
-    drain_until(|| state_is("staging") && has_visible_label(&toolbar, gettext("Staging")));
-    assert!(has_visible_label(&row(), gettext("Staging")));
+    drain_until(|| state_is("staging") && has_visible_label(&toolbar, &gettext("Staging")));
+    assert!(has_visible_label(&row(), &gettext("Staging")));
     let reopened = TomlProjectStore::with_path(&config)
         .load()
         .expect("reload catalog");
@@ -115,19 +115,19 @@ pub(crate) fn check_environment_labels() {
     // queued: only the first click may land in the catalog.
     action.activate(Some(&"production".to_variant()));
     action.activate(Some(&"other".to_variant()));
-    drain_until(|| state_is("production") && has_visible_label(&toolbar, gettext("Production")));
-    assert!(has_visible_label(&row(), gettext("Production")));
+    drain_until(|| state_is("production") && has_visible_label(&toolbar, &gettext("Production")));
+    assert!(has_visible_label(&row(), &gettext("Production")));
 
     action.activate(Some(&"automatic".to_variant()));
-    drain_until(|| state_is("automatic") && has_visible_label(&toolbar, gettext("Production")));
-    assert!(has_visible_label(&row(), gettext("Production")));
+    drain_until(|| state_is("automatic") && has_visible_label(&toolbar, &gettext("Production")));
+    assert!(has_visible_label(&row(), &gettext("Production")));
 
     assert!(fs::write(&config, SENTINEL).is_ok());
     action.activate(Some(&"staging".to_variant()));
     drain_until(|| !window.imp().is_setting_environment.get());
     assert!(!action.is_enabled() && state_is("automatic"));
-    assert!(submenu_title(gettext("Environment (Catalog Read-Only)")));
-    assert!(has_visible_label(&toolbar, gettext("Production")));
+    assert!(submenu_title(&gettext("Environment (Catalog Read-Only)")));
+    assert!(has_visible_label(&toolbar, &gettext("Production")));
     assert!(fs::read(&config).is_ok_and(|bytes| bytes == SENTINEL.as_bytes()));
     window.destroy();
 }

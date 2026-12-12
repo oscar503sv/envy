@@ -141,7 +141,7 @@ pub(crate) async fn open_registered(
 }
 
 pub(crate) fn new() -> adw::Application {
-    glib::set_application_name(gettext("Envy"));
+    glib::set_application_name(&gettext("Envy"));
     new_with_stores(
         Arc::new(TomlProjectStore::new()),
         Some(Arc::new(TomlStateStore::new())),
@@ -160,6 +160,10 @@ pub(crate) fn new_with_stores(
     let workspace = Arc::new(ProjectService::new(store));
     let state = state.map(|store| Rc::new(WorkspaceStateWriter::new(store)));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
+    app.set_option_context_parameter_string(Some(&gettext("[FILE…]")));
+    app.set_option_context_summary(Some(&gettext("Edit .env files.")));
+    // GTK is only initialized once the application starts up.
+    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
 
     let close_state = state.clone();
     app.connect_window_removed(move |app, _| {
@@ -371,10 +375,10 @@ fn workspace_window(app: &adw::Application, workspace: &Arc<ProjectService>) -> 
 
 fn show_open_error(window: &gtk::Window, error: envy::services::document_service::SessionError) {
     let dialog = adw::AlertDialog::new(
-        Some(gettext("Could Not Open File")),
-        Some(cli::open_error_message(error)),
+        Some(&gettext("Could Not Open File")),
+        Some(&cli::open_error_message(error)),
     );
-    dialog.add_response("close", gettext("Close"));
+    dialog.add_response("close", &gettext("Close"));
     dialog.set_default_response(Some("close"));
     dialog.set_close_response("close");
     dialog.present(Some(window));

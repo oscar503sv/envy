@@ -133,7 +133,7 @@ impl ExampleComparison {
         clear(&self.body);
         match self.availability.get() {
             Availability::Loading => {
-                self.add_status(gettext("Reading .env.example…"));
+                self.add_status(&gettext("Reading .env.example…"));
             }
             Availability::Ready => self.rebuild_sections(window),
             Availability::Missing => {
@@ -142,17 +142,17 @@ impl ExampleComparison {
                 } else {
                     gettext("There is no .env.example file in this folder.")
                 };
-                self.add_status(text);
+                self.add_status(&text);
             }
-            Availability::Unreadable(error) => self.add_status(error_message(error)),
-            Availability::PortalChooseFolder => self.add_status(gettext(
+            Availability::Unreadable(error) => self.add_status(&error_message(error)),
+            Availability::PortalChooseFolder => self.add_status(&gettext(
                 "Envy cannot access this file's folder inside Flatpak. Choose the folder that contains this file to compare with its .env.example.",
             )),
-            Availability::PortalFolderMismatch => self.add_status(gettext(
+            Availability::PortalFolderMismatch => self.add_status(&gettext(
                 "The chosen folder does not contain this file. Choose the folder that contains it.",
             )),
             Availability::NotLocal => {
-                self.add_status(gettext("Comparison is available for local files only."));
+                self.add_status(&gettext("Comparison is available for local files only."));
             }
         }
         if self.needs_folder_choice() {
@@ -172,13 +172,13 @@ impl ExampleComparison {
             return;
         };
         let Some(session) = window.session() else {
-            self.add_status(gettext("No document is open."));
+            self.add_status(&gettext("No document is open."));
             return;
         };
         let (comparison, can_add) = {
             let session = session.borrow();
             let Some(document) = session.document() else {
-                self.add_status(gettext("This file cannot be compared."));
+                self.add_status(&gettext("This file cannot be compared."));
                 return;
             };
             let can_add =
@@ -187,17 +187,17 @@ impl ExampleComparison {
         };
         self.last_comparison.replace(comparison.clone());
 
-        self.add_status(gettext(
+        self.add_status(&gettext(
             "Keys only. Values from either file are never shown.",
         ));
-        self.add_section(window, gettext("Missing"), &comparison.missing, can_add);
+        self.add_section(window, &gettext("Missing"), &comparison.missing, can_add);
         self.add_section(
             window,
-            gettext("Only in current file"),
+            &gettext("Only in current file"),
             &comparison.only_in_current,
             false,
         );
-        self.add_section(window, gettext("In both"), &comparison.in_both, false);
+        self.add_section(window, &gettext("In both"), &comparison.in_both, false);
     }
 
     fn add_status(&self, text: &str) {
@@ -216,7 +216,7 @@ impl ExampleComparison {
         self.body.append(&heading);
 
         if entries.is_empty() {
-            let none = gtk::Label::new(Some(gettext("None")));
+            let none = gtk::Label::new(Some(&gettext("None")));
             none.set_xalign(0.0);
             none.add_css_class("dim-label");
             self.body.append(&none);
@@ -235,9 +235,9 @@ impl ExampleComparison {
                 row.set_activatable(true);
                 row.add_suffix(&gtk::Image::from_icon_name("list-add-symbolic"));
                 let action = gettext("Add this key with an empty value");
-                row.set_tooltip_text(Some(action));
+                row.set_tooltip_text(Some(&action));
                 row.upcast_ref::<gtk::Widget>()
-                    .update_property(&[gtk::accessible::Property::Description(action)]);
+                    .update_property(&[gtk::accessible::Property::Description(&action)]);
                 let key = entry.key.expose().clone();
                 let weak = window.downgrade();
                 row.connect_activated(move |_| {
@@ -263,7 +263,7 @@ impl ExampleComparison {
     }
 
     fn choose_folder_button(&self, window: &Window) -> gtk::Button {
-        let button = gtk::Button::with_label(gettext("Choose Folder…"));
+        let button = gtk::Button::with_label(&gettext("Choose Folder…"));
         button.add_css_class("pill");
         let weak = window.downgrade();
         button.connect_clicked(move |_| {
@@ -487,11 +487,11 @@ impl Window {
             gettext("Add {key} with an empty value?").replace("{key}", &isolated_key(&key));
         let dialog = adw::AlertDialog::new(
             Some(&heading),
-            Some(gettext(
+            Some(&gettext(
                 "The key is added to the document without saving. Undo restores the previous file.",
             )),
         );
-        dialog.add_responses(&[("cancel", gettext("Cancel")), ("add", gettext("Add"))]);
+        dialog.add_responses(&[("cancel", &gettext("Cancel")), ("add", &gettext("Add"))]);
         dialog.set_default_response(Some("add"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
@@ -524,7 +524,7 @@ impl Window {
             session.resource().uri() == target.0 && session.revision() == target.1
         });
         if !is_current {
-            self.toast(gettext(
+            self.toast(&gettext(
                 "The document changed. Review the comparison before adding the key.",
             ));
             return;
@@ -563,7 +563,7 @@ impl Window {
                 Err(error)
                     if error.matches(gtk::DialogError::Dismissed)
                         || error.matches(gtk::DialogError::Cancelled) => {}
-                Err(_) => window.toast(gettext("The folder dialog could not be opened.")),
+                Err(_) => window.toast(&gettext("The folder dialog could not be opened.")),
             }
         });
     }
@@ -710,7 +710,7 @@ fn build_dialog() -> (adw::Dialog, gtk::Box) {
         .build();
     let toolbar = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    let title = adw::WindowTitle::new(gettext("Compare with .env.example"), "");
+    let title = adw::WindowTitle::new(&gettext("Compare with .env.example"), "");
     header.set_title_widget(Some(&title));
     toolbar.add_top_bar(&header);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -762,7 +762,7 @@ fn clear(container: &gtk::Box) {
     }
 }
 
-fn error_message(error: ExampleError) -> &'static str {
+fn error_message(error: ExampleError) -> String {
     match error {
         ExampleError::Missing => gettext("There is no .env.example file in this folder."),
         ExampleError::PermissionDenied => gettext("The .env.example file cannot be read."),

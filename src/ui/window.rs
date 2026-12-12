@@ -457,14 +457,14 @@ mod tests {
                 .as_ref()
                 .map(EditorView::status_text)
         };
-        assert!(status_text().as_deref() == Some(gettext("Conflict")));
+        assert!(status_text().as_deref() == Some(&gettext("Conflict")));
         window.refresh_status();
         assert!(banner.is_revealed() && session.borrow().permission_warning().is_some());
 
         banner.emit_by_name::<()>("button-clicked", &[]);
         assert!(session.borrow().permission_warning().is_none());
         assert!(banner.is_revealed());
-        assert!(banner.button_label().as_deref() == Some(gettext("Resolve…")));
+        assert!(banner.button_label().as_deref() == Some(&gettext("Resolve…")));
         assert!(banner.title() == gettext("The file changed on disk and you have unsaved changes"));
         assert!(window.imp().save_status.get_visible());
         assert!(window.imp().save_status.label() == gettext("File permissions may have changed."));
@@ -631,7 +631,7 @@ mod tests {
         let edited = bytes();
         assert!(fs::write(&path, &changed_again).is_ok());
         drain_until(|| session.borrow().is_conflicted() && window.banner().is_revealed());
-        assert!(window.banner().button_label().as_deref() == Some(gettext("Resolve…")));
+        assert!(window.banner().button_label().as_deref() == Some(&gettext("Resolve…")));
         assert!(bytes() == edited);
         assert!(fs::read(&path).is_ok_and(|bytes| bytes == changed_again.as_bytes()));
 
@@ -643,7 +643,7 @@ mod tests {
         });
         window.refresh_status();
         assert!(window.banner().is_revealed() && bytes() == edited);
-        assert!(window.banner().button_label().as_deref() == Some(gettext("Save As…")));
+        assert!(window.banner().button_label().as_deref() == Some(&gettext("Save As…")));
         assert!(fs::read(&renamed).is_ok_and(|bytes| bytes == changed_again.as_bytes()));
         window.destroy();
     }
@@ -735,10 +735,10 @@ mod tests {
             drain_until(|| {
                 has_label(
                     window.toast_overlay().upcast_ref(),
-                    gettext("Acknowledge the verification warning before continuing."),
+                    &gettext("Acknowledge the verification warning before continuing."),
                 )
             });
-            assert!(window.banner().button_label().as_deref() == Some(gettext("Acknowledge")));
+            assert!(window.banner().button_label().as_deref() == Some(&gettext("Acknowledge")));
             window.destroy();
         }
     }
@@ -768,7 +768,7 @@ mod tests {
                 .visible_dialog()
                 .and_downcast::<adw::AlertDialog>()
                 .expect("alert");
-            assert!(alert.heading().as_deref() == Some(gettext(heading)));
+            assert!(alert.heading().as_deref() == Some(heading));
             alert
         }
 
@@ -863,7 +863,7 @@ mod tests {
             .expect("wait toast");
         window.close();
         assert!(window.imp().wait_for_save_toast.borrow().as_ref() == Some(&wait_toast));
-        assert!(wait_toast.title().as_deref() == Some(gettext("Wait for the save to finish")));
+        assert!(wait_toast.title().as_deref() == Some(&gettext("Wait for the save to finish")));
         assert!(window.is_visible() && window.visible_dialog().is_none());
         drain_until(|| !window.is_save_active());
         assert!(window.is_visible() && !session.borrow().is_dirty());
@@ -979,13 +979,13 @@ mod tests {
             .expect("welcome status page");
         assert!(page.title() == gettext("Envy"));
         let description = page.description().expect("welcome description");
-        assert!(description.as_str() == gettext(welcome::DESCRIPTION));
+        assert!(description.as_str() == "Open a .env file to start editing.");
         let button = page
             .child()
             .and_then(|actions| actions.first_child())
             .and_downcast::<gtk::Button>()
             .expect("open button");
-        assert!(button.label().as_deref() == Some(gettext("Open File…")));
+        assert!(button.label().as_deref() == Some(&gettext("Open File…")));
         assert!(button.has_css_class("suggested-action") && button.has_css_class("pill"));
         assert!(button.action_name().as_deref() == Some("win.open"));
         assert!(
@@ -1055,7 +1055,7 @@ mod tests {
             .and_then(|actions| actions.last_child())
             .and_downcast::<gtk::Button>()
             .expect("add project button");
-        assert!(add.label().as_deref() == Some(gettext("Add Project…")));
+        assert!(add.label().as_deref() == Some(&gettext("Add Project…")));
         assert!(add.action_name().as_deref() == Some("win.add-project"));
         assert!(add.is_sensitive() && add.has_css_class("pill"));
 
@@ -1145,11 +1145,11 @@ mod tests {
         assert!(delegate(0).input_purpose() == gtk::InputPurpose::FreeForm);
         row(0).test_reveal_button().emit_clicked();
         assert!(!delegate(0).is_visible());
-        check_description(&row(0), gettext("Hidden value"));
-        check_description(&delegate(0), gettext("Hidden value"));
+        check_description(&row(0), &gettext("Hidden value"));
+        check_description(&delegate(0), &gettext("Hidden value"));
         assert!(delegate(1).is_visible());
         assert!(
-            row(0).test_reveal_button().tooltip_text().as_deref() == Some(gettext("Show value"))
+            row(0).test_reveal_button().tooltip_text().as_deref() == Some(&gettext("Show value"))
         );
         assert!(row(0).test_reveal_button().is_focusable());
         check_ui_text(editor.upcast_ref());
@@ -1160,7 +1160,7 @@ mod tests {
         assert!(delegate(0).is_visible());
         assert!(delegate(0).text() == draft);
         assert!(
-            row(0).test_reveal_button().tooltip_text().as_deref() == Some(gettext("Hide value"))
+            row(0).test_reveal_button().tooltip_text().as_deref() == Some(&gettext("Hide value"))
         );
         row(0).test_reveal_button().emit_clicked();
         assert!(!delegate(0).is_visible());
@@ -1404,7 +1404,7 @@ mod tests {
             .expect("set external snapshot");
         window.test_monitor_observation();
         drain_until(|| window.banner().is_revealed());
-        assert!(window.banner().button_label().as_deref() == Some(gettext("Reload")));
+        assert!(window.banner().button_label().as_deref() == Some(&gettext("Reload")));
         assert!(
             old_row
                 .draft()
@@ -1462,10 +1462,10 @@ mod tests {
             drain_until(|| !window.test_is_observing());
             assert!(window.banner().is_revealed());
             window.banner().emit_by_name::<()>("button-clicked", &[]);
-            let resolve = alert(&window, gettext("File Changed on Disk"));
+            let resolve = alert(&window, &gettext("File Changed on Disk"));
             if response == "review" {
                 respond(resolve.upcast_ref(), "review");
-                let review = alert(&window, gettext("Review Changes"));
+                let review = alert(&window, &gettext("Review Changes"));
                 assert_no_value(review.upcast_ref());
                 let label = review
                     .extra_child()
@@ -1480,7 +1480,7 @@ mod tests {
                 assert!(session.borrow().is_dirty() && window.banner().is_revealed());
             } else {
                 respond(resolve.upcast_ref(), "discard");
-                let confirm = alert(&window, gettext("Reload and Discard?"));
+                let confirm = alert(&window, &gettext("Reload and Discard?"));
                 assert!(session.borrow().is_dirty() && window.banner().is_revealed());
                 if response == "confirm discard" {
                     respond(confirm.upcast_ref(), "discard");
@@ -1556,7 +1556,7 @@ mod tests {
             .set_snapshot(session.borrow().resource(), Some(disk.clone()))
             .expect("change metadata");
         window.observe_after_save();
-        drain_until(|| window.banner().button_label().as_deref() == Some(gettext("Continue")));
+        drain_until(|| window.banner().button_label().as_deref() == Some(&gettext("Continue")));
         window.banner().emit_by_name::<()>("button-clicked", &[]);
         drain_until(|| !window.banner().is_revealed());
         assert!(session.borrow().baseline() == &disk.version);
@@ -2320,7 +2320,7 @@ mod tests {
             .child()
             .and_downcast::<gtk::Button>()
             .expect("choose target button");
-        assert!(button.label().as_deref() == Some(gettext("Choose Target…")));
+        assert!(button.label().as_deref() == Some(&gettext("Choose Target…")));
 
         let is_enabled = |action: &str| {
             window

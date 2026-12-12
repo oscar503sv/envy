@@ -60,7 +60,7 @@ impl MultilineEditor {
             .child(&text)
             .build();
 
-        let apply = gtk::Button::with_label(gettext("Apply"));
+        let apply = gtk::Button::with_label(&gettext("Apply"));
         apply.add_css_class("suggested-action");
         apply.set_halign(gtk::Align::End);
         apply.set_sensitive(false);
@@ -88,7 +88,7 @@ impl MultilineEditor {
                 if !toggle.is_sensitive() || (!is_expanded && row.draft().is_some()) {
                     toggle.set_active(multiline.is_expanded());
                     if !is_expanded && let Some(editor) = row.editor() {
-                        editor.edit_toast(gettext(
+                        editor.edit_toast(&gettext(
                             "Apply or discard the edit before collapsing the value",
                         ));
                     }
@@ -199,11 +199,12 @@ impl MultilineEditor {
         self.title.set_text(summary);
         self.toggle
             .update_property(&[gtk::accessible::Property::Label(summary)]);
-        self.toggle.set_tooltip_text(Some(if is_hidden {
-            gettext("Show the value to edit it")
+        if is_hidden {
+            self.toggle
+                .set_tooltip_text(Some(&gettext("Show the value to edit it")));
         } else {
-            summary
-        }));
+            self.toggle.set_tooltip_text(Some(summary));
+        }
         let can_expand = !is_hidden && self.value.borrow().is_some();
         self.toggle.set_sensitive(can_expand);
         self.arrow.set_visible(can_expand);

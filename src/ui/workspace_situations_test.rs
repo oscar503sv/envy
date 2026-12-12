@@ -252,10 +252,10 @@ fn check_folder_deadline(window: &Window, backend: &Path) {
     window.refresh_listing();
     let pending = gettext("Loading…");
     drain_until(|| {
-        row(window, pending).is_some() && row(window, &isolated_name(".env.frontend")).is_some()
+        row(window, &pending).is_some() && row(window, &isolated_name(".env.frontend")).is_some()
     });
     let message = gettext("This folder is not responding.");
-    let notice = wait_for_row(window, message);
+    let notice = wait_for_row(window, &message);
     assert!(row(window, &isolated_name(".env.frontend")).is_some());
     let group = wait_for_row(window, &isolated_name("backend"));
     assert!(group.grab_focus());
@@ -265,7 +265,7 @@ fn check_folder_deadline(window: &Window, backend: &Path) {
             .and_downcast::<gtk::Button>()
             .filter(|button| {
                 button.is_ancestor(&notice)
-                    && button.label().as_deref() == Some(gettext("Try Again"))
+                    && button.label().as_deref() == Some(&gettext("Try Again"))
             })
     });
     let Some(retry) = retry else {
@@ -273,14 +273,14 @@ fn check_folder_deadline(window: &Window, backend: &Path) {
     };
     assert!(WidgetExt::activate(&retry));
     drain_until(|| {
-        row(window, &isolated_name(".env.backend")).is_some() && row(window, message).is_none()
+        row(window, &isolated_name(".env.backend")).is_some() && row(window, &message).is_none()
     });
     assert!(release.send(()).is_ok());
     drain_until(|| lister.returned.load(Ordering::Acquire));
     assert!(lister.cancelled.load(Ordering::Acquire));
     assert!(row(window, &isolated_name(".env.late")).is_none());
     assert!(
-        row(window, &isolated_name(".env.backend")).is_some() && row(window, message).is_none()
+        row(window, &isolated_name(".env.backend")).is_some() && row(window, &message).is_none()
     );
     window.imp().workspace_monitor.replace(monitor);
 }

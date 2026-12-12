@@ -77,19 +77,21 @@ impl WorkspacePage {
             .selection_mode(gtk::SelectionMode::Single)
             .build();
         list.add_css_class("navigation-sidebar");
-        list.update_property(&[gtk::accessible::Property::Label(gettext("Workspace files"))]);
+        list.update_property(&[gtk::accessible::Property::Label(&gettext(
+            "Workspace files",
+        ))]);
         list.connect_row_activated(move |_, row| on_activate(row));
 
         let sidebar_header = adw::HeaderBar::new();
         let add = header_button(
             "list-add-symbolic",
-            gettext("Add Project…"),
+            &gettext("Add Project…"),
             "win.add-project",
         );
         sidebar_header.pack_start(&add);
         let refresh = header_button(
             "view-refresh-symbolic",
-            gettext("Refresh"),
+            &gettext("Refresh"),
             "win.refresh-workspace",
         );
         sidebar_header.pack_end(&refresh);
@@ -101,7 +103,7 @@ impl WorkspacePage {
             .build();
         let sidebar = adw::ToolbarView::new();
         sidebar.add_top_bar(&sidebar_header);
-        let details = gtk::Button::with_label(gettext("View Workspace Details"));
+        let details = gtk::Button::with_label(&gettext("View Workspace Details"));
         details.set_visible(false);
         let sidebar_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         sidebar_body.append(&scroll);
@@ -122,10 +124,10 @@ impl WorkspacePage {
             .build();
         let actions = gtk::Box::new(gtk::Orientation::Vertical, 12);
         actions.set_halign(gtk::Align::Center);
-        let add_service = gtk::Button::with_label(gettext("Add Service Folder…"));
+        let add_service = gtk::Button::with_label(&gettext("Add Service Folder…"));
         add_service.add_css_class("pill");
         actions.append(&add_service);
-        let open = gtk::Button::with_label(gettext("Open File…"));
+        let open = gtk::Button::with_label(&gettext("Open File…"));
         open.add_css_class("pill");
         open.set_action_name(Some("win.open"));
         actions.append(&open);
@@ -136,14 +138,14 @@ impl WorkspacePage {
         editor_header.set_show_back_button(false);
         let back = header_button(
             "go-previous-symbolic",
-            gettext("Back to Workspace files"),
+            &gettext("Back to Workspace files"),
             "win.navigate-back",
         );
         editor_header.pack_start(&back);
-        let save = gtk::Button::with_label(gettext("Save"));
+        let save = gtk::Button::with_label(&gettext("Save"));
         save.set_action_name(Some("win.save"));
-        save.set_tooltip_text(Some(gettext("Save")));
-        save.update_property(&[gtk::accessible::Property::Label(gettext("Save"))]);
+        save.set_tooltip_text(Some(&gettext("Save")));
+        save.update_property(&[gtk::accessible::Property::Label(&gettext("Save"))]);
         editor_header.pack_start(&save);
         let menu = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
@@ -156,7 +158,7 @@ impl WorkspacePage {
         }
         workspace_menu.append_section(None, &environment_menu);
         menu.set_menu_model(Some(&workspace_menu));
-        menu.update_property(&[gtk::accessible::Property::Label(gettext(
+        menu.update_property(&[gtk::accessible::Property::Label(&gettext(
             "Document actions",
         ))]);
         editor_header.pack_end(&menu);
@@ -168,8 +170,8 @@ impl WorkspacePage {
         editor_toolbar.add_top_bar(&environment_badge.widget);
         editor_toolbar.set_content(Some(&content));
 
-        let sidebar_page = adw::NavigationPage::new(&sidebar, gettext("Workspace"));
-        let editor_page = adw::NavigationPage::new(&editor_toolbar, gettext("Envy"));
+        let sidebar_page = adw::NavigationPage::new(&sidebar, &gettext("Workspace"));
+        let editor_page = adw::NavigationPage::new(&editor_toolbar, &gettext("Envy"));
         let split = adw::NavigationSplitView::builder()
             .sidebar_width_fraction(0.32)
             .sidebar(&sidebar_page)
@@ -210,7 +212,7 @@ impl WorkspacePage {
                 }
                 save.set_icon_name("document-save-symbolic");
             } else {
-                save.set_label(gettext("Save"));
+                save.set_label(&gettext("Save"));
             }
             if let (Some(details), Some(content)) = (weak_details.upgrade(), weak_content.upgrade())
             {
@@ -296,7 +298,7 @@ impl WorkspacePage {
 
     pub(super) fn render(
         &mut self,
-        listing: Result<Vec<(Project, ProjectListing)>, &'static str>,
+        listing: Result<Vec<(Project, ProjectListing)>, &str>,
         dirty: &HashSet<SessionKey>,
         focus: Option<&gtk::Widget>,
     ) {
@@ -324,7 +326,7 @@ impl WorkspacePage {
         self.project_roots.clear();
         let (is_fully_listed, only_project) = match &listing {
             Ok(projects) if projects.is_empty() => {
-                self.add_notice(None, 0, gettext("No projects"));
+                self.add_notice(None, 0, &gettext("No projects"));
                 (false, None)
             }
             Ok(projects) => {
@@ -506,7 +508,7 @@ impl WorkspacePage {
     pub(super) fn show_loading(&mut self) {
         self.list.remove_all();
         self.rows.clear();
-        self.add_notice(None, 0, gettext("Loading…"));
+        self.add_notice(None, 0, &gettext("Loading…"));
     }
 
     pub(super) fn handle_horizontal_key(&mut self, row: &gtk::ListBoxRow, is_left: bool) -> bool {
@@ -565,14 +567,14 @@ impl WorkspacePage {
                     (true, true) => gettext("Modified · Symbolic link"),
                     (true, false) => gettext("Modified"),
                     (false, true) => gettext("Symbolic link"),
-                    (false, false) => "",
+                    (false, false) => String::new(),
                 };
-                row.widget.set_subtitle(subtitle);
+                row.widget.set_subtitle(&subtitle);
                 let mut description =
-                    gettext("Environment: {label}").replace("{label}", label_text(*environment));
+                    gettext("Environment: {label}").replace("{label}", &label_text(*environment));
                 if !subtitle.is_empty() {
                     description.push_str(". ");
-                    description.push_str(subtitle);
+                    description.push_str(&subtitle);
                 }
                 row.widget
                     .upcast_ref::<gtk::Widget>()
@@ -638,11 +640,11 @@ impl WorkspacePage {
             None,
             project.name(),
             &target,
-            gettext("Project actions"),
+            &gettext("Project actions"),
             &[
-                (gettext("Add Service Folder…"), "win.add-service"),
-                (gettext("Rename Project…"), "win.rename-project"),
-                (gettext("Remove Project…"), "win.remove-project"),
+                (&gettext("Add Service Folder…"), "win.add-service"),
+                (&gettext("Rename Project…"), "win.rename-project"),
+                (&gettext("Remove Project…"), "win.remove-project"),
             ],
         );
         self.add_folder(project, &key, 1, listing.root());
@@ -652,14 +654,14 @@ impl WorkspacePage {
                 folder.error().is_none() && !folder.is_truncated() && folder.entries().is_empty()
             })
         {
-            let row = self.add_notice(Some(key.clone()), 1, gettext("No .env files found"));
+            let row = self.add_notice(Some(key.clone()), 1, &gettext("No .env files found"));
             let folder = gio::File::for_uri(project.uri());
             let path = folder.path().map_or_else(
                 || folder.parse_name().to_string(),
                 |path| glib::filename_display_name(&path).to_string(),
             );
             row.set_subtitle(&isolated_name(&path));
-            row.set_tooltip_text(Some(gettext(
+            row.set_tooltip_text(Some(&gettext(
                 "Envy looks only at the top level of the project folder and its service folders.",
             )));
         }
@@ -671,10 +673,10 @@ impl WorkspacePage {
                 Some(key.clone()),
                 service.name(),
                 &target,
-                gettext("Service actions"),
+                &gettext("Service actions"),
                 &[
-                    (gettext("Rename Service…"), "win.rename-service"),
-                    (gettext("Remove Service…"), "win.remove-service"),
+                    (&gettext("Rename Service…"), "win.rename-service"),
+                    (&gettext("Remove Service…"), "win.remove-service"),
                 ],
             );
             if let Some(folder) = listing.service(service.id()) {
@@ -733,7 +735,7 @@ impl WorkspacePage {
         if let Some(error) = folder.error() {
             let message = match error {
                 FolderError::Pending => {
-                    self.add_notice(Some(parent.clone()), depth, gettext("Loading…"));
+                    self.add_notice(Some(parent.clone()), depth, &gettext("Loading…"));
                     return;
                 }
                 FolderError::TimedOut => gettext("This folder is not responding."),
@@ -746,11 +748,11 @@ impl WorkspacePage {
                 FolderError::NotADirectory => gettext("This location is no longer a folder."),
                 _ => gettext("This folder is unavailable."),
             };
-            let row = self.add_notice(Some(parent.clone()), depth, message);
+            let row = self.add_notice(Some(parent.clone()), depth, &message);
             row.remove_css_class("dim-label");
-            let retry = gtk::Button::with_label(gettext("Try Again"));
+            let retry = gtk::Button::with_label(&gettext("Try Again"));
             retry.set_action_name(Some("win.refresh-workspace"));
-            retry.update_property(&[gtk::accessible::Property::Label(gettext("Try Again"))]);
+            retry.update_property(&[gtk::accessible::Property::Label(&gettext("Try Again"))]);
             retry.set_valign(gtk::Align::Center);
             retry.add_css_class("flat");
             row.add_suffix(&retry);
@@ -786,7 +788,9 @@ impl WorkspacePage {
             self.add_notice(
                 Some(parent.clone()),
                 depth,
-                gettext("Some files could not be listed because this folder has too many entries."),
+                &gettext(
+                    "Some files could not be listed because this folder has too many entries.",
+                ),
             );
         }
     }

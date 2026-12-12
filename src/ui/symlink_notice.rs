@@ -23,13 +23,13 @@ impl Window {
         );
         if self.is_workspace_visible() {
             self.show_workspace_status(
-                title,
-                Some(description),
+                &title,
+                Some(&description),
                 Some(&self.choose_target_button()),
             );
             return;
         }
-        self.set_title(Some(title));
+        self.set_title(Some(&title));
 
         if self.imp().stack.child_by_name(PAGE).is_none() {
             let page = adw::StatusPage::builder()
@@ -46,7 +46,7 @@ impl Window {
     }
 
     fn choose_target_button(&self) -> gtk::Button {
-        let button = gtk::Button::with_label(gettext("Choose Target…"));
+        let button = gtk::Button::with_label(&gettext("Choose Target…"));
         button.add_css_class("suggested-action");
         button.add_css_class("pill");
         let window = self.downgrade();
@@ -123,7 +123,7 @@ impl Window {
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>
                 {
-                    window.toast(gettext("The file dialog could not be opened."));
+                    window.toast(&gettext("The file dialog could not be opened."));
                 }
                 Err(_) => {}
             }

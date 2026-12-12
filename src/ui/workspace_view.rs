@@ -356,7 +356,7 @@ impl Window {
                             Ok(Err(error)) => error_message(error),
                             _ => gettext("The Workspace could not be listed."),
                         };
-                        window.paint_listing(Err(message));
+                        window.paint_listing(Err(&message));
                     }
                 }
                 let Some(window) = weak.upgrade().filter(|window| !window.is_destroyed()) else {
@@ -458,7 +458,7 @@ impl Window {
         }
     }
 
-    fn paint_listing(&self, listing: Result<Vec<(Project, ProjectListing)>, &'static str>) {
+    fn paint_listing(&self, listing: Result<Vec<(Project, ProjectListing)>, &str>) {
         let has_workspace = !listing.as_ref().is_ok_and(Vec::is_empty);
         let focus = GtkWindowExt::focus(self);
         if let Some(page) = self.imp().workspace_page.borrow_mut().as_mut() {

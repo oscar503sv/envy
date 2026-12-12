@@ -73,7 +73,7 @@ pub(super) fn check_workspace_restore() {
             .as_deref()
             == Some("project")
     );
-    let notice = row(&window, gettext("No .env files found")).expect("empty notice");
+    let notice = row(&window, &gettext("No .env files found")).expect("empty notice");
     let subtitle = notice.subtitle().expect("empty notice location");
     assert!(subtitle.starts_with('\u{2068}') && subtitle.ends_with('\u{2069}'));
     assert!(subtitle.contains(&format!("{SENTINEL} folder\u{fffd}")));
@@ -82,8 +82,8 @@ pub(super) fn check_workspace_restore() {
     assert!(fs::remove_dir(&root).is_ok());
     window.refresh_listing();
     let message = gettext("Folder access was removed or the folder is missing.");
-    drain_until(|| row(&window, message).is_some());
-    let notice = row(&window, message).expect("missing folder notice");
+    drain_until(|| row(&window, &message).is_some());
+    let notice = row(&window, &message).expect("missing folder notice");
     let retry = button(&notice, "Try Again");
     assert!(retry.is_sensitive() && retry.has_css_class("flat"));
     assert!(retry.action_name().as_deref() == Some("win.refresh-workspace"));
@@ -276,7 +276,7 @@ fn button(widget: &impl IsA<gtk::Widget>, label: &str) -> gtk::Button {
         }
         None
     }
-    let Some(button) = find(widget.as_ref(), gettext(label)) else {
+    let Some(button) = find(widget.as_ref(), &gettext(label)) else {
         panic!("action button should exist");
     };
     button

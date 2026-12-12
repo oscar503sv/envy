@@ -68,9 +68,9 @@ pub(crate) fn check_example_comparison() {
     );
     assert!(text.contains(&isolated_key("MISSING")));
     assert!(text.contains(&isolated_key("SHARED")));
-    assert!(text.contains(gettext("Missing")));
-    assert!(text.contains(gettext("Only in current file")));
-    assert!(text.contains(gettext("In both")));
+    assert!(text.contains(&gettext("Missing")));
+    assert!(text.contains(&gettext("Only in current file")));
+    assert!(text.contains(&gettext("In both")));
 
     let (missing, only, both) = window.test_comparison_sections();
     assert!(missing == ["MISSING", "DUP"]);
@@ -241,7 +241,7 @@ fn check_missing_example(temp: &TempDir, window: &Window) {
     let shown = Instant::now();
     drain_until(|| window.test_comparison_availability() == Some(Availability::Missing));
     let text = window.test_comparison_text().join("\n");
-    assert!(text.contains(gettext("There is no .env.example file in this folder.")));
+    assert!(text.contains(&gettext("There is no .env.example file in this folder.")));
 
     // A chosen folder without a file of the current name is not the same
     // folder, so the panel explains instead of comparing.
@@ -252,7 +252,7 @@ fn check_missing_example(temp: &TempDir, window: &Window) {
         window.test_comparison_availability() == Some(Availability::PortalFolderMismatch)
     });
     let text = window.test_comparison_text().join("\n");
-    assert!(text.contains(gettext(
+    assert!(text.contains(&gettext(
         "The chosen folder does not contain this file. Choose the folder that contains it."
     )));
 
@@ -287,7 +287,7 @@ fn check_symlink_example(temp: &TempDir, window: &Window) {
             ))
     });
     let text = window.test_comparison_text().join("\n");
-    assert!(text.contains(gettext(
+    assert!(text.contains(&gettext(
         "The .env.example file is a symbolic link, so it is not read."
     )));
     drain_until(|| shown.elapsed() > Duration::from_millis(500));
@@ -453,7 +453,7 @@ fn check_protected_document(window: &Window) {
     drain_until(|| window.test_comparison_availability() == Some(Availability::Ready));
     let dialog = window.test_comparison_dialog().expect("comparison dialog");
     let text = window.test_comparison_text().join("\n");
-    assert!(text.contains(gettext("This file cannot be compared.")));
+    assert!(text.contains(&gettext("This file cannot be compared.")));
     assert!(find_row(&dialog, "B").is_none());
     close_comparison(window);
 }

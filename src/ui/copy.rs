@@ -16,7 +16,7 @@ use super::window::Window;
 use crate::i18n::gettext;
 
 /// Never promises a clipboard wipe: other processes may retain the content.
-fn copied_message() -> &'static str {
+fn copied_message() -> String {
     gettext("Copied. Other apps can read the clipboard until it is replaced.")
 }
 
@@ -41,11 +41,11 @@ impl EditorView {
                 .and_then(|document| decoded_assignment(document, id))
         });
         let Some(value) = value else {
-            self.edit_toast(gettext("This value cannot be copied"));
+            self.edit_toast(&gettext("This value cannot be copied"));
             return;
         };
         self.clipboard().set_text(&value);
-        self.edit_toast(copied_message());
+        self.edit_toast(&copied_message());
     }
 }
 
@@ -81,23 +81,23 @@ impl Window {
         };
         let serialized = session.borrow().document().map(EnvDocument::serialize);
         let Some(bytes) = serialized else {
-            self.copy_toast(gettext("This document cannot be copied"));
+            self.copy_toast(&gettext("This document cannot be copied"));
             return;
         };
         // GDK takes a C string: an interior NUL would truncate the copy, so
         // copying nothing beats copying part of the document silently.
         let Ok(text) = std::str::from_utf8(&bytes) else {
-            self.copy_toast(gettext("This document cannot be copied"));
+            self.copy_toast(&gettext("This document cannot be copied"));
             return;
         };
         if text.contains('\0') {
-            self.copy_toast(gettext(
+            self.copy_toast(&gettext(
                 "This document contains a null character and cannot be copied",
             ));
             return;
         }
         self.clipboard().set_text(text);
-        self.copy_toast(copied_message());
+        self.copy_toast(&copied_message());
     }
 
     fn copy_toast(&self, message: &str) {

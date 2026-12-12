@@ -218,21 +218,21 @@ impl EditorRow {
             RowKind::Assignment(assignment) => {
                 self.show_assignment(assignment, editor);
             }
-            RowKind::Comment { text } => self.show_text(text.expose(), gettext("Unmodified")),
-            RowKind::Blank => self.show_text(gettext("Blank line"), gettext("Unmodified")),
+            RowKind::Comment { text } => self.show_text(text.expose(), &gettext("Unmodified")),
+            RowKind::Blank => self.show_text(&gettext("Blank line"), &gettext("Unmodified")),
             RowKind::Raw {
                 preview,
                 line_count,
             } => {
                 let status = if *line_count <= 1 {
-                    gettext("Syntax not editable").to_owned()
+                    gettext("Syntax not editable")
                 } else {
-                    format!(
-                        "{} · {} {}",
-                        gettext("Syntax not editable"),
-                        line_count,
-                        gettext("lines")
+                    ngettext(
+                        "Syntax not editable · {count} line",
+                        "Syntax not editable · {count} lines",
+                        *line_count,
                     )
+                    .replace("{count}", &line_count.to_string())
                 };
                 self.show_text(preview.expose(), &status);
             }
@@ -247,10 +247,8 @@ impl EditorRow {
             label.set_text("");
             label.set_visible(false);
         } else {
-            label.set_text(
-                &ngettext("Duplicate ×{count}", "Duplicate ×{count}", count)
-                    .replace("{count}", &count.to_string()),
-            );
+            // Translators: {count} is the number of times the same key is defined.
+            label.set_text(&gettext("Duplicate ×{count}").replace("{count}", &count.to_string()));
             label.set_visible(true);
         }
         if !imp.reveal_button.is_visible() {
@@ -293,7 +291,7 @@ impl EditorRow {
         }
 
         let Some(value) = assignment.value.as_ref() else {
-            self.show_text(&format!("{title} ="), gettext("Value not editable"));
+            self.show_text(&format!("{title} ="), &gettext("Value not editable"));
             describe_read_only(&*self.imp().text_box);
             return;
         };
@@ -330,7 +328,9 @@ impl EditorRow {
         }
         let is_hidden = !editor.is_value_hidden(id, self.imp().default_hidden.get());
         if is_hidden && self.active_multiline().is_some() && self.draft().is_some() {
-            editor.edit_toast(gettext("Apply or discard the edit before hiding the value"));
+            editor.edit_toast(&gettext(
+                "Apply or discard the edit before hiding the value",
+            ));
             return;
         }
         editor.set_value_hidden(id, is_hidden);
@@ -348,18 +348,19 @@ impl EditorRow {
             ("view-conceal-symbolic", gettext("Hide value"))
         };
         imp.reveal_button.set_icon_name(icon);
-        imp.reveal_button.set_tooltip_text(Some(label));
+        imp.reveal_button.set_tooltip_text(Some(&label));
         imp.reveal_button
-            .update_property(&[gtk::accessible::Property::Label(label)]);
+            .update_property(&[gtk::accessible::Property::Label(&label)]);
         imp.reveal_button.set_visible(true);
 
         self.set_description(row_description(imp.duplicate_count.get(), is_hidden));
         if imp.text_box.get_visible() {
-            imp.status_label.set_text(gettext(if is_hidden {
-                "Hidden value"
+            let status = if is_hidden {
+                gettext("Hidden value")
             } else {
-                "Value not editable"
-            }));
+                gettext("Value not editable")
+            };
+            imp.status_label.set_text(&status);
         }
         if imp.entry_list.get_visible()
             && let Some(text) = imp.entry_row.delegate().and_downcast::<gtk::Text>()
@@ -445,7 +446,7 @@ impl EditorRow {
             })
             && self.discard_draft()
         {
-            editor.edit_toast(gettext("Edit discarded"));
+            editor.edit_toast(&gettext("Edit discarded"));
         }
     }
 
@@ -687,13 +688,13 @@ fn row_description(duplicate_count: usize, is_hidden: bool) -> Option<String> {
         )
         .replace("{count}", &duplicate_count.to_string())
     });
-    let hidden = is_hidden.then(|| gettext("Hidden value").to_owned());
+    let hidden = is_hidden.then(|| gettext("Hidden value"));
     let parts: Vec<String> = duplicate.into_iter().chain(hidden).collect();
     (!parts.is_empty()).then(|| parts.join(". "))
 }
 
 pub(super) fn describe_read_only(widget: &impl IsA<gtk::Accessible>) {
-    widget.update_property(&[gtk::accessible::Property::Description(gettext(
+    widget.update_property(&[gtk::accessible::Property::Description(&gettext(
         "Value not editable",
     ))]);
 }

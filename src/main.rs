@@ -14,7 +14,15 @@ use std::panic::{self, Location};
 use gio::prelude::*;
 use gtk::glib;
 
+use i18n::gettext;
+
+#[allow(
+    unsafe_code,
+    reason = "initializes the locale before GTK or other threads"
+)]
 fn main() -> glib::ExitCode {
+    // SAFETY: No GTK initialization or threads have been started.
+    unsafe { i18n::init() };
     panic::set_hook(Box::new(|info| write_panic_location(info.location())));
 
     if gio::resources_register_include!("envy.gresource").is_err() {
@@ -41,9 +49,12 @@ fn format_panic_location(location: Option<&Location<'_>>) -> String {
                 .rsplit(['/', '\\'])
                 .next()
                 .unwrap_or(location.file());
-            format!("Envy encountered a panic at {source}:{}\n", location.line())
+            // Translators: {source} and {line} identify a location in Envy's source code.
+            gettext("Envy encountered a panic at {source}:{line}\n")
+                .replace("{line}", &location.line().to_string())
+                .replace("{source}", source)
         }
-        None => "Envy encountered a panic\n".to_owned(),
+        None => gettext("Envy encountered a panic\n"),
     }
 }
 

@@ -292,7 +292,7 @@ impl Window {
             return;
         }
         if !request.is_check() && document.session.borrow().permission_warning().is_some() {
-            self.toast(gettext(
+            self.toast(&gettext(
                 "Acknowledge the verification warning before continuing.",
             ));
             return;
@@ -373,19 +373,19 @@ impl Window {
                             });
                     if is_visible && matches!(outcome, Ok(true)) {
                         window.announce_status(
-                            gettext("The file changed on disk and was reloaded"),
+                            &gettext("The file changed on disk and was reloaded"),
                             gtk::AccessibleAnnouncementPriority::Medium,
                         );
-                        window.toast(gettext("Reloaded"));
+                        window.toast(&gettext("Reloaded"));
                     } else if outcome == Err(SessionError::PostWriteWarningUnacknowledged) {
-                        window.toast(gettext(
+                        window.toast(&gettext(
                             "Acknowledge the verification warning before continuing.",
                         ));
                     } else if outcome.is_err() && !request.is_check() {
-                        window.toast(gettext("The file could not be read."));
+                        window.toast(&gettext("The file could not be read."));
                     }
                 } else {
-                    window.toast(gettext("The document changed. Review the conflict again."));
+                    window.toast(&gettext("The document changed. Review the conflict again."));
                 }
                 if is_visible {
                     window.refresh_status();
@@ -441,7 +441,7 @@ impl Window {
             let is_read_only = session.is_read_only() || session.is_protected();
             if !activity.announced_read_only.replace(is_read_only) && is_read_only {
                 self.announce_status(
-                    gettext("This file is read-only"),
+                    &gettext("This file is read-only"),
                     gtk::AccessibleAnnouncementPriority::Medium,
                 );
             }
@@ -453,7 +453,7 @@ impl Window {
                 } else {
                     gettext("The file changed on disk")
                 };
-                self.announce_status(message, gtk::AccessibleAnnouncementPriority::High);
+                self.announce_status(&message, gtk::AccessibleAnnouncementPriority::High);
             }
         }
         let (title, button) = if let Some(reason) = session.permission_warning() {
@@ -490,7 +490,7 @@ impl Window {
                 Action::OfferReload | Action::ReloadNow => {
                     (gettext("The file changed on disk"), gettext("Reload"))
                 }
-                Action::Clear => ("", ""),
+                Action::Clear => (String::new(), String::new()),
             };
             (
                 (action != Action::Clear).then_some(title),
@@ -505,7 +505,7 @@ impl Window {
             {
                 None
             } else {
-                button
+                button.as_deref()
             },
         );
         banner.set_sensitive(
@@ -514,7 +514,7 @@ impl Window {
                 && !self.imp().is_choosing_destination.get()
                 && !self.is_resolving_external_change(),
         );
-        if let Some(title) = title {
+        if let Some(title) = title.as_deref() {
             banner.set_title(title);
         }
         banner.set_revealed(title.is_some());
@@ -565,12 +565,12 @@ impl Window {
 
     async fn resolve_conflict(&self, document: &ExternalState) {
         let session = document.session.as_ref();
-        let dialog = adw::AlertDialog::new(Some(gettext("File Changed on Disk")), None);
+        let dialog = adw::AlertDialog::new(Some(&gettext("File Changed on Disk")), None);
         dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("review", gettext("Review Changes")),
-            ("save-as", gettext("Save As…")),
-            ("discard", gettext("Reload and Discard")),
+            ("cancel", &gettext("Cancel")),
+            ("review", &gettext("Review Changes")),
+            ("save-as", &gettext("Save As…")),
+            ("discard", &gettext("Reload and Discard")),
         ]);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -593,14 +593,14 @@ impl Window {
 
     async fn confirm_discard(&self) -> bool {
         let dialog = adw::AlertDialog::new(
-            Some(gettext("Reload and Discard?")),
-            Some(gettext(
+            Some(&gettext("Reload and Discard?")),
+            Some(&gettext(
                 "Reloading the file will discard your unsaved changes.",
             )),
         );
         dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("discard", gettext("Reload and Discard")),
+            ("cancel", &gettext("Cancel")),
+            ("discard", &gettext("Reload and Discard")),
         ]);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -624,11 +624,11 @@ impl Window {
             let job = session.borrow().prepare_conflict_summary();
             let Some(job) = job else { return };
             let Ok(summary) = gio::spawn_blocking(move || job.run()).await else {
-                self.toast(gettext("The changes could not be reviewed."));
+                self.toast(&gettext("The changes could not be reviewed."));
                 return;
             };
             if ReviewKey::current(&session.borrow()).as_ref() != Some(&key) {
-                self.toast(gettext(
+                self.toast(&gettext(
                     "The file changed again. Review the latest changes.",
                 ));
                 return;
@@ -640,9 +640,9 @@ impl Window {
                 .replace(Some((key, Redacted::new(body.clone()))));
             body
         } else {
-            gettext("The disk version is unavailable for review.").to_owned()
+            gettext("The disk version is unavailable for review.")
         };
-        let dialog = adw::AlertDialog::new(Some(gettext("Review Changes")), None);
+        let dialog = adw::AlertDialog::new(Some(&gettext("Review Changes")), None);
         let label = gtk::Label::new(Some(&body));
         label.set_wrap(true);
         label.set_xalign(0.0);
@@ -654,7 +654,7 @@ impl Window {
             .child(&label)
             .build();
         dialog.set_extra_child(Some(&scrolled));
-        dialog.add_response("close", gettext("Close"));
+        dialog.add_response("close", &gettext("Close"));
         dialog.set_default_response(Some("close"));
         dialog.set_close_response("close");
         dialog.choose_future(Some(self)).await;
@@ -672,7 +672,7 @@ fn review_text(summary: ConflictSummary) -> String {
         ConflictSummary::LinesOnly { differing_lines } => (differing_lines, Vec::new()),
     };
     let mut body = match differing_lines {
-        0 => gettext("No differing lines").to_owned(),
+        0 => gettext("No differing lines"),
         count => ngettext("{count} differing line", "{count} differing lines", count)
             .replace("{count}", &count.to_string()),
     };

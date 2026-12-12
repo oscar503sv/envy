@@ -42,7 +42,7 @@ impl EditorView {
             return false;
         };
         if session.borrow().generation() != bound.generation {
-            self.edit_toast(gettext("Edit discarded"));
+            self.edit_toast(&gettext("Edit discarded"));
             return false;
         }
         let outcome = if self.is_read_only() {
@@ -75,12 +75,12 @@ impl EditorView {
             {
                 self.offer_conversion(row, bound, text, needs.reason);
             }
-            Err(SessionError::Edit(EditError::Unrepresentable)) => self.edit_toast(gettext(
+            Err(SessionError::Edit(EditError::Unrepresentable)) => self.edit_toast(&gettext(
                 "This value contains a character that cannot be saved",
             )),
-            Err(SessionError::Saving) => self.edit_toast(gettext("Wait for the save to finish")),
-            Err(SessionError::Protected) => self.edit_toast(gettext("This value is read-only")),
-            Err(_) => self.edit_toast(gettext("The value could not be saved")),
+            Err(SessionError::Saving) => self.edit_toast(&gettext("Wait for the save to finish")),
+            Err(SessionError::Protected) => self.edit_toast(&gettext("This value is read-only")),
+            Err(_) => self.edit_toast(&gettext("The value could not be saved")),
         }
         false
     }
@@ -97,12 +97,12 @@ impl EditorView {
         };
         bound.is_converting.set(true);
         let dialog = adw::AlertDialog::new(
-            Some(gettext("Convert Value to Double Quotes?")),
-            Some(conversion_hint(reason)),
+            Some(&gettext("Convert Value to Double Quotes?")),
+            Some(&conversion_hint(reason)),
         );
         dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("convert", gettext("Convert to Double Quotes")),
+            ("cancel", &gettext("Cancel")),
+            ("convert", &gettext("Convert to Double Quotes")),
         ]);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -139,7 +139,7 @@ impl EditorView {
     }
 }
 
-fn conversion_hint(reason: ConversionReason) -> &'static str {
+fn conversion_hint(reason: ConversionReason) -> String {
     match reason {
         ConversionReason::ContainsQuote => gettext("The value contains a single quote."),
         ConversionReason::ContainsCarriageReturn => {

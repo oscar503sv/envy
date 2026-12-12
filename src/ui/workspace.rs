@@ -107,12 +107,12 @@ impl Window {
                 Err(error) if error.matches(gtk::DialogError::Dismissed)
                     || error.matches(gtk::DialogError::Cancelled) => return,
                 Err(_) => {
-                    window.toast(gettext("The folder dialog could not be opened."));
+                    window.toast(&gettext("The folder dialog could not be opened."));
                     return;
                 }
             };
             let Some(path) = file.path() else {
-                window.toast(error_message(ProjectServiceError::InvalidFolder));
+                window.toast(&error_message(ProjectServiceError::InvalidFolder));
                 return;
             };
             let weak = window.downgrade();
@@ -122,15 +122,15 @@ impl Window {
                 match result {
                     Ok(Ok((true, uri))) => {
                         let dialog = confirmation(
-                            gettext("Add this folder?"),
-                            Some(gettext("This folder is your home folder or the root of a mounted filesystem.")),
-                            gettext("Add"),
+                            &gettext("Add this folder?"),
+                            Some(&gettext("This folder is your home folder or the root of a mounted filesystem.")),
+                            &gettext("Add"),
                             adw::ResponseAppearance::Suggested,
                         );
                         present_confirmation(&window, &dialog, move |window| window.add_folder(project, uri));
                     }
                     Ok(Ok((false, uri))) => window.add_folder(project, uri),
-                    _ => window.toast(error_message(ProjectServiceError::InvalidFolder)),
+                    _ => window.toast(&error_message(ProjectServiceError::InvalidFolder)),
                 }
             });
         });
@@ -158,9 +158,9 @@ impl Window {
             Target::Service(..) => (gettext("Remove Service?"), gettext("Service removed")),
         };
         let dialog = confirmation(
-            heading,
-            Some(gettext("The folder and its files stay on disk.")),
-            gettext("Remove"),
+            &heading,
+            Some(&gettext("The folder and its files stay on disk.")),
+            &gettext("Remove"),
             adw::ResponseAppearance::Destructive,
         );
         present_confirmation(self, &dialog, move |window| {
@@ -194,8 +194,8 @@ impl Window {
             };
             match result {
                 Ok(Ok((target, name))) => window.show_rename(target, &name),
-                Ok(Err(error)) => window.toast(error_message(error)),
-                Err(_) => window.toast(gettext("The Workspace operation failed.")),
+                Ok(Err(error)) => window.toast(&error_message(error)),
+                Err(_) => window.toast(&gettext("The Workspace operation failed.")),
             }
         });
     }
@@ -206,9 +206,9 @@ impl Window {
             Target::Service(..) => (gettext("Rename Service"), gettext("Service renamed")),
         };
         let dialog = confirmation(
-            heading,
+            &heading,
             None,
-            gettext("Rename"),
+            &gettext("Rename"),
             adw::ResponseAppearance::Suggested,
         );
         // Older catalogs accepted NULs, which cannot be passed to GTK text widgets.
@@ -219,7 +219,7 @@ impl Window {
             .build();
         // D-13: dialogs keep no undo history of their own.
         entry.set_enable_undo(false);
-        let label = gtk::Label::with_mnemonic(gettext("_Name"));
+        let label = gtk::Label::with_mnemonic(&gettext("_Name"));
         label.set_xalign(0.0);
         label.set_mnemonic_widget(Some(&entry));
         let error = gtk::Label::builder().xalign(0.0).wrap(true).build();
@@ -260,7 +260,7 @@ impl Window {
 
     pub(super) fn run_workspace_mutation(
         &self,
-        success: &'static str,
+        success: String,
         operation: impl FnOnce(&ProjectService) -> Result<(), ProjectServiceError> + Send + 'static,
         on_finished: impl FnOnce(&Self) + 'static,
     ) {
@@ -296,7 +296,7 @@ impl Window {
                 Err(_) => gettext("The Workspace operation failed."),
             };
             if let Some(window) = window {
-                window.toast(message);
+                window.toast(&message);
             }
         });
     }
@@ -374,7 +374,7 @@ fn confirmation(
     appearance: adw::ResponseAppearance,
 ) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(heading), body);
-    dialog.add_responses(&[(CANCEL, gettext("Cancel")), (CONFIRM, label)]);
+    dialog.add_responses(&[(CANCEL, &gettext("Cancel")), (CONFIRM, label)]);
     dialog.set_close_response(CANCEL);
     dialog.set_default_response(Some(CANCEL));
     dialog.set_response_appearance(CONFIRM, appearance);
@@ -403,7 +403,7 @@ fn present_confirmation(
 fn update_name_feedback(dialog: &adw::AlertDialog, entry: &gtk::Entry, error: &gtk::Label) {
     let message = validate_name(entry.text().as_str()).err().map(name_error);
     dialog.set_response_enabled(CONFIRM, message.is_none());
-    error.set_label(message.unwrap_or_default());
+    error.set_label(message.as_deref().unwrap_or_default());
     error.set_visible(message.is_some());
     entry.update_state(&[gtk::accessible::State::Invalid(if message.is_some() {
         gtk::AccessibleInvalidState::True
@@ -412,7 +412,7 @@ fn update_name_feedback(dialog: &adw::AlertDialog, entry: &gtk::Entry, error: &g
     })]);
 }
 
-fn name_error(error: InvalidName) -> &'static str {
+fn name_error(error: InvalidName) -> String {
     match error {
         InvalidName::Empty => gettext("Enter a name."),
         InvalidName::ControlCharacter => {
@@ -422,7 +422,7 @@ fn name_error(error: InvalidName) -> &'static str {
     }
 }
 
-pub(super) fn error_message(error: ProjectServiceError) -> &'static str {
+pub(super) fn error_message(error: ProjectServiceError) -> String {
     match error {
         ProjectServiceError::NotFound => gettext("This Workspace entry no longer exists."),
         ProjectServiceError::AlreadyRegistered => gettext("This folder is already registered."),

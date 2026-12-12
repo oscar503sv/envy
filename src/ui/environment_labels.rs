@@ -12,7 +12,7 @@ const ACTION: &str = "set-environment-label";
 const MENU_ACTION: &str = "win.set-environment-label";
 const AUTOMATIC: &str = "automatic";
 
-pub(super) fn label_text(label: EnvironmentLabel) -> &'static str {
+pub(super) fn label_text(label: EnvironmentLabel) -> String {
     match label {
         EnvironmentLabel::Development => gettext("Development"),
         EnvironmentLabel::Staging => gettext("Staging"),
@@ -55,7 +55,7 @@ impl EnvironmentBadge {
             }
         }
         self.icon.set_icon_name(Some(icon));
-        self.text.set_label(label_text(label));
+        self.text.set_label(&label_text(label));
     }
 }
 
@@ -66,7 +66,7 @@ pub(super) fn fill_environment_menu(section: &gio::Menu, read_only: Option<bool>
     for (text, kind) in std::iter::once((gettext("Automatic"), AUTOMATIC))
         .chain(EnvironmentLabel::ALL.map(|label| (label_text(label), label.kind())))
     {
-        let item = gio::MenuItem::new(Some(text), None);
+        let item = gio::MenuItem::new(Some(&text), None);
         item.set_action_and_target_value(Some(MENU_ACTION), Some(&kind.to_variant()));
         choices.append_item(&item);
     }
@@ -75,7 +75,7 @@ pub(super) fn fill_environment_menu(section: &gio::Menu, read_only: Option<bool>
     } else {
         gettext("Environment")
     };
-    section.append_submenu(Some(title), &choices);
+    section.append_submenu(Some(&title), &choices);
 }
 
 impl Window {

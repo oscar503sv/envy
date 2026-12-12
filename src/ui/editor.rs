@@ -485,7 +485,7 @@ impl EditorView {
                 "dialog-error-symbolic",
             ),
         };
-        self.imp().status_label.set_text(label);
+        self.imp().status_label.set_text(&label);
         self.imp().status_icon.set_icon_name(Some(icon));
         self.show_page(if is_protected { "protected" } else { "editor" });
     }
@@ -537,7 +537,7 @@ impl EditorView {
             dialog.force_close();
         }
         if has_draft {
-            self.edit_toast(gettext("Edit discarded"));
+            self.edit_toast(&gettext("Edit discarded"));
         }
     }
 
@@ -605,11 +605,12 @@ impl EditorView {
             }
         }
         if self.replay_history(&session, is_redo).is_err() {
-            self.edit_toast(if is_redo {
+            let message = if is_redo {
                 gettext("The edit could not be redone")
             } else {
                 gettext("The edit could not be undone")
-            });
+            };
+            self.edit_toast(&message);
         }
     }
 
@@ -985,9 +986,10 @@ impl EditorView {
                 .retain(|id, _| ids.contains(id));
         }
         let count = row_models.iter().filter(|row| row.is_assignment()).count();
-        self.imp()
-            .counter_label
-            .set_text(&format!("{}: {count}", gettext("Variables")));
+        self.imp().counter_label.set_text(
+            &ngettext("Variable: {count}", "Variables: {count}", count)
+                .replace("{count}", &count.to_string()),
+        );
         self.update_duplicate_summary(duplicate_key_count(row_models));
 
         let items: Vec<RowItem> = row_models.iter().map(RowItem::from_model).collect();

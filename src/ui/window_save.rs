@@ -157,9 +157,9 @@ impl Window {
                 super::workspace_sidebar::isolated_name(&glib::filename_display_name(&name))
             });
         if self.is_workspace_visible() {
-            let title = name.as_deref().unwrap_or_else(|| gettext("Envy"));
-            self.set_workspace_document_title(title);
-            self.set_title(Some(title));
+            let title = name.unwrap_or_else(|| gettext("Envy"));
+            self.set_workspace_document_title(&title);
+            self.set_title(Some(&title));
         } else if let Some(name) = &name {
             self.set_title(Some(name));
         }
@@ -178,7 +178,7 @@ impl Window {
             (false, true) => Some(gettext("File permissions may have changed.")),
             (false, false) => None,
         };
-        label.set_label(message.unwrap_or_default());
+        label.set_label(message.as_deref().unwrap_or_default());
         label.set_visible(message.is_some());
     }
 
@@ -226,7 +226,7 @@ impl Window {
         if self.confirm_open_drafts() {
             return true;
         }
-        self.toast(gettext("Finish editing the value before saving."));
+        self.toast(&gettext("Finish editing the value before saving."));
         false
     }
 
@@ -333,7 +333,7 @@ impl Window {
                 if !error.matches(gtk::DialogError::Dismissed)
                     && !error.matches(gtk::DialogError::Cancelled)
                 {
-                    self.toast(gettext("The save dialog could not be opened."));
+                    self.toast(&gettext("The save dialog could not be opened."));
                 }
                 return false;
             }
@@ -350,7 +350,7 @@ impl Window {
             return false;
         }
         let Some(registry) = self.imp().registry.borrow().clone() else {
-            self.toast(gettext("Envy could not save the file."));
+            self.toast(&gettext("Envy could not save the file."));
             return false;
         };
         self.save_selected_destination(session, registry, target)
@@ -373,7 +373,7 @@ impl Window {
         };
         let key = SessionKey::new(&resource, identity);
         if !matches!(reserve_window(&registry, &key), OpenStatus::Reserved) {
-            self.toast(gettext(
+            self.toast(&gettext(
                 "The destination is already open or in use by another window.",
             ));
             return false;
@@ -443,18 +443,18 @@ impl Window {
         match result {
             Ok(SaveOutcome::Reloaded) => {
                 self.announce_status(
-                    gettext("The file changed on disk and was reloaded"),
+                    &gettext("The file changed on disk and was reloaded"),
                     gtk::AccessibleAnnouncementPriority::Medium,
                 );
-                self.toast(gettext("Reloaded"));
+                self.toast(&gettext("Reloaded"));
             }
             Ok(SaveOutcome::Saved) => {
                 self.announce_status(
-                    gettext("Saved"),
+                    &gettext("Saved"),
                     gtk::AccessibleAnnouncementPriority::Medium,
                 );
                 if !self.has_open_draft() {
-                    self.toast(gettext("Saved"));
+                    self.toast(&gettext("Saved"));
                 }
             }
             Ok(SaveOutcome::WrittenWithWarning {
@@ -463,16 +463,16 @@ impl Window {
             }) => {
                 let message =
                     gettext("The file was written, but Envy could not verify its contents.");
-                self.announce_status(message, gtk::AccessibleAnnouncementPriority::High);
-                self.toast(message);
+                self.announce_status(&message, gtk::AccessibleAnnouncementPriority::High);
+                self.toast(&message);
             }
             Ok(_) => {}
             Err(error) => {
                 self.announce_status(
-                    gettext("Saving failed"),
+                    &gettext("Saving failed"),
                     gtk::AccessibleAnnouncementPriority::High,
                 );
-                self.toast(cli::save_error_message(error));
+                self.toast(&cli::save_error_message(error));
             }
         }
     }
@@ -494,7 +494,7 @@ fn can_overwrite(session: &DocumentSession) -> bool {
         && session.permission_warning().is_none()
 }
 
-pub(super) fn post_write_warning(reason: PostWriteFailure) -> &'static str {
+pub(super) fn post_write_warning(reason: PostWriteFailure) -> String {
     match reason {
         PostWriteFailure::Mode => gettext(
             "The file was written, but its permission bits could not be verified. Acknowledge this warning to save again.",

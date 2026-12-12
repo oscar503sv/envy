@@ -158,7 +158,7 @@ impl Window {
 
         if !is_restore {
             self.select_workspace_row(uri, None);
-            self.set_workspace_status(gettext("Loading…"), None, None);
+            self.set_workspace_status(&gettext("Loading…"), None, None);
         }
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
@@ -197,7 +197,7 @@ impl Window {
                 }
                 OpenResult::Occupied(owner, key) => {
                     window.select_workspace_row(uri, Some(&key));
-                    let button = gtk::Button::with_label(gettext("Show Window"));
+                    let button = gtk::Button::with_label(&gettext("Show Window"));
                     button.add_css_class("suggested-action");
                     button.add_css_class("pill");
                     let owner = owner.window.downgrade();
@@ -212,7 +212,7 @@ impl Window {
                         }
                     });
                     window.show_workspace_status(
-                        gettext("Open in Another Window"),
+                        &gettext("Open in Another Window"),
                         None,
                         Some(&button),
                     );
@@ -228,8 +228,8 @@ impl Window {
                 }
                 OpenResult::Failed(error) => {
                     window.show_workspace_status(
-                        gettext("Could Not Open File"),
-                        Some(cli::open_error_message(error)),
+                        &gettext("Could Not Open File"),
+                        Some(&cli::open_error_message(error)),
                         None,
                     );
                 }
@@ -351,7 +351,7 @@ impl Window {
             if self.confirm_open_drafts() {
                 return true;
             }
-            self.toast(gettext("Finish editing the value before switching files."));
+            self.toast(&gettext("Finish editing the value before switching files."));
         }
         if let Some(page) = self.imp().workspace_page.borrow_mut().as_mut() {
             page.sync_selection(false);

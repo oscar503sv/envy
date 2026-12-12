@@ -57,11 +57,11 @@ impl EditorView {
         {
             let session = session.borrow();
             if self.is_read_only() || session.is_read_only() {
-                self.edit_toast(gettext("This file is read-only"));
+                self.edit_toast(&gettext("This file is read-only"));
                 return;
             }
             if session.revision() != revision {
-                self.edit_toast(gettext("The deletion can no longer be undone"));
+                self.edit_toast(&gettext("The deletion can no longer be undone"));
                 return;
             }
         }
@@ -74,8 +74,8 @@ impl EditorView {
         let Some(window) = self.edit_window() else {
             return;
         };
-        let toast = adw::Toast::new(gettext("Variable deleted"));
-        toast.set_button_label(Some(gettext("Undo")));
+        let toast = adw::Toast::new(&gettext("Variable deleted"));
+        toast.set_button_label(Some(&gettext("Undo")));
         let editor = self.downgrade();
         toast.connect_button_clicked(move |_| {
             if let Some(editor) = editor.upgrade() {
@@ -88,9 +88,9 @@ impl EditorView {
 
     fn delete_error_toast(&self, error: SessionError) {
         match error {
-            SessionError::Saving => self.edit_toast(gettext("Wait for the save to finish")),
-            SessionError::Protected => self.edit_toast(gettext("This file is read-only")),
-            _ => self.edit_toast(gettext("The variable could not be deleted")),
+            SessionError::Saving => self.edit_toast(&gettext("Wait for the save to finish")),
+            SessionError::Protected => self.edit_toast(&gettext("This file is read-only")),
+            _ => self.edit_toast(&gettext("The variable could not be deleted")),
         }
     }
 }

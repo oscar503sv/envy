@@ -66,7 +66,7 @@ pub(super) fn check_workspace_narrow() {
     assert_tab_reaches(&window, &sidebar_header, &sidebar_actions);
 
     let details = find_widget::<gtk::Button>(&sidebar, |item| {
-        item.label().as_deref() == Some(gettext("View Workspace Details"))
+        item.label().as_deref() == Some(&gettext("View Workspace Details"))
     })
     .expect("details button");
     assert!(details.grab_focus() && WidgetExt::activate(&details));
@@ -127,7 +127,7 @@ pub(super) fn check_workspace_narrow() {
     })
     .expect("Workspace Save");
     assert!(save.icon_name().as_deref() == Some("document-save-symbolic"));
-    assert!(save.tooltip_text().as_deref() == Some(gettext("Save")));
+    assert!(save.tooltip_text().as_deref() == Some(&gettext("Save")));
     let menu = find_widget::<gtk::MenuButton>(&editor_header, |_| true).expect("Workspace menu");
     assert!(
         menu.menu_model()
@@ -207,7 +207,7 @@ pub(super) fn check_workspace_narrow() {
                 .is_some_and(|page| page.title() == gettext("Open in Another Window"))
     });
     let show_window = find_widget::<gtk::Button>(&content, |button| {
-        button.label().as_deref() == Some(gettext("Show Window"))
+        button.label().as_deref() == Some(&gettext("Show Window"))
     })
     .expect("Show Window action");
     assert!(show_window.grab_focus());
@@ -218,7 +218,7 @@ pub(super) fn check_workspace_narrow() {
         !split.is_collapsed() && sidebar_header.is_mapped() && editor_header.is_mapped()
     });
     assert!(window.width() > 600 && !window.imp().window_header.is_mapped());
-    assert!(save.label().as_deref() == Some(gettext("Save")));
+    assert!(save.label().as_deref() == Some(&gettext("Save")));
 
     window.destroy();
 
@@ -357,7 +357,7 @@ fn check_conflict_banner_survives_resizes() {
     );
     drain_until(|| session.borrow().is_conflicted() && window.banner().is_revealed());
     assert!(window.banner().is_ancestor(&content));
-    assert!(window.banner().button_label().as_deref() == Some(gettext("Resolve…")));
+    assert!(window.banner().button_label().as_deref() == Some(&gettext("Resolve…")));
     assert_fits(window.banner(), &content);
     assert!(
         window
@@ -380,7 +380,7 @@ fn check_conflict_banner_survives_resizes() {
     assert!(session.borrow().is_conflicted());
     assert!(editor.is_expanded(multiline_id));
     assert!(search.is_search_mode());
-    assert!(save.label().as_deref() == Some(gettext("Save")));
+    assert!(save.label().as_deref() == Some(&gettext("Save")));
     assert!(!window.imp().window_header.is_visible());
 
     // Narrow again with an add-variable dialog open.
@@ -435,7 +435,7 @@ fn check_conflict_banner_survives_resizes() {
     drain_until(|| !split.shows_content() && !content.is_mapped());
     assert!(window.banner().is_revealed());
     let details = find_widget::<gtk::Button>(&sidebar, |item| {
-        item.label().as_deref() == Some(gettext("View Workspace Details"))
+        item.label().as_deref() == Some(&gettext("View Workspace Details"))
     })
     .expect("details button");
     assert!(!details.is_visible());
@@ -515,7 +515,7 @@ fn check_welcome_round_trip_moves_document_status() {
     assert!(!window.imp().window_header.is_mapped());
     assert!(window.imp().document_status.is_ancestor(&page_snapshot));
     assert!(!window.banner().is_revealed());
-    assert!(window.title().as_deref() == Some(gettext("Envy")));
+    assert!(window.title().as_deref() == Some(&gettext("Envy")));
     let add_project = {
         let page = window.imp().workspace_page.borrow();
         let page = page.as_ref().expect("Workspace page");

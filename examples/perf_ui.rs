@@ -115,7 +115,13 @@ impl Series {
     clippy::disallowed_methods,
     reason = "the example reports the timings the user requested"
 )]
+#[allow(
+    unsafe_code,
+    reason = "initializes the locale before GTK or other threads"
+)]
 fn main() -> ExitCode {
+    // SAFETY: No GTK initialization or threads have been started.
+    unsafe { i18n::init() };
     let stdout = io::stdout();
     let mut output = stdout.lock();
     let status = run(&mut output)

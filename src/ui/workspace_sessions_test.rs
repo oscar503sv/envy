@@ -67,7 +67,7 @@ pub(super) fn check_workspace_sessions() {
             .find(|row| row.title() == title)
             .expect("file row")
     };
-    let is_modified = |title: &str| row(title).subtitle().as_deref() == Some(gettext("Modified"));
+    let is_modified = |title: &str| row(title).subtitle().as_deref() == Some(&gettext("Modified"));
     let select = |title: &str| {
         let row = row(title);
         assert!(row.grab_focus());
@@ -148,7 +148,7 @@ pub(super) fn check_workspace_sessions() {
         .and_then(|page| page.child())
         .and_downcast::<gtk::Button>()
         .expect("Show Window button");
-    assert!(button.label().as_deref() == Some(gettext("Show Window")));
+    assert!(button.label().as_deref() == Some(&gettext("Show Window")));
     button.emit_clicked();
     drain_until(|| app.active_window().as_ref() == Some(quick.upcast_ref()));
 

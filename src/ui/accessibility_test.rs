@@ -35,11 +35,11 @@ fn check_announcements_are_safe() {
     window.present();
     drain_until(|| window.is_mapped());
     window.announce_status(
-        gettext("Saved"),
+        &gettext("Saved"),
         gtk::AccessibleAnnouncementPriority::Medium,
     );
     window.announce_status(
-        gettext("The file changed on disk"),
+        &gettext("The file changed on disk"),
         gtk::AccessibleAnnouncementPriority::High,
     );
     drain_until(|| window.is_mapped());
@@ -119,7 +119,7 @@ fn check_quick_edit() {
     editor.test_set_search("ABSENT");
     drain_until(|| editor.test_first_row().is_none());
     let close_search = find_widget::<gtk::Button>(&window, |button| {
-        button.is_mapped() && button.tooltip_text().as_deref() == Some(gettext("Close search"))
+        button.is_mapped() && button.tooltip_text().as_deref() == Some(&gettext("Close search"))
     })
     .expect("search close button");
     tab_to(&window, &close_search);
@@ -159,7 +159,7 @@ fn check_add_variable(window: &Window) {
     assert!(has_focus(&value));
     value.set_text(SENTINEL);
     let add = find_widget::<gtk::Button>(&dialog, |button| {
-        button.label().as_deref() == Some(gettext("Add"))
+        button.label().as_deref() == Some(&gettext("Add"))
     })
     .expect("add response");
     assert!((0..4).any(|_| {

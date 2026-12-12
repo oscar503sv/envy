@@ -12,7 +12,6 @@ use super::{Rc, RefCell, Window, gettext};
 use crate::application::open_file;
 
 pub(super) const PAGE: &str = "welcome";
-pub(super) const DESCRIPTION: &str = "Open a .env file to start editing.";
 
 impl Window {
     /// Builds the page a window shows before it owns a document.
@@ -20,13 +19,13 @@ impl Window {
         let page = adw::StatusPage::builder()
             .icon_name("text-x-generic-symbolic")
             .title(gettext("Envy"))
-            .description(gettext(DESCRIPTION))
+            .description(gettext("Open a .env file to start editing."))
             .build();
-        let button = gtk::Button::with_label(gettext("Open File…"));
+        let button = gtk::Button::with_label(&gettext("Open File…"));
         button.add_css_class("suggested-action");
         button.add_css_class("pill");
         button.set_action_name(Some("win.open"));
-        let add = gtk::Button::with_label(gettext("Add Project…"));
+        let add = gtk::Button::with_label(&gettext("Add Project…"));
         add.add_css_class("pill");
         add.set_action_name(Some("win.add-project"));
 
@@ -77,11 +76,11 @@ impl Window {
             .modal(true)
             .build();
         let environment = gtk::FileFilter::new();
-        environment.set_name(Some(gettext("Environment Files")));
+        environment.set_name(Some(&gettext("Environment Files")));
         environment.add_pattern(".env*");
         environment.add_pattern("*.env");
         let all_files = gtk::FileFilter::new();
-        all_files.set_name(Some(gettext("All Files")));
+        all_files.set_name(Some(&gettext("All Files")));
         all_files.add_pattern("*");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&environment);
@@ -104,7 +103,7 @@ impl Window {
                     if !error.matches(gtk::DialogError::Dismissed)
                         && !error.matches(gtk::DialogError::Cancelled) =>
                 {
-                    window.toast(gettext("The file dialog could not be opened."));
+                    window.toast(&gettext("The file dialog could not be opened."));
                 }
                 Err(_) => {}
             }

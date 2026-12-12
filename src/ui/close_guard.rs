@@ -217,7 +217,7 @@ impl Window {
         if self.is_save_active() {
             let active = &self.imp().wait_for_save_toast;
             if active.borrow().is_none() {
-                let toast = adw::Toast::new(gettext("Wait for the save to finish"));
+                let toast = adw::Toast::new(&gettext("Wait for the save to finish"));
                 let weak = self.downgrade();
                 toast.connect_dismissed(move |_| {
                     if let Some(window) = weak.upgrade() {
@@ -297,20 +297,20 @@ impl ClosePrompt {
 
 fn quick_edit_close_dialog(save_as: bool) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(
-        Some(gettext("Save changes?")),
-        Some(gettext("Unsaved changes will be lost if you discard them.")),
+        Some(&gettext("Save changes?")),
+        Some(&gettext(
+            "Unsaved changes will be lost if you discard them.",
+        )),
     );
+    let save = if save_as {
+        gettext("Save As…")
+    } else {
+        gettext("Save")
+    };
     dialog.add_responses(&[
-        ("cancel", gettext("Cancel")),
-        ("discard", gettext("Discard")),
-        (
-            "save",
-            if save_as {
-                gettext("Save As…")
-            } else {
-                gettext("Save")
-            },
-        ),
+        ("cancel", &gettext("Cancel")),
+        ("discard", &gettext("Discard")),
+        ("save", &save),
     ]);
     configure_close_responses(&dialog);
     dialog

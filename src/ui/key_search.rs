@@ -67,7 +67,7 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
 /// Formats the visible match counter placed inside the search bar.
 pub(crate) fn match_summary(matches: usize) -> String {
     match matches {
-        0 => gettext("No matches").to_owned(),
+        0 => gettext("No matches"),
         count => ngettext("{count} match", "{count} matches", count)
             .replace("{count}", &count.to_string()),
     }

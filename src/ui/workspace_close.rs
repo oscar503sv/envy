@@ -56,7 +56,7 @@ impl Window {
             names.len(),
         )
         .replace("{count}", &names.len().to_string());
-        let dialog = adw::AlertDialog::new(Some(gettext("Save changes?")), Some(&summary));
+        let dialog = adw::AlertDialog::new(Some(&gettext("Save changes?")), Some(&summary));
         let list = gtk::Label::builder()
             .label(names.join("\n"))
             .wrap(true)
@@ -71,9 +71,9 @@ impl Window {
             .build();
         dialog.set_extra_child(Some(&scrolled));
         dialog.add_responses(&[
-            ("cancel", gettext("Cancel")),
-            ("discard", gettext("Discard All")),
-            ("save", gettext("Save All")),
+            ("cancel", &gettext("Cancel")),
+            ("discard", &gettext("Discard All")),
+            ("save", &gettext("Save All")),
         ]);
         configure_close_responses(&dialog);
         dialog
