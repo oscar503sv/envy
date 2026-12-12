@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50** y **D-18** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-50 y D-18 el 2026-12-11). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-06):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51** y **D-52** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -435,6 +435,14 @@ Resultados:
 - **Resolución (2026-12-11, usuario):**
   1. Cabecera por panel, según el patrón de GNOME. Con el Workspace visible, la barra lateral tiene su propia cabecera (Agregar proyecto, Refrescar) y el editor la suya (nombre del archivo, Guardar, menú del documento y el botón Volver automático de `AdwNavigationSplitView`). La cabecera única de la ventana se queda para la bienvenida y Quick Edit, que no cambian.
   2. El split view se colapsa en una sola columna con un `AdwBreakpoint` `max-width: 600sp`.
+
+#### D-51 — Sesiones limpias del Workspace — **RESUELTA**
+- **Contexto:** ENV-T063, hallazgo de seguridad F2 de ENV-T060. Cada archivo abierto en el Workspace conserva su sesión (con los valores en memoria), su monitor y su entrada del registro hasta cerrar la ventana, y cada activación vuelve a leer todos los documentos.
+- **Resolución (2026-12-11, usuario):** al cambiar de archivo, la sesión anterior se libera si no tiene cambios sin guardar (y no está guardándose ni en conflicto). Solo quedan la sesión activa y las modificadas, y solo esas se sondean o se vuelven a leer. Reabrir un archivo liberado lo vuelve a leer del disco.
+
+#### D-52 — Listado del Workspace por carpeta con plazo — **RESUELTA**
+- **Contexto:** ENV-T063, heredado de ENV-T059. Todo el catálogo se lista en un único `spawn_blocking`, así que una carpeta en un montaje colgado (NFS, FUSE) deja la barra lateral entera en «Loading…».
+- **Resolución (2026-12-11, usuario):** cada carpeta (raíz y servicios) se lista por separado, con un plazo. Las que terminan se pintan en cuanto llegan; la que no responde a tiempo muestra un aviso recuperable con «Try Again», sin bloquear al resto.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 

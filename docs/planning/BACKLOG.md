@@ -1979,7 +1979,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T058, ENV-T060, ENV-T061, ENV-T062, ENV-T064, ENV-T065, ENV-T066 |
 | Bloquea a | ENV-T075, ENV-T080 |
 | Sprint propuesto | S12 (2027-02-08 → 2027-02-12) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones en src/; registro de defectos |
 
@@ -1990,6 +1990,14 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Defectos P0 abiertos = 0.
 
 **Pruebas:** Suite automática completa + guion manual de Workspace.
+
+**Heredado de ENV-T063 (2026-12-11), para ENV-T073, ENV-T075 y ENV-T082:**
+- **Registro de defectos:** `docs/testing/WORKSPACE_DEFECTS.md`, con el guion manual de las Situaciones B, C y E (pendiente de ejecutar a mano en GNOME). Abiertos: WS-05 y WS-07 para ENV-T075 (crear un monitor de carpeta aún resuelve la ruta en el hilo principal; una carpeta colgada sigue ocupando un hilo de GIO, uno más por cada «Try Again», y ese grupo lo comparten los guardados y el estado) y WS-06 para ENV-T073 (la comparación no se actualiza si cambia `.env.example`).
+- **D-51:** `release_clean_workspace_document` (`src/ui/workspace_sessions.rs`) suelta la sesión limpia anterior al cambiar de archivo. Un archivo liberado se abre en Quick Edit como ventana nueva; uno modificado sigue redirigiendo (D-48).
+- **D-52:** `FolderDiscovery` (`src/ui/workspace_view.rs`) lista cada carpeta en su propio `spawn_blocking` con un plazo de 5 s y una caché por carpeta; una pasada nueva descarta los resultados tardíos por generación. «This folder is not responding.» lleva «Try Again» (alcanzable con Tab).
+- **Cierre:** cerrar la última ventana espera la escritura del estado como mucho 2 s (`STATE_WRITE_TIMEOUT`, ahora en `src/workspace_state.rs`). El diálogo de varios archivos sin guardar distingue nombres repetidos con la ruta relativa al proyecto y, si aún coinciden, con la ruta completa aislada.
+- **Foco (ENV-T073):** cada re-listado reconstruye la barra lateral. Un evento del monitor que llega mientras el usuario recorre la barra con Tab puede moverle el foco; la prueba GTK de D-52 aparta el monitor para no depender de eso.
+- **Pruebas GTK:** `workspace_situations_test.rs` (B, C, E y el plazo) y `workspace_integration_test.rs` (nombres en el diálogo de cierre y agrupación de refrescos). La espera de `check_quit_guard` sobre la ventana activa falla a veces en un escritorio real (no en xvfb).
 
 ### E7 — Environment Tools
 
