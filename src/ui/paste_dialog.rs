@@ -536,8 +536,7 @@ impl Window {
         {
             action.set_enabled(
                 !self.imp().is_paste_pending.get()
-                    && !self.imp().is_choosing_destination.get()
-                    && self.visible_dialog().is_none()
+                    && !self.has_modal_shortcut_block()
                     && session.is_some_and(can_paste),
             );
         }
@@ -554,6 +553,8 @@ impl Window {
     fn current_paste_session(&self, original: &Session) -> bool {
         self.is_visible()
             && !self.is_destroyed()
+            // The paste dialog may still be closing here, so only a destination
+            // chooser blocks applying it.
             && !self.imp().is_choosing_destination.get()
             && self
                 .session()
@@ -571,7 +572,7 @@ impl Window {
         else {
             return;
         };
-        if self.visible_dialog().is_some() || self.imp().is_paste_pending.get() {
+        if self.has_modal_shortcut_block() || self.imp().is_paste_pending.get() {
             return;
         }
         // Rebuilding the rows after Apply would drop an open draft silently (D-42).

@@ -89,9 +89,14 @@ impl Window {
         dialog.set_filters(Some(&filters));
         dialog.set_default_filter(Some(&environment));
 
+        self.imp().is_choosing_file.set(true);
+        self.refresh_modal_actions();
         let window = self.clone();
         glib::spawn_future_local(async move {
-            match dialog.open_future(Some(&window)).await {
+            let result = dialog.open_future(Some(&window)).await;
+            window.imp().is_choosing_file.set(false);
+            window.refresh_modal_actions();
+            match result {
                 Ok(file) => {
                     open_file(&app, &registry, &workspace, &file, Some(&window)).await;
                 }

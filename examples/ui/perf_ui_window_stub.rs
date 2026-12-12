@@ -49,6 +49,12 @@ impl Window {
         false
     }
 
+    pub(in crate::ui) fn has_modal_shortcut_block(&self) -> bool {
+        false
+    }
+
+    pub(in crate::ui) fn set_opening_add_variable(&self, _: bool) {}
+
     pub(crate) fn is_close_pending(&self) -> bool {
         false
     }

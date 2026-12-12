@@ -182,8 +182,8 @@ impl Window {
         label.set_visible(message.is_some());
     }
 
-    fn refresh_save_actions(&self, session: Option<&DocumentSession>) {
-        let can_save_as = !self.imp().is_choosing_destination.get()
+    pub(super) fn refresh_save_actions(&self, session: Option<&DocumentSession>) {
+        let can_save_as = !self.has_modal_shortcut_block()
             && !self.imp().is_close_save_waiting.get()
             && !self.has_deferred_save()
             && session.is_some_and(|session| !session.is_protected() && !session.is_saving());

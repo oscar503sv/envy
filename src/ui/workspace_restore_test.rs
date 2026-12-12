@@ -81,6 +81,8 @@ pub(super) fn check_workspace_restore() {
     assert!(retry.is_sensitive() && retry.has_css_class("flat"));
     assert!(retry.action_name().as_deref() == Some("win.refresh-workspace"));
     assert!(!notice.is_activatable() && !notice.is_selectable());
+    assert!(notice.child_focus(gtk::DirectionType::TabForward));
+    assert!(GtkWindowExt::focus(&window).as_ref() == Some(retry.upcast_ref()));
     assert!(visible_status(&content).title() == gettext("Select a file"));
     assert!(fs::create_dir(&root).is_ok());
 

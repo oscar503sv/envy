@@ -54,6 +54,13 @@ mod workspace_restore_test;
 #[path = "workspace_narrow_test.rs"]
 mod workspace_narrow_test;
 
+#[cfg(test)]
+#[path = "shortcuts_test.rs"]
+mod shortcuts_test;
+
+#[path = "window_shortcuts.rs"]
+mod shortcuts;
+
 #[path = "workspace_close.rs"]
 mod workspace_close;
 
@@ -106,6 +113,8 @@ mod imp {
         pub(super) is_close_pending: Cell<bool>,
         pub(super) is_close_save_waiting: Cell<bool>,
         pub(super) is_paste_pending: Cell<bool>,
+        pub(super) is_choosing_file: Cell<bool>,
+        pub(super) is_opening_add_variable: Cell<bool>,
         pub(super) is_choosing_destination: Cell<bool>,
         pub(super) is_destroyed: Cell<bool>,
         pub(super) document: RefCell<Option<Rc<conflict_view::ExternalState>>>,
@@ -137,6 +146,7 @@ mod imp {
             self.obj().install_paste_action();
             self.obj().install_open_action();
             self.obj().install_welcome();
+            self.obj().install_shortcut_actions();
             let window = self.obj().downgrade();
             self.banner.connect_button_clicked(move |_| {
                 if let Some(window) = window.upgrade() {
@@ -148,7 +158,7 @@ mod imp {
     impl WidgetImpl for Window {}
     impl WindowImpl for Window {
         fn close_request(&self) -> glib::Propagation {
-            if self.obj().guard_close() {
+            if self.obj().has_modal_shortcut_block() || self.obj().guard_close() {
                 glib::Propagation::Stop
             } else {
                 self.parent_close_request()
@@ -197,6 +207,7 @@ impl Window {
         let session = document.as_ref().map(|document| document.session.borrow());
         self.refresh_save_status(session.as_deref());
         self.refresh_history_actions(session.as_deref());
+        self.refresh_shortcut_actions(session.as_deref());
         self.refresh_copy_actions(session.as_deref());
         self.refresh_paste_action(session.as_deref());
         if let (Some(session), Some(document)) = (session, document.as_ref()) {
@@ -220,7 +231,7 @@ impl Window {
             let window = self.downgrade();
             action.connect_activate(move |_, _| {
                 if let Some(window) = window.upgrade()
-                    && window.visible_dialog().is_none()
+                    && !window.has_modal_shortcut_block()
                     && let Some(editor) = window.imp().editor.borrow().clone()
                 {
                     editor.activate_history(is_redo);
@@ -229,18 +240,14 @@ impl Window {
             self.add_action(&action);
         }
         self.connect_visible_dialog_notify(|window| {
-            let session = window.session();
-            let session = session.as_ref().map(|session| session.borrow());
-            window.refresh_history_actions(session.as_deref());
-            window.refresh_paste_action(session.as_deref());
+            window.refresh_modal_actions();
             window.resume_workspace_redirect();
         });
     }
 
     fn refresh_history_actions(&self, session: Option<&DocumentSession>) {
         let session = session.filter(|session| {
-            self.visible_dialog().is_none()
-                && !self.imp().is_choosing_destination.get()
+            !self.has_modal_shortcut_block()
                 && !session.is_read_only()
                 && !session.is_protected()
                 && !session.is_saving()
@@ -305,6 +312,7 @@ mod tests {
         // The test only runs on request, so a missing display is a failure.
         assert!(adw::init().is_ok(), "GTK could not initialize: no display");
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
+        shortcuts_test::check_shortcuts();
         check_welcome();
         check_workspace_actions();
         workspace_sidebar_test::check_workspace_sidebar();
@@ -377,13 +385,6 @@ mod tests {
                 .map(EditorView::status_text)
         };
         assert!(status_text().as_deref() == Some(gettext("Conflict")));
-        let shortcuts = window
-            .imp()
-            .editor
-            .borrow()
-            .as_ref()
-            .map(EditorView::search_shortcut_count);
-        assert!(shortcuts == Some(2), "Ctrl+F and Ctrl+N are registered");
         window.refresh_status();
         assert!(banner.is_revealed() && session.borrow().permission_warning().is_some());
 
@@ -1557,8 +1558,11 @@ mod tests {
             let dialog = window.visible_dialog().expect("conversion dialog");
             assert!(entry.text() == conversion_draft);
             assert!(!session.borrow().is_dirty() && !session.borrow().can_undo());
+            // libadwaita 1.5 does not close a dialog answered while it is still animating in.
+            let shown = std::time::Instant::now();
+            drain_until(|| shown.elapsed() > std::time::Duration::from_millis(500));
             respond(&dialog, "cancel");
-            drain_until(|| !row.test_is_converting());
+            drain_until(|| !row.test_is_converting() && window.visible_dialog().is_none());
             assert!(entry.text() == conversion_draft);
             assert!(row.focus_field());
         }
@@ -2282,7 +2286,7 @@ mod tests {
     }
 
     /// Sets nothing and only reads what an explicit action put on the clipboard.
-    fn read_clipboard(clipboard: &gtk::gdk::Clipboard) -> Option<String> {
+    pub(super) fn read_clipboard(clipboard: &gtk::gdk::Clipboard) -> Option<String> {
         let done = Rc::new(Cell::new(false));
         let text = Rc::new(RefCell::new(None));
         let finished = Rc::clone(&done);

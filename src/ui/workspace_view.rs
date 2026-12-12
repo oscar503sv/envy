@@ -109,6 +109,22 @@ impl Window {
                 window.open_workspace_file(&uri);
             }
         });
+        self.install_sidebar_keys(&page.list());
+        for property in ["collapsed", "show-content"] {
+            let weak = self.downgrade();
+            page.split
+                .connect_notify_local(Some(property), move |_, _| {
+                    if let Some(window) = weak.upgrade() {
+                        window.refresh_shortcut_visibility();
+                    }
+                });
+        }
+        let weak = self.downgrade();
+        page.content.connect_visible_child_name_notify(move |_| {
+            if let Some(window) = weak.upgrade() {
+                window.refresh_shortcut_visibility();
+            }
+        });
         let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             600.0,
@@ -132,6 +148,7 @@ impl Window {
                 window.refresh_listing();
             }
         });
+        self.refresh_shortcut_visibility();
         let weak = self.downgrade();
         self.imp()
             .workspace_monitor
@@ -150,6 +167,58 @@ impl Window {
             window.imp().workspace_monitor.take();
         });
         self.refresh_listing();
+    }
+
+    fn install_sidebar_keys(&self, list: &gtk::ListBox) {
+        use gtk::gdk::Key;
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = self.downgrade();
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            if !matches!(key, Key::Left | Key::Right)
+                || modifiers.intersects(gtk::accelerator_get_default_mod_mask())
+            {
+                return glib::Propagation::Proceed;
+            }
+            let Some(window) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            // Tree views mirror the arrows in right-to-left locales.
+            let collapse_key = if window.direction() == gtk::TextDirection::Rtl {
+                Key::Right
+            } else {
+                Key::Left
+            };
+            let Some(row) = GtkWindowExt::focus(&window).and_then(|focus| {
+                focus
+                    .clone()
+                    .downcast::<gtk::ListBoxRow>()
+                    .ok()
+                    .or_else(|| {
+                        focus
+                            .ancestor(gtk::ListBoxRow::static_type())
+                            .and_downcast()
+                    })
+            }) else {
+                return glib::Propagation::Proceed;
+            };
+            if window
+                .imp()
+                .workspace_page
+                .borrow_mut()
+                .as_mut()
+                .is_some_and(|page| {
+                    row.parent().as_ref() == Some(page.list().upcast_ref())
+                        && page.handle_horizontal_key(&row, key == collapse_key)
+                })
+            {
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+        list.add_controller(keys);
     }
 
     fn place_document_status(&self) {

@@ -226,6 +226,8 @@ mod imp {
         pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub(super) search_counter: TemplateChild<gtk::Label>,
+        pub(super) is_focusing_search: Cell<bool>,
+        pub(super) pre_search_focus: glib::WeakRef<gtk::Widget>,
         pub(super) store: RefCell<Option<gio::ListStore>>,
         pub(super) filter: RefCell<Option<gtk::CustomFilter>>,
         pub(super) filter_model: RefCell<Option<gtk::FilterListModel>>,
@@ -347,8 +349,22 @@ mod imp {
                     }
                     if let Some(view) = weak.upgrade() {
                         view.imp().search_entry.set_text("");
+                        if let Some(field) = view.imp().pre_search_focus.upgrade()
+                            && field.is_mapped()
+                        {
+                            field.grab_focus();
+                        }
+                        view.imp().pre_search_focus.set(None);
+                        view.imp().is_focusing_search.set(false);
                     }
                 });
+
+            let weak = self.obj().downgrade();
+            self.search_entry.connect_map(move |_| {
+                if let Some(view) = weak.upgrade() {
+                    view.focus_search_entry();
+                }
+            });
 
             // GtkSearchBar's own Escape capture only works when its child is a
             // GtkSearchEntry; the counter shares that bar, so close explicitly.
@@ -359,47 +375,16 @@ mod imp {
                 let Some(view) = weak.upgrade() else {
                     return glib::Propagation::Proceed;
                 };
-                if let Some(row) = view.focused_row()
-                    && row.handle_key(keyval, modifiers) == glib::Propagation::Stop
-                {
+                if keyval == gtk::gdk::Key::Escape && view.imp().search_bar.is_search_mode() {
+                    view.imp().search_bar.set_search_mode(false);
                     return glib::Propagation::Stop;
                 }
-                if keyval != gtk::gdk::Key::Escape || !view.imp().search_bar.is_search_mode() {
-                    return glib::Propagation::Proceed;
-                }
-                view.imp().search_bar.set_search_mode(false);
-                glib::Propagation::Stop
+                view.focused_row()
+                    .map_or(glib::Propagation::Proceed, |row| {
+                        row.handle_key(keyval, modifiers)
+                    })
             });
             self.obj().add_controller(keys);
-
-            let weak = self.obj().downgrade();
-            let action = gtk::CallbackAction::new(move |_, _| {
-                if let Some(view) = weak.upgrade() {
-                    view.open_search();
-                }
-                glib::Propagation::Stop
-            });
-            let controller = gtk::ShortcutController::new();
-            // Global so Ctrl+F works regardless of which row has focus.
-            controller.set_scope(gtk::ShortcutScope::Global);
-            let trigger =
-                gtk::KeyvalTrigger::new(gtk::gdk::Key::f, gtk::gdk::ModifierType::CONTROL_MASK);
-            controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
-            self.obj().add_controller(controller);
-
-            let weak = self.obj().downgrade();
-            let action = gtk::CallbackAction::new(move |_, _| {
-                if let Some(view) = weak.upgrade() {
-                    view.open_add_variable();
-                }
-                glib::Propagation::Stop
-            });
-            let controller = gtk::ShortcutController::new();
-            controller.set_scope(gtk::ShortcutScope::Global);
-            let trigger =
-                gtk::KeyvalTrigger::new(gtk::gdk::Key::n, gtk::gdk::ModifierType::CONTROL_MASK);
-            controller.add_shortcut(gtk::Shortcut::new(Some(trigger), Some(action)));
-            self.obj().add_controller(controller);
         }
     }
 
@@ -844,7 +829,7 @@ impl EditorView {
     }
 
     /// Shows the search bar and puts the caret in the query field.
-    fn open_search(&self) {
+    pub(super) fn open_search(&self) {
         if !self.is_editor_page_visible()
             || self
                 .edit_window()
@@ -852,14 +837,31 @@ impl EditorView {
         {
             return;
         }
+        if let Some(focus) = self.list_focus() {
+            self.imp().pre_search_focus.set(Some(&focus));
+        }
+        self.imp().is_focusing_search.set(true);
         self.imp().search_bar.set_search_mode(true);
-        // The entry is only mapped once the bar reveals; grabbing focus
-        // before that is redirected elsewhere by GTK.
-        let entry = self.imp().search_entry.downgrade();
+        let weak = self.downgrade();
         glib::idle_add_local_once(move || {
-            if let Some(entry) = entry.upgrade() {
-                entry.grab_focus();
-                entry.select_region(0, -1);
+            if let Some(view) = weak.upgrade() {
+                view.focus_search_entry();
+            }
+        });
+    }
+
+    fn focus_search_entry(&self) {
+        let entry = &*self.imp().search_entry;
+        if !self.is_focusing_search() || !entry.is_mapped() {
+            return;
+        }
+        entry.grab_focus();
+        entry.select_region(0, -1);
+        // Workspace rows check blur in an idle callback after focus moves.
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(view) = weak.upgrade() {
+                view.imp().is_focusing_search.set(false);
             }
         });
     }
@@ -870,17 +872,29 @@ impl EditorView {
         self.imp().search_entry.set_text(text);
     }
 
+    pub(super) fn is_focusing_search(&self) -> bool {
+        self.imp().is_focusing_search.get()
+    }
+
     #[cfg(test)]
-    pub(super) fn search_shortcut_count(&self) -> u32 {
-        self.observe_controllers()
-            .iter::<glib::Object>()
-            .flatten()
-            .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
-            .map(|controller| controller.n_items())
-            .sum()
+    pub(super) fn search_has_focus(&self) -> bool {
+        let entry = &*self.imp().search_entry;
+        self.root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| focus == *entry || focus.is_ancestor(entry))
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_searching(&self) -> bool {
+        self.imp().search_bar.is_search_mode()
     }
 
     fn apply_search_query(&self, text: &str) {
+        // A filtered-out row can be recycled. Keep the draft until the user
+        // changes the query, then apply the normal visible discard behavior.
+        if !text.is_empty() {
+            self.discard_open_drafts();
+        }
         let selected = self.selected_id();
         if let Some(query) = self.imp().query.borrow().as_ref() {
             *query.borrow_mut() = KeyQuery::new(text);

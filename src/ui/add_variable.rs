@@ -189,22 +189,28 @@ impl EditorView {
         let Some(window) = self.edit_window() else {
             return;
         };
-        // A global shortcut would otherwise stack dialogs while one is open.
-        if window.visible_dialog().is_some() {
+        if window.has_modal_shortcut_block() {
             return;
         }
 
+        window.set_opening_add_variable(true);
         let form = AddVariableForm::new(&session);
         let response = form.dialog.clone().choose_future(Some(&window));
         let key_entry = form.key_entry.clone();
         let value_entry = form.value_entry.clone();
         let editor = self.downgrade();
+        let window = window.downgrade();
         glib::spawn_future_local(async move {
             let should_add = response.await == "add";
+            if let Some(window) = window.upgrade() {
+                window.set_opening_add_variable(false);
+            }
             let fields = should_add.then(|| (key_entry.text(), value_entry.text()));
             key_entry.set_text("");
             value_entry.set_text("");
-            if let (Some(editor), Some((key, value))) = (editor.upgrade(), fields) {
+            if let (Some(editor), Some((key, value))) = (editor.upgrade(), fields)
+                && editor.confirm_open_drafts()
+            {
                 editor.insert_variable(key.as_str(), value.as_str());
             }
         });

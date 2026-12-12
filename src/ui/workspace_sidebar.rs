@@ -161,8 +161,17 @@ impl WorkspacePage {
         });
         let weak_details = details.downgrade();
         let weak_content = content.downgrade();
+        let weak_editor = editor_page.downgrade();
         split.connect_collapsed_notify(move |split| {
             if split.is_collapsed() {
+                // libadwaita 1.6+ binds Escape on the internal navigation view.
+                if let Some(view) = weak_editor
+                    .upgrade()
+                    .and_then(|page| page.ancestor(adw::NavigationView::static_type()))
+                    .and_downcast::<adw::NavigationView>()
+                {
+                    view.set_pop_on_escape(false);
+                }
                 save.set_icon_name("document-save-symbolic");
             } else {
                 save.set_label(gettext("Save"));
@@ -236,7 +245,6 @@ impl WorkspacePage {
         handler.set(Some(id));
     }
 
-    #[cfg(test)]
     pub(super) fn list(&self) -> gtk::ListBox {
         self.list.clone()
     }
@@ -362,19 +370,42 @@ impl WorkspacePage {
         self.add_notice(None, 0, gettext("Loading…"));
     }
 
+    pub(super) fn handle_horizontal_key(&mut self, row: &gtk::ListBoxRow, is_left: bool) -> bool {
+        let Some(entry) = usize::try_from(row.index())
+            .ok()
+            .and_then(|index| self.rows.get(index))
+        else {
+            return false;
+        };
+        if matches!(entry.kind, RowKind::Group(_))
+            && let Some(key) = &entry.key
+            && self.collapsed.contains(key) != is_left
+        {
+            self.toggle_group(key.clone());
+            return true;
+        }
+        is_left
+            && self
+                .visible_row(entry.parent.as_ref())
+                .is_some_and(WidgetExt::grab_focus)
+    }
+
+    fn toggle_group(&mut self, key: RowKey) {
+        if !self.collapsed.remove(&key) {
+            self.collapsed.insert(key);
+        }
+        self.refresh_visibility();
+        if self.selection.is_some() {
+            self.sync_selection(false);
+        }
+    }
+
     pub(super) fn activate(&mut self, row: &gtk::ListBoxRow) -> Option<String> {
         let index = usize::try_from(row.index()).ok()?;
         let entry = self.rows.get(index)?;
         match &entry.kind {
             RowKind::Group(_) => {
-                let key = entry.key.as_ref()?;
-                if !self.collapsed.remove(key) {
-                    self.collapsed.insert(key.clone());
-                }
-                self.refresh_visibility();
-                if self.selection.is_some() {
-                    self.sync_selection(false);
-                }
+                self.toggle_group(entry.key.clone()?);
                 None
             }
             RowKind::File { uri, .. } => Some(uri.clone()),

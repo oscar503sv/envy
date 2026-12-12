@@ -176,7 +176,12 @@ pub(crate) fn new_with_stores(
     let is_quit_pending = Rc::new(Cell::new(false));
     let quit_state = state.clone();
     quit.connect_activate(move |_, _| {
-        if let Some(app) = weak_app.upgrade() {
+        if let Some(app) = weak_app.upgrade()
+            && !app
+                .active_window()
+                .and_downcast::<Window>()
+                .is_some_and(|window| window.has_modal_shortcut_block())
+        {
             Window::request_quit(&app, &is_quit_pending, quit_state.clone());
         }
     });
@@ -184,6 +189,10 @@ pub(crate) fn new_with_stores(
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
     app.set_accels_for_action("win.open", &["<Control>o"]);
+    app.set_accels_for_action("win.search", &["<Control>f"]);
+    app.set_accels_for_action("win.add-variable", &["<Control>n"]);
+    app.set_accels_for_action("win.refresh-workspace", &["<Control>r", "F5"]);
+    app.set_accels_for_action("win.navigate-back", &["<Alt>Left"]);
     app.set_accels_for_action("win.save", &["<Control>s"]);
     app.set_accels_for_action("win.save-as", &["<Control><Shift>s"]);
     app.set_accels_for_action("win.paste-variables", &["<Control><Shift>v"]);

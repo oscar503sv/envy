@@ -1,8 +1,7 @@
 //! Registration of the Workspace Refresh action.
 //!
 //! The sidebar installs it with [`install_refresh_action`] and wires the
-//! callback to its own listing refresh. Shortcuts are handled by ENV-T072, so
-//! no accelerator is registered here.
+//! callback to its own listing refresh.
 
 use gio::prelude::*;
 

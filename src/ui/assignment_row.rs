@@ -426,8 +426,11 @@ impl EditorRow {
             .and_downcast::<gtk::Window>()
             .is_some_and(|window| window.is_active())
             && let Some(editor) = self.editor()
+            && !editor.is_focusing_search()
             && editor.edit_window().is_none_or(|window| {
-                !window.is_close_pending() && !window.has_workspace_sidebar_focus()
+                !window.is_close_pending()
+                    && !window.has_workspace_sidebar_focus()
+                    && !window.has_modal_shortcut_block()
             })
             && self.discard_draft()
         {

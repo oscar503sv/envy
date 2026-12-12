@@ -5,6 +5,16 @@
   <menu id="document_menu">
     <section>
       <item>
+        <attribute name="label" translatable="yes">Search Variables</attribute>
+        <attribute name="action">win.search</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Add Variable…</attribute>
+        <attribute name="action">win.add-variable</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
         <attribute name="label" translatable="yes">Copy Document</attribute>
         <attribute name="action">win.copy-document</attribute>
       </item>
