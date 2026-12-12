@@ -26,7 +26,7 @@ test-support = []
 
 [dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_5"] }
-gio = { version = "0.22", features = ["v2_66"] }
+gio = { version = "0.22", features = ["v2_72"] }
 gtk = { version = "0.11", package = "gtk4", features = ["v4_12"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

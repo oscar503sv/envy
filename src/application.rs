@@ -7,17 +7,18 @@ use std::{
 };
 
 use adw::prelude::*;
-use envy::infrastructure::project_store::TomlProjectStore;
+use envy::infrastructure::{project_store::TomlProjectStore, state_store::TomlStateStore};
 use envy::services::{
     document_service::{DocumentSession, SessionError},
     project_service::ProjectService,
     project_store::ProjectStore,
     session_registry::{OpenStatus, SessionKey, SessionRegistry},
+    state_store::StateStore,
     storage::{ResourceRef, StorageError},
 };
 use gtk::glib;
 
-use crate::{cli, i18n::gettext, ui::window::Window};
+use crate::{cli, i18n::gettext, ui::window::Window, workspace_state::WorkspaceStateWriter};
 
 const APP_ID: &str = "io.github.oscar503sv.Envy";
 
@@ -141,11 +142,23 @@ pub(crate) async fn open_registered(
 
 pub(crate) fn new() -> adw::Application {
     glib::set_application_name(gettext("Envy"));
-    new_with_project_store(Arc::new(TomlProjectStore::new()))
+    new_with_stores(
+        Arc::new(TomlProjectStore::new()),
+        Some(Arc::new(TomlStateStore::new())),
+    )
 }
 
+#[cfg(test)]
 pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Application {
+    new_with_stores(store, None)
+}
+
+pub(crate) fn new_with_stores(
+    store: Arc<dyn ProjectStore>,
+    state: Option<Arc<dyn StateStore>>,
+) -> adw::Application {
     let workspace = Arc::new(ProjectService::new(store));
+    let state = state.map(|store| Rc::new(WorkspaceStateWriter::new(store)));
     let app = adw::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_OPEN);
 
     app.connect_window_removed(|app, _| {
@@ -161,9 +174,10 @@ pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Appli
     let quit = gio::SimpleAction::new("quit", None);
     let weak_app = app.downgrade();
     let is_quit_pending = Rc::new(Cell::new(false));
+    let quit_state = state.clone();
     quit.connect_activate(move |_, _| {
         if let Some(app) = weak_app.upgrade() {
-            Window::request_quit(&app, &is_quit_pending);
+            Window::request_quit(&app, &is_quit_pending, quit_state.clone());
         }
     });
     app.add_action(&quit);
@@ -181,8 +195,9 @@ pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Appli
     app.connect_activate({
         let sessions = Rc::clone(&sessions);
         let workspace = Arc::clone(&workspace);
+        let state = state.clone();
         move |app| {
-            present_window(app, &sessions, &workspace);
+            present_window(app, &sessions, &workspace, state.as_ref(), true);
         }
     });
     // GApplication resolves CLI arguments in the invoking process before
@@ -190,13 +205,15 @@ pub(crate) fn new_with_project_store(store: Arc<dyn ProjectStore>) -> adw::Appli
     app.connect_open(move |app, files, _| {
         let app = app.clone();
         let workspace = Arc::clone(&workspace);
+        let state = state.clone();
         let files = files.to_vec();
         let sessions = Rc::clone(&sessions);
         let hold = app.hold();
         glib::MainContext::default().spawn_local(async move {
             let _hold = hold;
             for file in files {
-                open_file(&app, &sessions, &workspace, &file, None).await;
+                open_file_with_state(&app, &sessions, &workspace, &file, None, state.as_ref())
+                    .await;
             }
         });
     });
@@ -213,10 +230,25 @@ pub(crate) async fn open_file(
     file: &gio::File,
     target: Option<&Window>,
 ) -> bool {
+    let state = target.and_then(Window::workspace_state_writer);
+    open_file_with_state(app, sessions, workspace, file, target, state.as_ref()).await
+}
+
+async fn open_file_with_state(
+    app: &adw::Application,
+    sessions: &WindowRegistry,
+    workspace: &Arc<ProjectService>,
+    file: &gio::File,
+    target: Option<&Window>,
+    state: Option<&Rc<WorkspaceStateWriter>>,
+) -> bool {
     let resource = match cli::resource_for(file) {
         Ok(resource) => resource,
         Err(error) => {
-            show_open_error(&error_window(app, sessions, workspace, target), error);
+            show_open_error(
+                &error_window(app, sessions, workspace, target, state),
+                error,
+            );
             return false;
         }
     };
@@ -250,7 +282,10 @@ pub(crate) async fn open_file(
             false
         }
         OpenResult::Failed(error) => {
-            show_open_error(&error_window(app, sessions, workspace, target), error);
+            show_open_error(
+                &error_window(app, sessions, workspace, target, state),
+                error,
+            );
             false
         }
     }
@@ -276,10 +311,11 @@ fn error_window(
     sessions: &WindowRegistry,
     workspace: &Arc<ProjectService>,
     target: Option<&Window>,
+    state: Option<&Rc<WorkspaceStateWriter>>,
 ) -> gtk::Window {
     match target.filter(|window| !window.is_destroyed()) {
         Some(window) => window.clone().upcast(),
-        None => present_window(app, sessions, workspace),
+        None => present_window(app, sessions, workspace, state, false),
     }
 }
 
@@ -287,6 +323,8 @@ fn present_window(
     app: &adw::Application,
     sessions: &WindowRegistry,
     workspace: &Arc<ProjectService>,
+    state: Option<&Rc<WorkspaceStateWriter>>,
+    should_restore: bool,
 ) -> gtk::Window {
     let existing = app
         .windows()
@@ -303,6 +341,7 @@ fn present_window(
     }
     let window = workspace_window(app, workspace);
     window.attach_registry(Rc::clone(sessions));
+    window.attach_workspace_state(state.cloned(), should_restore);
     window.install_workspace_page();
     window.present();
     window.upcast()

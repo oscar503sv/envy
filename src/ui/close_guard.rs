@@ -8,6 +8,8 @@ use super::{
     Cell, DocumentSession, Rc, RefCell, Window, conflict_view::ExternalState, gettext, gio, glib,
 };
 
+const STATE_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
 struct ClosePrompt(glib::WeakRef<Window>);
 
 impl Drop for ClosePrompt {
@@ -95,7 +97,11 @@ impl Window {
         true
     }
 
-    pub(crate) fn request_quit(app: &adw::Application, is_quit_pending: &Rc<Cell<bool>>) {
+    pub(crate) fn request_quit(
+        app: &adw::Application,
+        is_quit_pending: &Rc<Cell<bool>>,
+        state: Option<Rc<crate::workspace_state::WorkspaceStateWriter>>,
+    ) {
         let windows = app.windows();
         if let Some(window) = windows
             .iter()
@@ -111,13 +117,17 @@ impl Window {
         let is_quit_pending = Rc::clone(is_quit_pending);
         let app = app.downgrade();
         glib::spawn_future_local(async move {
-            Self::resolve_quit(&app).await;
+            Self::resolve_quit(&app, state.as_deref()).await;
             is_quit_pending.set(false);
         });
     }
 
-    async fn resolve_quit(app: &glib::WeakRef<adw::Application>) {
+    async fn resolve_quit(
+        app: &glib::WeakRef<adw::Application>,
+        state: Option<&crate::workspace_state::WorkspaceStateWriter>,
+    ) {
         let mut discarded: Vec<DiscardApproval> = Vec::new();
+        let mut has_waited_for_state = false;
         loop {
             let Some(application) = app.upgrade() else {
                 return;
@@ -140,6 +150,18 @@ impl Window {
                     && !discarded.iter().any(|approval| approval.matches(window))
             });
             let Some(window) = next else {
+                // Explicit quit bypasses the application's hold for the write.
+                // The wait is bounded: the state is only a convenience and a
+                // hung mount must not keep Envy from quitting.
+                if !has_waited_for_state
+                    && let Some(write) = state.and_then(|state| state.pending_write())
+                {
+                    has_waited_for_state = true;
+                    drop(windows);
+                    drop(application);
+                    let _ = glib::future_with_timeout(STATE_WRITE_TIMEOUT, write.future()).await;
+                    continue;
+                }
                 application.quit();
                 return;
             };

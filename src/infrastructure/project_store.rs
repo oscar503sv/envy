@@ -6,12 +6,11 @@
 
 use std::{
     fmt,
-    fs::{self, File, OpenOptions, Permissions},
-    io::{self, ErrorKind, Read, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU8, AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    fs::OpenOptions,
+    io::{self, ErrorKind, Read},
+    os::unix::fs::OpenOptionsExt,
+    path::PathBuf,
+    sync::atomic::{AtomicU8, Ordering},
 };
 
 use gio::glib;
@@ -23,9 +22,6 @@ use crate::{
 
 const DEFAULT_DIR_NAME: &str = "envy";
 const DEFAULT_FILE_NAME: &str = "projects.toml";
-const PRIVATE_DIR_MODE: u32 = 0o700;
-const PRIVATE_FILE_MODE: u32 = 0o600;
-const MAX_STAGING_ATTEMPTS: usize = 8;
 /// A catalog above this size cannot be a reasonable project list and would
 /// only amplify memory use from a corrupt or hostile file.
 const MAX_CATALOG_SIZE: u64 = 1024 * 1024;
@@ -102,28 +98,13 @@ impl TomlProjectStore {
         if content.len() as u64 > MAX_CATALOG_SIZE {
             return Err(ProjectStoreError::TooLarge);
         }
-        let directory = self
-            .path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .ok_or(ProjectStoreError::Write(ErrorKind::InvalidInput))?;
-        ensure_private_directory(directory)?;
-        refuse_symlink(&self.path)?;
-
-        let mut staged = StagedFile::create(directory)?;
-        staged.write(content)?;
-        // Check again after writing: rename never follows a link, but refusing
-        // here leaves the user's link untouched instead of replacing it.
-        refuse_symlink(&self.path)?;
-        fs::rename(staged.path(), &self.path)
-            .map_err(|error| ProjectStoreError::Write(error.kind()))?;
-        staged.commit();
-
-        // Best effort: the data is already published atomically.
-        if let Ok(directory) = File::open(directory) {
-            let _ = directory.sync_all();
-        }
-        Ok(())
+        super::private_file::atomic_write_private(&self.path, content).map_err(|error| {
+            if error.raw_os_error() == Some(libc::ELOOP) {
+                ProjectStoreError::Symlink
+            } else {
+                ProjectStoreError::Write(error.kind())
+            }
+        })
     }
 }
 
@@ -175,112 +156,5 @@ fn read_error(error: io::Error) -> ProjectStoreError {
         ProjectStoreError::Symlink
     } else {
         ProjectStoreError::Read(error.kind())
-    }
-}
-
-fn ensure_private_directory(directory: &Path) -> Result<(), ProjectStoreError> {
-    match fs::symlink_metadata(directory) {
-        Ok(metadata) if metadata.file_type().is_dir() => {}
-        Ok(_) => return Err(ProjectStoreError::Write(ErrorKind::NotADirectory)),
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(PRIVATE_DIR_MODE)
-                .create(directory)
-                .map_err(|error| ProjectStoreError::Write(error.kind()))?;
-        }
-        Err(error) => return Err(ProjectStoreError::Write(error.kind())),
-    }
-    let metadata =
-        fs::symlink_metadata(directory).map_err(|error| ProjectStoreError::Write(error.kind()))?;
-    if !metadata.file_type().is_dir() {
-        return Err(ProjectStoreError::Write(ErrorKind::NotADirectory));
-    }
-    // Tighten an existing directory too: the catalog reveals paths and names.
-    fs::set_permissions(directory, Permissions::from_mode(PRIVATE_DIR_MODE))
-        .map_err(|error| ProjectStoreError::Write(error.kind()))
-}
-
-fn refuse_symlink(path: &Path) -> Result<(), ProjectStoreError> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err(ProjectStoreError::Symlink),
-        Ok(metadata) if !metadata.is_file() => {
-            Err(ProjectStoreError::Write(ErrorKind::InvalidInput))
-        }
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(ProjectStoreError::Write(error.kind())),
-    }
-}
-
-fn staging_name() -> String {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.subsec_nanos());
-    format!(".projects-{}-{sequence}-{nanos}.tmp", std::process::id())
-}
-
-/// Private staging file removed on drop unless the rename succeeded.
-struct StagedFile {
-    path: PathBuf,
-    file: File,
-    committed: bool,
-}
-
-impl StagedFile {
-    fn create(directory: &Path) -> Result<Self, ProjectStoreError> {
-        for _ in 0..MAX_STAGING_ATTEMPTS {
-            let path = directory.join(staging_name());
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(PRIVATE_FILE_MODE)
-                .open(&path)
-            {
-                Ok(file) => {
-                    let staged = Self {
-                        path,
-                        file,
-                        committed: false,
-                    };
-                    // `mode()` is filtered by umask; set it explicitly.
-                    staged
-                        .file
-                        .set_permissions(Permissions::from_mode(PRIVATE_FILE_MODE))
-                        .map_err(|error| ProjectStoreError::Write(error.kind()))?;
-                    return Ok(staged);
-                }
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(ProjectStoreError::Write(error.kind())),
-            }
-        }
-        Err(ProjectStoreError::Write(ErrorKind::AlreadyExists))
-    }
-
-    fn write(&mut self, content: &[u8]) -> Result<(), ProjectStoreError> {
-        self.file
-            .write_all(content)
-            .map_err(|error| ProjectStoreError::Write(error.kind()))?;
-        self.file
-            .sync_all()
-            .map_err(|error| ProjectStoreError::Write(error.kind()))
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-
-    fn commit(&mut self) {
-        self.committed = true;
-    }
-}
-
-impl Drop for StagedFile {
-    fn drop(&mut self) {
-        if !self.committed {
-            let _ = fs::remove_file(&self.path);
-        }
     }
 }

@@ -87,10 +87,31 @@ impl Window {
     }
 
     pub(super) fn open_workspace_file(&self, uri: &str) {
+        self.open_workspace_selection(uri, false);
+    }
+
+    pub(super) fn has_workspace_selection(&self) -> bool {
+        self.imp().workspace_sessions.selection_request.get() != 0
+            || self.has_selected_workspace_row()
+    }
+
+    fn has_selected_workspace_row(&self) -> bool {
+        self.imp()
+            .workspace_page
+            .borrow()
+            .as_ref()
+            .is_some_and(|page| page.has_selected_file())
+    }
+
+    pub(super) fn open_workspace_selection(&self, uri: &str, is_restore: bool) {
         let Some(registry) = self.registry() else {
             return;
         };
-        if !self.prepare_workspace_switch() {
+        if is_restore {
+            if !self.can_switch_workspace() || self.has_workspace_selection() {
+                return;
+            }
+        } else if !self.prepare_workspace_switch() {
             return;
         }
         self.imp().workspace_sessions.redirect.take();
@@ -112,16 +133,25 @@ impl Window {
             return;
         }
 
-        self.select_workspace_row(uri, None);
-        self.show_workspace_status(gettext("Loading…"), None, None);
+        if !is_restore {
+            self.select_workspace_row(uri, None);
+            self.show_workspace_status(gettext("Loading…"), None, None);
+        }
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
             let result = open_registered(&registry, &resource).await;
-            let Some(window) = weak.upgrade().filter(|window| {
-                !window.is_destroyed()
-                    && window.is_workspace_visible()
-                    && window.imp().workspace_sessions.selection_request.get() == request
-            }) else {
+            let Some(window) =
+                weak.upgrade().filter(|window| {
+                    !window.is_destroyed()
+                        && window.is_workspace_visible()
+                        && window.imp().workspace_sessions.selection_request.get() == request
+                        && (!is_restore
+                            || (!window.has_selected_workspace_row()
+                                && window.imp().workspace_page.borrow().as_ref().is_some_and(
+                                    |page| page.listed_uri(resource.uri(), None).is_some(),
+                                )))
+                })
+            else {
                 return;
             };
             let uri = resource.uri();
@@ -164,6 +194,8 @@ impl Window {
                         Some(&button),
                     );
                 }
+                // A symlink requires an explicit choice before Envy can show its target.
+                OpenResult::Symlink(_) | OpenResult::Failed(_) if is_restore => {}
                 OpenResult::Symlink(reservation) => {
                     window.select_workspace_row(uri, Some(&reservation.key));
                     window.set_registry_key(reservation.key.clone());
@@ -253,6 +285,9 @@ impl Window {
         {
             self.show_document_state(Rc::clone(&document));
             self.poll_document(&document);
+        }
+        if let (Some(app), Some(state)) = (self.application(), self.workspace_state_writer()) {
+            state.record(&app, uri.to_owned());
         }
     }
 

@@ -12,10 +12,14 @@ use gtk::{gio, glib};
 
 use super::gettext;
 
+const SELECT_FILE_PAGE: &str = "select-file";
+const EMPTY_PAGE: &str = "no-environment-files";
+
 pub(super) struct WorkspacePage {
     pub(super) split: adw::NavigationSplitView,
     pub(super) content: gtk::Stack,
     list: gtk::ListBox,
+    add_service: gtk::Button,
     rows: Vec<Row>,
     collapsed: HashSet<RowKey>,
     selection: Option<(String, Option<SessionKey>)>,
@@ -85,7 +89,24 @@ impl WorkspacePage {
             .icon_name("text-x-generic-symbolic")
             .title(gettext("Select a file"))
             .build();
-        content.add_named(&placeholder, Some("select-file"));
+        content.add_named(&placeholder, Some(SELECT_FILE_PAGE));
+
+        let empty = adw::StatusPage::builder()
+            .icon_name("text-x-generic-symbolic")
+            .title(gettext("No Environment Files"))
+            .description(gettext("Envy looks for .env, .env.* and *.env files at the top level of each project folder and its service folders."))
+            .build();
+        let actions = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        actions.set_halign(gtk::Align::Center);
+        let add_service = gtk::Button::with_label(gettext("Add Service Folder…"));
+        add_service.add_css_class("pill");
+        actions.append(&add_service);
+        let open = gtk::Button::with_label(gettext("Open File…"));
+        open.add_css_class("pill");
+        open.set_action_name(Some("win.open"));
+        actions.append(&open);
+        empty.set_child(Some(&actions));
+        content.add_named(&empty, Some(EMPTY_PAGE));
 
         let split = adw::NavigationSplitView::builder()
             .sidebar_width_fraction(0.32)
@@ -96,6 +117,7 @@ impl WorkspacePage {
             split,
             content,
             list,
+            add_service,
             rows: Vec::new(),
             collapsed: HashSet::new(),
             selection: None,
@@ -127,16 +149,40 @@ impl WorkspacePage {
 
         self.list.remove_all();
         self.rows.clear();
-        match listing {
-            Ok(projects) if projects.is_empty() => self.add_notice(None, 0, gettext("No projects")),
+        let (is_fully_listed, only_project) = match &listing {
+            Ok(projects) if projects.is_empty() => {
+                self.add_notice(None, 0, gettext("No projects"));
+                (false, None)
+            }
             Ok(projects) => {
                 for (project, listing) in projects {
-                    self.add_project(&project, &listing);
+                    self.add_project(project, listing);
                 }
+                let only_project = match projects.as_slice() {
+                    [(project, _)] => Some(project.id()),
+                    _ => None,
+                };
+                // A folder that could not be listed may hold files, so the
+                // Workspace is only "empty" when every folder was read.
+                let is_fully_listed = projects.iter().all(|(_, listing)| {
+                    std::iter::once(listing.root())
+                        .chain(listing.services().iter().map(|service| service.folder()))
+                        .all(|folder| folder.error().is_none())
+                });
+                (is_fully_listed, only_project)
             }
-            Err(message) => self.add_notice(None, 0, message),
-        }
+            Err(message) => {
+                self.add_notice(None, 0, message);
+                (false, None)
+            }
+        };
 
+        let is_empty = is_fully_listed
+            && !self
+                .rows
+                .iter()
+                .any(|row| matches!(row.kind, RowKind::File { .. }));
+        self.update_placeholder(is_empty, only_project);
         self.refresh_visibility();
         self.refresh_modified(dirty);
         if self.selection.is_some() {
@@ -147,6 +193,48 @@ impl WorkspacePage {
         if let Some(row) = self.visible_row(focused.as_ref()) {
             row.grab_focus();
         }
+    }
+
+    fn update_placeholder(&self, is_empty: bool, only_project: Option<&str>) {
+        if let Some(project) = only_project {
+            self.add_service
+                .set_action_target_value(Some(&project.to_variant()));
+            self.add_service.set_action_name(Some("win.add-service"));
+        }
+        self.add_service.set_visible(only_project.is_some());
+        if matches!(
+            self.content.visible_child_name().as_deref(),
+            Some(SELECT_FILE_PAGE | EMPTY_PAGE)
+        ) {
+            self.content.set_visible_child_name(if is_empty {
+                EMPTY_PAGE
+            } else {
+                SELECT_FILE_PAGE
+            });
+        }
+    }
+
+    pub(super) fn has_selected_file(&self) -> bool {
+        self.selection.is_some()
+            || self
+                .list
+                .selected_row()
+                .and_then(|row| self.key_for(&row))
+                .is_some_and(|key| matches!(key, RowKey::File(..)))
+    }
+
+    pub(super) fn listed_uri(&self, uri: &str, key: Option<&SessionKey>) -> Option<&str> {
+        self.rows
+            .iter()
+            .filter_map(|row| match &row.kind {
+                RowKind::File {
+                    uri: row_uri,
+                    key: row_key,
+                    ..
+                } if row_uri == uri || Some(row_key) == key => Some(row_uri.as_str()),
+                _ => None,
+            })
+            .min_by_key(|row_uri| *row_uri != uri)
     }
 
     /// Shown until the first listing arrives, so a slow or hung folder does
@@ -259,6 +347,23 @@ impl WorkspacePage {
             ],
         );
         self.add_folder(&key, 1, listing.root());
+        if std::iter::once(listing.root())
+            .chain(listing.services().iter().map(|service| service.folder()))
+            .all(|folder| {
+                folder.error().is_none() && !folder.is_truncated() && folder.entries().is_empty()
+            })
+        {
+            let row = self.add_notice(Some(key.clone()), 1, gettext("No .env files found"));
+            let folder = gio::File::for_uri(project.uri());
+            let path = folder.path().map_or_else(
+                || folder.parse_name().to_string(),
+                |path| glib::filename_display_name(&path).to_string(),
+            );
+            row.set_subtitle(&isolated_name(&path));
+            row.set_tooltip_text(Some(gettext(
+                "Envy looks only at the top level of the project folder and its service folders.",
+            )));
+        }
         for service in project.services() {
             let service_key = RowKey::Service(project.id().to_owned(), service.id().to_owned());
             let target = (project.id(), service.id()).to_variant();
@@ -330,7 +435,14 @@ impl WorkspacePage {
                 FolderError::NotADirectory => gettext("This location is no longer a folder."),
                 _ => gettext("This folder is unavailable."),
             };
-            self.add_notice(Some(parent.clone()), depth, message);
+            let row = self.add_notice(Some(parent.clone()), depth, message);
+            row.remove_css_class("dim-label");
+            let retry = gtk::Button::with_label(gettext("Try Again"));
+            retry.set_action_name(Some("win.refresh-workspace"));
+            retry.update_property(&[gtk::accessible::Property::Label(gettext("Try Again"))]);
+            retry.set_valign(gtk::Align::Center);
+            retry.add_css_class("flat");
+            row.add_suffix(&retry);
         }
         for file in folder.entries() {
             let uri = file.uri().to_owned();
@@ -354,18 +466,19 @@ impl WorkspacePage {
         }
     }
 
-    fn add_notice(&mut self, parent: Option<RowKey>, depth: i32, message: &str) {
+    fn add_notice(&mut self, parent: Option<RowKey>, depth: i32, message: &str) -> adw::ActionRow {
         let widget = make_row(message, depth);
         widget.set_activatable(false);
         widget.set_selectable(false);
         widget.set_focusable(false);
         widget.add_css_class("dim-label");
         self.append(Row {
-            widget,
+            widget: widget.clone(),
             key: None,
             parent,
             kind: RowKind::Notice,
         });
+        widget
     }
 
     fn append(&mut self, row: Row) {

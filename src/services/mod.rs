@@ -8,4 +8,5 @@ pub mod environment_service;
 pub mod project_service;
 pub mod project_store;
 pub mod session_registry;
+pub mod state_store;
 pub mod storage;

@@ -46,6 +46,10 @@ mod workspace_sessions;
 #[path = "workspace_sessions_test.rs"]
 mod workspace_sessions_test;
 
+#[cfg(test)]
+#[path = "workspace_restore_test.rs"]
+mod workspace_restore_test;
+
 #[path = "workspace_close.rs"]
 mod workspace_close;
 
@@ -74,6 +78,9 @@ mod imp {
         pub(super) workspace_dirty_keys:
             RefCell<std::collections::HashSet<envy::services::session_registry::SessionKey>>,
         pub(super) workspace_sessions: workspace_sessions::WorkspaceSessions,
+        pub(super) workspace_state:
+            RefCell<Option<Rc<crate::workspace_state::WorkspaceStateWriter>>>,
+        pub(super) should_restore_workspace: Cell<bool>,
         pub(super) is_listing: Cell<bool>,
         pub(super) should_relist: Cell<bool>,
         pub(super) listing_cancel: RefCell<Option<envy::services::environment_service::CancelFlag>>,
@@ -290,6 +297,7 @@ mod tests {
         check_workspace_actions();
         workspace_sidebar_test::check_workspace_sidebar();
         duplicate_keys_test::check_duplicate_keys();
+        workspace_restore_test::check_workspace_restore();
         workspace_sessions_test::check_workspace_sessions();
         check_situation_a();
         check_situation_d();
@@ -810,7 +818,7 @@ mod tests {
         drain_until(|| prompt_window.visible_dialog().is_some());
         other_window.present();
         drain_until(|| app.active_window().as_ref() == Some(other_window.upcast_ref()));
-        Window::request_quit(&app, &is_quit_pending);
+        Window::request_quit(&app, &is_quit_pending, None);
         drain_until(|| {
             !is_quit_pending.get()
                 && app.active_window().as_ref() == Some(prompt_window.upcast_ref())
@@ -832,7 +840,7 @@ mod tests {
             window.show_opened_document(session);
             window.present();
         }
-        Window::request_quit(&app, &is_quit_pending);
+        Window::request_quit(&app, &is_quit_pending, None);
         for response in ["discard", "cancel"] {
             let current_dialog = || {
                 windows

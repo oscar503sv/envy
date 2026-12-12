@@ -6,6 +6,7 @@ mod i18n;
 #[cfg(test)]
 mod test_support;
 mod ui;
+mod workspace_state;
 
 use std::io::Write;
 use std::panic::{self, Location};

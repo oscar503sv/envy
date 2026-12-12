@@ -12,4 +12,8 @@ pub mod filesystem;
 #[cfg(target_os = "linux")]
 pub mod gio_storage;
 #[cfg(target_os = "linux")]
+mod private_file;
+#[cfg(target_os = "linux")]
 pub mod project_store;
+#[cfg(target_os = "linux")]
+pub mod state_store;

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
 
 use adw::prelude::*;
 use envy::{
@@ -7,13 +7,16 @@ use envy::{
     services::{
         environment_service::{CancelFlag, EnvironmentService, FolderListing, ProjectListing},
         session_registry::SessionKey,
+        storage::ResourceRef,
     },
 };
 use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gio, glib};
 
 use super::{Window, gettext, welcome, workspace::error_message, workspace_sidebar::WorkspacePage};
-use crate::ui::workspace_refresh::install_refresh_action;
+use crate::{
+    cli, ui::workspace_refresh::install_refresh_action, workspace_state::WorkspaceStateWriter,
+};
 
 pub(super) const PAGE: &str = "workspace";
 /// Spacing between chained listing passes, which bounds the work a folder
@@ -23,6 +26,72 @@ const MIN_RELIST_INTERVAL: std::time::Duration = std::time::Duration::from_milli
 const MAX_WATCHED_FOLDERS: usize = 256;
 
 impl Window {
+    pub(crate) fn attach_workspace_state(
+        &self,
+        state: Option<Rc<WorkspaceStateWriter>>,
+        should_restore: bool,
+    ) {
+        self.imp()
+            .should_restore_workspace
+            .set(should_restore && state.is_some());
+        self.imp().workspace_state.replace(state);
+    }
+
+    pub(crate) fn workspace_state_writer(&self) -> Option<Rc<WorkspaceStateWriter>> {
+        self.imp().workspace_state.borrow().clone()
+    }
+
+    fn restore_workspace(&self) {
+        if !self.imp().should_restore_workspace.replace(false)
+            || !self.is_workspace_visible()
+            || self.has_workspace_selection()
+        {
+            return;
+        }
+        let Some(store) = self.workspace_state_writer().map(|writer| writer.store()) else {
+            return;
+        };
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let Ok(Some(state)) = gio::spawn_blocking(move || store.load()).await else {
+                return;
+            };
+            let Some(uri) = state.last_file() else {
+                return;
+            };
+            let listed_as = |window: &Window, key: Option<&SessionKey>| {
+                window
+                    .imp()
+                    .workspace_page
+                    .borrow()
+                    .as_ref()
+                    .and_then(|page| page.listed_uri(uri, key).map(str::to_owned))
+            };
+            let alive = || weak.upgrade().filter(|window| !window.is_destroyed());
+            let Some(window) = alive() else {
+                return;
+            };
+            // Probing touches the disk, so only do it for a URI that is not
+            // listed verbatim (another path to a listed file).
+            let mut listed = listed_as(&window, None);
+            drop(window);
+            if listed.is_none() {
+                let resource = ResourceRef::from_uri(uri);
+                let key = SessionKey::new(&resource, cli::probe_identity(&resource).await.ok());
+                let Some(window) = alive() else {
+                    return;
+                };
+                listed = listed_as(&window, Some(&key));
+            }
+            let Some(window) = alive() else {
+                return;
+            };
+            if let Some(listed) = listed {
+                window.open_workspace_selection(&listed, true);
+            }
+        });
+    }
+
     pub(crate) fn install_workspace_page(&self) {
         let weak = self.downgrade();
         let page = WorkspacePage::new(move |row| {
@@ -118,6 +187,7 @@ impl Window {
                     Ok(Err(error)) => Err(error_message(error)),
                     Err(_) => Err(gettext("The Workspace could not be listed.")),
                 };
+                let is_listed = listing.is_ok();
                 let has_workspace = !listing.as_ref().is_ok_and(Vec::is_empty);
                 if let (Ok(projects), Some(monitor)) =
                     (&listing, window.imp().workspace_monitor.borrow().as_ref())
@@ -136,6 +206,9 @@ impl Window {
                     && window.imp().link.borrow().is_none()
                 {
                     window.stack().set_visible_child_name(welcome::PAGE);
+                }
+                if is_listed {
+                    window.restore_workspace();
                 }
                 // Render every finished pass, even a superseded one, so a
                 // folder that never stops changing cannot freeze the sidebar.
