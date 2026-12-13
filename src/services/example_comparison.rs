@@ -8,7 +8,8 @@
 use crate::domain::{
     compare::{KeyComparison, ReferenceKeys, compare_with_reference},
     document::EnvDocument,
-    parser::parse,
+    error::DomainError,
+    parser::parse_file,
 };
 
 use super::storage::{DocumentStorage, ResourceRef, StorageError};
@@ -73,7 +74,10 @@ pub fn load_example_keys(
     resource: &ResourceRef,
 ) -> Result<ReferenceKeys, ExampleError> {
     let snapshot = storage.read(resource).map_err(ExampleError::from_storage)?;
-    let document = parse(snapshot.bytes.into_inner()).map_err(|_| ExampleError::InvalidUtf8)?;
+    let document = parse_file(snapshot.bytes.into_inner()).map_err(|error| match error {
+        DomainError::TooManyLines => ExampleError::TooLarge,
+        _ => ExampleError::InvalidUtf8,
+    })?;
     let keys = ReferenceKeys::from_document(&document);
     // `document` (and every value in it) is dropped here.
     Ok(keys)
@@ -89,7 +93,9 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        domain::{edit::ConversionPolicy, history::EditRequest, parser::parse, redact::Redacted},
+        domain::{
+            edit::ConversionPolicy, history::EditRequest, parser::parse_file, redact::Redacted,
+        },
         services::{
             document_service::DocumentSession,
             storage::{
@@ -193,9 +199,10 @@ mod tests {
 
     #[test]
     fn compare_with_example_keeps_only_keys_and_marks_missing_ones() {
-        let example = parse(b"A=example\nB=example\nD=example\n".to_vec()).expect("example parses");
+        let example =
+            parse_file(b"A=example\nB=example\nD=example\n".to_vec()).expect("example parses");
         let keys = crate::domain::compare::ReferenceKeys::from_document(&example);
-        let current = parse(b"A=real\nC=real\n".to_vec()).expect("current parses");
+        let current = parse_file(b"A=real\nC=real\n".to_vec()).expect("current parses");
 
         let comparison = compare_with_example(&current, &keys);
         let missing: Vec<&str> = comparison

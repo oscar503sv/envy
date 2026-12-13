@@ -64,6 +64,9 @@ jobs:
         # #[ignore]d and fails, never skips, without a display.
         if: ${{ !cancelled() }}
         run: xvfb-run --auto-servernum cargo test --locked --bin envy -- --ignored
+      - name: Smoke test without an accessibility context
+        if: ${{ !cancelled() }}
+        run: xvfb-run --auto-servernum cargo test --locked --test a11y_none_smoke -- --ignored
       - name: Run documentation tests
         run: cargo test --locked --doc
 

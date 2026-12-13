@@ -317,6 +317,13 @@ impl Window {
         }
     }
 
+    pub(super) fn dismiss_workspace_link(&self) {
+        self.release_workspace_link();
+        if let Some(page) = self.imp().workspace_page.borrow_mut().as_mut() {
+            page.clear_file_selection();
+        }
+    }
+
     fn release_workspace_link(&self) {
         if self.imp().link.take().is_some() {
             self.release_window_registry_key();

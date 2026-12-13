@@ -1,7 +1,7 @@
 //! Directory monitors for Workspace discovery refreshes.
 //!
-//! One [`gio::FileMonitor`] per registered folder, created on the caller's
-//! thread-default main context. Bursts are coalesced before the callback runs,
+//! One [`gio::FileMonitor`] per registered folder, owned by a worker with a
+//! private main context. Bursts are coalesced before the caller's callback runs,
 //! so a rename that emits several events re-lists a folder once. Content
 //! writes are ignored: only entries appearing, disappearing or changing type
 //! can change a dotenv listing.
@@ -11,7 +11,14 @@
 //! no error is reported per folder. The callback receives the folder URI in
 //! memory and must never log it (PRD §8.2).
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::HashSet,
+    rc::Rc,
+    sync::{Arc, Mutex},
+    thread,
+    time::Duration,
+};
 
 use gio::{FileMonitorEvent, FileMonitorFlags, glib, prelude::*};
 
@@ -23,7 +30,56 @@ pub const DEBOUNCE: Duration = Duration::from_millis(300);
 /// Create, use and drop it on the main thread that owns the thread-default
 /// main context. The callback runs on that context.
 pub struct DirectoryMonitor {
-    state: Rc<State>,
+    requested: Rc<RefCell<Vec<String>>>,
+    requests: Arc<Mailbox<WatchRequest>>,
+    events: Option<glib::JoinHandle<()>>,
+}
+
+#[derive(Default)]
+enum WatchRequest {
+    #[default]
+    Idle,
+    Replace(Vec<String>),
+    Shutdown,
+}
+
+struct Mailbox<T>(Mutex<(T, gio::Cancellable)>);
+
+impl<T: Default> Default for Mailbox<T> {
+    fn default() -> Self {
+        Self(Mutex::new((T::default(), gio::Cancellable::new())))
+    }
+}
+
+impl<T: Default> Mailbox<T> {
+    fn update(&self, update: impl FnOnce(&mut T)) {
+        let signal = {
+            let mut slot = self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            update(&mut slot.0);
+            slot.1.clone()
+        };
+        signal.cancel();
+    }
+
+    async fn receive(&self) -> T {
+        let signal = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .1
+            .clone();
+        // The cancellable is a one-shot wakeup for the current batch.
+        signal.await;
+        let mut slot = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.1 = gio::Cancellable::new();
+        std::mem::take(&mut slot.0)
+    }
 }
 
 struct State {
@@ -31,7 +87,7 @@ struct State {
     folders: RefCell<Vec<WatchedFolder>>,
     pending: RefCell<Option<glib::JoinHandle<()>>>,
     pending_uris: RefCell<HashSet<String>>,
-    on_change: Box<dyn Fn(&str)>,
+    events: Arc<Mailbox<HashSet<String>>>,
 }
 
 struct WatchedFolder {
@@ -49,31 +105,87 @@ impl DirectoryMonitor {
         folder_uris: impl IntoIterator<Item = S>,
         on_change: impl Fn(&str) + 'static,
     ) -> Self {
-        let state = Rc::new(State {
-            context: glib::MainContext::ref_thread_default(),
-            folders: RefCell::new(Vec::new()),
-            pending: RefCell::new(None),
-            pending_uris: RefCell::new(HashSet::new()),
-            on_change: Box::new(on_change),
+        let requests = Arc::new(Mailbox::default());
+        let events = Arc::new(Mailbox::<HashSet<String>>::default());
+        let requested = Rc::new(RefCell::new(Vec::new()));
+        let inbox = Arc::clone(&requests);
+        let outbox = Arc::clone(&events);
+        let worker = thread::Builder::new()
+            .name("envy-folder-monitor".into())
+            .spawn(move || {
+                run_worker(&inbox, outbox);
+            });
+        let events = worker.ok().map(|_| {
+            let requested = Rc::clone(&requested);
+            glib::MainContext::ref_thread_default().spawn_local(async move {
+                loop {
+                    for uri in events.receive().await {
+                        let is_requested = requested.borrow().contains(&uri);
+                        if is_requested {
+                            on_change(&uri);
+                        }
+                    }
+                }
+            })
         });
-        let monitor = Self { state };
+        let monitor = Self {
+            requested,
+            requests,
+            events,
+        };
         monitor.set_folders(folder_uris);
         monitor
     }
 
-    /// Replaces the watched set. Monitors for folders that stay are kept;
-    /// monitors for removed folders are cancelled and never fire again.
+    /// Replaces the desired set asynchronously. Existing watches are retained
+    /// when possible. Events from removed folders are ignored immediately.
     pub fn set_folders<S: Into<String>>(&self, folder_uris: impl IntoIterator<Item = S>) {
-        self.state.set_folders(folder_uris);
+        let folders: Vec<_> = folder_uris.into_iter().map(Into::into).collect();
+        self.requested.replace(folders.clone());
+        self.requests
+            .update(|request| *request = WatchRequest::Replace(folders));
     }
 }
 
+impl Drop for DirectoryMonitor {
+    fn drop(&mut self) {
+        self.requested.borrow_mut().clear();
+        if let Some(events) = self.events.take() {
+            events.abort();
+        }
+        self.requests
+            .update(|request| *request = WatchRequest::Shutdown);
+    }
+}
+
+fn run_worker(requests: &Mailbox<WatchRequest>, events: Arc<Mailbox<HashSet<String>>>) {
+    let context = glib::MainContext::new();
+    // GIO binds monitor delivery to the thread-default context at creation.
+    let _ = context.with_thread_default(|| {
+        context.block_on(async {
+            let state = Rc::new(State {
+                context: context.clone(),
+                folders: RefCell::default(),
+                pending: RefCell::default(),
+                pending_uris: RefCell::default(),
+                events,
+            });
+            loop {
+                match requests.receive().await {
+                    WatchRequest::Replace(folders) => state.set_folders(folders),
+                    WatchRequest::Shutdown => break,
+                    WatchRequest::Idle => {}
+                }
+            }
+        });
+    });
+}
+
 impl State {
-    fn set_folders<S: Into<String>>(self: &Rc<Self>, folder_uris: impl IntoIterator<Item = S>) {
+    fn set_folders(self: &Rc<Self>, folder_uris: Vec<String>) {
         let mut seen = HashSet::new();
         let mut requested = Vec::new();
         for uri in folder_uris {
-            let uri = uri.into();
             if seen.insert(uri.clone()) {
                 requested.push(uri);
             }
@@ -118,12 +230,8 @@ impl State {
         if !file.has_uri_scheme("file") || file.path().is_none() {
             return None;
         }
-        let monitor = self
-            .context
-            .with_thread_default(|| {
-                file.monitor_directory(FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
-            })
-            .ok()?
+        let monitor = file
+            .monitor_directory(FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
             .ok()?;
         let weak = Rc::downgrade(self);
         let folder_uri = uri.to_owned();
@@ -158,8 +266,7 @@ impl State {
         if self.pending.borrow().is_some() {
             return;
         }
-        // A future on the monitors' own context, instead of the global
-        // `timeout_add_local_once`, so tests can drive an isolated context.
+        // The global default context belongs to the UI.
         let weak = Rc::downgrade(self);
         let task = self.context.spawn_local(async move {
             glib::timeout_future(DEBOUNCE).await;
@@ -170,34 +277,23 @@ impl State {
         self.pending.replace(Some(task));
     }
 
-    fn flush(self: &Rc<Self>) {
+    fn flush(&self) {
         self.pending.take();
-        let pending: Vec<String> = self.pending_uris.borrow_mut().drain().collect();
-        // Collect before calling out: the callback may replace the watched set
-        // or drop the monitor.
-        let watched: HashSet<String> = self
-            .folders
-            .borrow()
-            .iter()
-            .map(|folder| folder.uri.clone())
-            .collect();
-        for uri in pending {
-            if watched.contains(&uri) {
-                (self.on_change)(&uri);
-            }
+        let pending = self.pending_uris.take();
+        if !pending.is_empty() {
+            self.events.update(|batch| batch.extend(pending));
         }
     }
 }
 
-impl Drop for DirectoryMonitor {
+impl Drop for State {
     fn drop(&mut self) {
-        if let Some(task) = self.state.pending.take() {
+        if let Some(task) = self.pending.get_mut().take() {
             task.abort();
         }
-        for folder in self.state.folders.borrow_mut().drain(..) {
+        for folder in self.folders.get_mut().drain(..) {
             folder.monitor.cancel();
         }
-        self.state.pending_uris.borrow_mut().clear();
     }
 }
 

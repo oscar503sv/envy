@@ -23,8 +23,8 @@ use super::{
     Window, gettext, gio, glib,
     project_temp_dir::TempDir,
     tests::{drain_until, respond},
+    workspace_discovery::FolderDiscovery,
     workspace_sidebar::isolated_name,
-    workspace_view::FolderDiscovery,
 };
 use crate::{application::new_with_project_store, test_support::SENTINEL};
 

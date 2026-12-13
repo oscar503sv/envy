@@ -348,19 +348,140 @@ fn post_write_failure_recovers_version_warns_and_keeps_history() {
 }
 
 #[test]
-fn read_only_allows_in_memory_edits_but_blocks_save() {
+fn read_only_rejects_every_edit_and_preserves_both_history_stacks() {
+    use crate::domain::paste::PastePlan;
+
     let (storage, mut session) = open();
+    edit(&mut session);
+    let request = || EditRequest::InsertAssignment {
+        key: Redacted::new(SENTINEL),
+        value: Redacted::new(SENTINEL),
+        policy: ConversionPolicy::Reject,
+    };
+    assert!(session.apply(request()).is_ok());
+    assert!(session.undo() == Ok(true));
+
+    let clipboard = format!("{SENTINEL}={SENTINEL}");
+    let document = session.document();
+    assert!(document.is_some());
+    let Some(document) = document else { return };
+    let plan = PastePlan::new(document, &clipboard);
+    assert!(plan.is_ok());
+    let Ok(plan) = plan else { return };
+    let paste = plan.finish();
+    assert!(paste.is_ok());
+    let Ok(paste) = paste else { return };
+
     let mut settings = FakeSettings::default();
     settings.capabilities.is_writable = false;
-    storage.configure(session.resource(), settings).unwrap();
-    session
-        .observe_external(storage.read(session.resource()))
-        .unwrap();
+    assert!(storage.configure(session.resource(), settings).is_ok());
+    assert!(session.refresh_external().is_ok());
     assert!(session.is_read_only());
+
+    let before = session.document().cloned();
+    let generation = session.generation();
+    let revision = session.revision();
+    let assert_unchanged = |session: &DocumentSession| {
+        assert!(session.document() == before.as_ref());
+        assert!(session.can_undo() && session.can_redo() && session.is_dirty());
+        assert!(session.generation() == generation && session.revision() == revision);
+    };
+
+    assert!(session.apply(request()) == Err(SessionError::ReadOnly));
+    assert_unchanged(&session);
+    assert!(session.apply_batch([request()]) == Err(SessionError::ReadOnly));
+    assert_unchanged(&session);
+    assert!(session.apply_paste(paste) == Err(SessionError::ReadOnly));
+    assert_unchanged(&session);
+    assert!(session.undo() == Err(SessionError::ReadOnly));
+    assert_unchanged(&session);
+    assert!(session.redo() == Err(SessionError::ReadOnly));
+    assert_unchanged(&session);
+    assert!(session.save() == Err(StorageError::ReadOnly.into()));
+}
+
+#[test]
+fn open_enforces_physical_line_limit() {
+    use crate::domain::parser::MAX_DOCUMENT_LINES;
+
+    let storage = Arc::new(FakeStorage::default());
+    let resource = ResourceRef::from_uri(SENTINEL);
+    let open_bytes = |bytes| {
+        assert!(
+            storage
+                .set_snapshot(&resource, Some(snapshot_from_bytes(bytes)))
+                .is_ok()
+        );
+        DocumentSession::open(storage.clone(), resource.clone())
+    };
+
+    let at_limit = vec![b'\n'; MAX_DOCUMENT_LINES];
+    let session = open_bytes(at_limit.clone());
+    assert!(session.is_ok_and(|session| {
+        session
+            .document()
+            .is_some_and(|document| document.nodes().len() == MAX_DOCUMENT_LINES)
+    }));
+
+    let mut unterminated = vec![b'\n'; MAX_DOCUMENT_LINES - 1];
+    unterminated.extend_from_slice(SENTINEL.as_bytes());
+    assert!(open_bytes(unterminated).is_ok());
+
+    let mut over_limit = at_limit;
+    over_limit.extend_from_slice(SENTINEL.as_bytes());
+    assert!(matches!(
+        open_bytes(over_limit),
+        Err(SessionError::TooManyLines)
+    ));
+    assert!(matches!(
+        open_bytes(vec![b'\n'; MAX_DOCUMENT_LINES + 1]),
+        Err(SessionError::TooManyLines)
+    ));
+    assert!(matches!(
+        open_bytes(vec![b'\r'; MAX_DOCUMENT_LINES + 1]),
+        Err(SessionError::TooManyLines)
+    ));
+}
+
+#[test]
+fn open_rejects_a_full_size_file_of_line_breaks() {
+    use crate::infrastructure::gio_storage::MAX_FILE_SIZE;
+
+    let storage = Arc::new(FakeStorage::default());
+    let resource = ResourceRef::from_uri(SENTINEL);
+    let snapshot = snapshot_from_bytes(vec![b'\n'; MAX_FILE_SIZE as usize]);
+    assert!(storage.set_snapshot(&resource, Some(snapshot)).is_ok());
+    assert!(matches!(
+        DocumentSession::open(storage, resource),
+        Err(SessionError::TooManyLines)
+    ));
+}
+
+#[test]
+fn oversized_external_version_cannot_replace_local_content() {
+    use crate::domain::parser::MAX_DOCUMENT_LINES;
+
+    let (storage, mut session) = open_with(SENTINEL.as_bytes());
+    let large = vec![b'\n'; MAX_DOCUMENT_LINES + 1];
+    change(&storage, &session, &large);
+    assert!(session.refresh_external() == Ok(ExternalChange::ReloadAvailable));
+    assert!(session.reload_if_clean() == Err(SessionError::TooManyLines));
+    assert!(session.external_snapshot().is_some());
+    assert!(
+        session.conflict_summary()
+            == Some(ConflictSummary::LinesOnly {
+                differing_lines: MAX_DOCUMENT_LINES + 1,
+            })
+    );
+    assert!(bytes(&session) == SENTINEL.as_bytes());
+    assert!(session.generation() == 0 && session.revision() == 0);
+
     edit(&mut session);
-    assert_eq!(session.save(), Err(StorageError::ReadOnly.into()));
-    assert!(bytes(&session) == EDITED);
-    assert!(storage.read(session.resource()).unwrap().bytes.expose() == ORIGINAL);
+    assert!(session.refresh_external() == Ok(ExternalChange::Conflict));
+    let before = session.document().cloned();
+    assert!(session.reload_and_discard() == Err(SessionError::TooManyLines));
+    assert!(session.document() == before.as_ref());
+    assert!(session.is_dirty() && session.can_undo() && session.is_conflicted());
 }
 
 #[test]

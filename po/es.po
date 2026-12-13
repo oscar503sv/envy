@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Envy 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 16:46-0600\n"
+"POT-Creation-Date: 2026-12-12 18:08-0600\n"
 "PO-Revision-Date: 2026-12-12 00:00+0000\n"
 "Last-Translator: Envy contributors\n"
 "Language-Team: Spanish\n"
@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/application.rs:146 src/ui/welcome.rs:21 src/ui/window.rs:980
+#: src/application.rs:146 src/ui/welcome.rs:21 src/ui/window.rs:989
 #: src/ui/window_save.rs:160 src/ui/workspace_sidebar.rs:174
 #: resources/ui/window.ui:38 data/io.github.oscar503sv.Envy.desktop:2
 #: data/io.github.oscar503sv.Envy.metainfo.xml:6
@@ -35,15 +35,15 @@ msgstr "Edita archivos .env."
 msgid "Show the version and exit"
 msgstr "Muestra la versión y sale"
 
-#: src/application.rs:284 src/cli.rs:93 src/ui/workspace_sessions.rs:231
+#: src/application.rs:303 src/cli.rs:94 src/ui/workspace_sessions.rs:231
 msgid "Could Not Open File"
 msgstr "No se pudo abrir el archivo"
 
-#: src/application.rs:397 src/ui/conflict_view.rs:657
+#: src/application.rs:427 src/ui/conflict_view.rs:659
 msgid "Close"
 msgstr "Cerrar"
 
-#: src/cli.rs:62 src/cli.rs:113
+#: src/cli.rs:62 src/cli.rs:114
 msgid "The file could not be found."
 msgstr "No se encontró el archivo."
 
@@ -76,74 +76,78 @@ msgstr "Envy solo puede abrir archivos locales."
 msgid "The file changed while it was being opened. Try again."
 msgstr "El archivo cambió mientras se abría. Inténtalo de nuevo."
 
-#: src/cli.rs:84
+#: src/cli.rs:84 src/ui/conflict_view.rs:385
+msgid "This file has too many lines to open."
+msgstr "Este archivo tiene demasiadas líneas para abrirlo."
+
+#: src/cli.rs:85
 msgid "The file could not be read as a .env document."
 msgstr "No se pudo leer el archivo como documento .env."
 
-#: src/cli.rs:85
+#: src/cli.rs:86
 msgid "Envy could not read the file."
 msgstr "Envy no pudo leer el archivo."
 
 #. Translators: {count} is the total number of files that failed to open.
-#: src/cli.rs:96
+#: src/cli.rs:97
 #, rust-format
 msgid "Could Not Open {count} File"
 msgid_plural "Could Not Open {count} Files"
 msgstr[0] "No se pudo abrir {count} archivo"
 msgstr[1] "No se pudieron abrir {count} archivos"
 
-#: src/cli.rs:115
+#: src/cli.rs:116
 msgid "The file is read-only. Choose Save As to save a copy."
 msgstr ""
 "El archivo es de solo lectura. Elige «Guardar como» para guardar una copia."
 
-#: src/cli.rs:122
+#: src/cli.rs:123
 msgid "You do not have permission to save this file."
 msgstr "No tienes permiso para guardar este archivo."
 
-#: src/cli.rs:124
+#: src/cli.rs:125
 msgid "Choose a regular file that is not a symbolic link."
 msgstr "Elige un archivo normal que no sea un enlace simbólico."
 
-#: src/cli.rs:127
+#: src/cli.rs:128
 msgid "The destination already exists."
 msgstr "El destino ya existe."
 
-#: src/cli.rs:131
+#: src/cli.rs:132
 msgid "Envy can only save local files."
 msgstr "Envy solo puede guardar archivos locales."
 
-#: src/cli.rs:133
+#: src/cli.rs:134
 msgid "The file changed on disk. Review it before saving."
 msgstr "El archivo cambió en el disco. Revísalo antes de guardarlo."
 
-#: src/cli.rs:136
+#: src/cli.rs:137
 msgid "Envy could not safely replace this file. Choose Save As to save a copy."
 msgstr ""
 "Envy no pudo reemplazar este archivo de forma segura. Elige «Guardar como» "
 "para guardar una copia."
 
-#: src/cli.rs:138
+#: src/cli.rs:139
 msgid "Choose a different file for Save As."
 msgstr "Elige otro archivo para «Guardar como»."
 
-#: src/cli.rs:140
+#: src/cli.rs:141
 msgid "Acknowledge the verification warning before saving."
 msgstr "Confirma que has leído el aviso de verificación antes de guardar."
 
-#: src/cli.rs:143
+#: src/cli.rs:144
 msgid "Envy could not verify the file on disk. Choose Save As to save a copy."
 msgstr ""
 "Envy no pudo verificar el archivo en el disco. Elige «Guardar como» para "
 "guardar una copia."
 
-#: src/cli.rs:146
+#: src/cli.rs:147
 msgid "Saving was interrupted. Check the file before trying again."
 msgstr ""
 "Se interrumpió el guardado. Comprueba el archivo antes de volver a "
 "intentarlo."
 
-#: src/cli.rs:148 src/ui/window_save.rs:353
+#: src/cli.rs:149 src/ui/window_save.rs:353
 msgid "Envy could not save the file."
 msgstr "Envy no pudo guardar el archivo."
 
@@ -181,11 +185,10 @@ msgstr "Esta clave ya existe"
 msgid "Add Variable"
 msgstr "Añadir variable"
 
-#: src/ui/add_variable.rs:111 src/ui/close_guard.rs:311
-#: src/ui/conflict_view.rs:570 src/ui/conflict_view.rs:602
+#: src/ui/add_variable.rs:111 src/ui/close_guard.rs:306
+#: src/ui/conflict_view.rs:572 src/ui/conflict_view.rs:604
 #: src/ui/example_comparison.rs:494 src/ui/paste_dialog.rs:376
-#: src/ui/value_edit.rs:104 src/ui/workspace.rs:447
-#: src/ui/workspace_close.rs:74
+#: src/ui/value_edit.rs:95 src/ui/workspace.rs:457 src/ui/workspace_close.rs:74
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -194,45 +197,45 @@ msgstr "Cancelar"
 msgid "Add"
 msgstr "Añadir"
 
-#: src/ui/add_variable.rs:254
+#: src/ui/add_variable.rs:256
 msgid "A variable cannot be added after an unclosed quote"
 msgstr "No se puede añadir una variable después de unas comillas sin cerrar"
 
-#: src/ui/add_variable.rs:257
+#: src/ui/add_variable.rs:259
 msgid "The key is not valid"
 msgstr "La clave no es válida"
 
-#: src/ui/add_variable.rs:260 src/ui/value_edit.rs:79
+#: src/ui/add_variable.rs:262 src/ui/value_edit.rs:71
 msgid "This value contains a character that cannot be saved"
 msgstr "Este valor contiene un carácter que no se puede guardar"
 
-#: src/ui/add_variable.rs:262 src/ui/close_guard.rs:220
-#: src/ui/delete_variable.rs:91 src/ui/value_edit.rs:81 src/ui/window.rs:866
+#: src/ui/add_variable.rs:264 src/ui/close_guard.rs:215
+#: src/ui/delete_variable.rs:91 src/ui/value_edit.rs:73 src/ui/window.rs:875
 msgid "Wait for the save to finish"
 msgstr "Espera a que termine el guardado"
 
-#: src/ui/add_variable.rs:263 src/ui/conflict_view.rs:444
+#: src/ui/add_variable.rs:265 src/ui/conflict_view.rs:446
 #: src/ui/delete_variable.rs:60 src/ui/delete_variable.rs:92
 msgid "This file is read-only"
 msgstr "Este archivo es de solo lectura"
 
-#: src/ui/add_variable.rs:264
+#: src/ui/add_variable.rs:266
 msgid "The variable could not be added"
 msgstr "No se pudo añadir la variable"
 
-#: src/ui/assignment_row.rs:221 src/ui/assignment_row.rs:222
+#: src/ui/assignment_row.rs:237 src/ui/assignment_row.rs:238
 msgid "Unmodified"
 msgstr "Sin modificar"
 
-#: src/ui/assignment_row.rs:222
+#: src/ui/assignment_row.rs:238
 msgid "Blank line"
 msgstr "Línea en blanco"
 
-#: src/ui/assignment_row.rs:228
+#: src/ui/assignment_row.rs:244
 msgid "Syntax not editable"
 msgstr "Sintaxis no editable"
 
-#: src/ui/assignment_row.rs:231
+#: src/ui/assignment_row.rs:247
 #, rust-format
 msgid "Syntax not editable · {count} line"
 msgid_plural "Syntax not editable · {count} lines"
@@ -240,70 +243,71 @@ msgstr[0] "Sintaxis no editable · {count} línea"
 msgstr[1] "Sintaxis no editable · {count} líneas"
 
 #. Translators: {count} is the number of times the same key is defined.
-#: src/ui/assignment_row.rs:251
+#: src/ui/assignment_row.rs:267
 #, rust-format
 msgid "Duplicate ×{count}"
 msgstr "Duplicada ×{count}"
 
-#: src/ui/assignment_row.rs:294 src/ui/assignment_row.rs:361
-#: src/ui/assignment_row.rs:698
+#: src/ui/assignment_row.rs:310 src/ui/assignment_row.rs:377
+#: src/ui/assignment_row.rs:736
 msgid "Value not editable"
 msgstr "Valor no editable"
 
-#: src/ui/assignment_row.rs:332
+#: src/ui/assignment_row.rs:348
 msgid "Apply or discard the edit before hiding the value"
 msgstr "Aplica o descarta el cambio antes de ocultar el valor"
 
-#: src/ui/assignment_row.rs:346 src/ui/window.rs:1152
+#: src/ui/assignment_row.rs:362 src/ui/window.rs:1161
 msgid "Show value"
 msgstr "Mostrar valor"
 
-#: src/ui/assignment_row.rs:348 src/ui/window.rs:1163
+#: src/ui/assignment_row.rs:364 src/ui/window.rs:1172
 msgid "Hide value"
 msgstr "Ocultar valor"
 
-#: src/ui/assignment_row.rs:359 src/ui/assignment_row.rs:691
+#: src/ui/assignment_row.rs:375 src/ui/assignment_row.rs:729
 #: src/ui/multiline_row.rs:162 src/ui/paste_dialog.rs:142
-#: src/ui/paste_dialog.rs:469 src/ui/window.rs:1148 src/ui/window.rs:1149
+#: src/ui/paste_dialog.rs:469 src/ui/window.rs:1157 src/ui/window.rs:1158
 msgid "Hidden value"
 msgstr "Valor oculto"
 
-#: src/ui/assignment_row.rs:449 src/ui/editor.rs:540 src/ui/value_edit.rs:45
+#: src/ui/assignment_row.rs:476 src/ui/editor.rs:595 src/ui/editor.rs:795
+#: src/ui/value_edit.rs:35
 msgid "Edit discarded"
 msgstr "Cambio descartado"
 
-#: src/ui/assignment_row.rs:685
+#: src/ui/assignment_row.rs:723
 #, rust-format
 msgid "Duplicate key, {count} occurrence"
 msgid_plural "Duplicate key, {count} occurrences"
 msgstr[0] "Clave duplicada, {count} aparición"
 msgstr[1] "Clave duplicada, {count} apariciones"
 
-#: src/ui/close_guard.rs:300 src/ui/workspace_close.rs:59
+#: src/ui/close_guard.rs:295 src/ui/workspace_close.rs:59
 msgid "Save changes?"
 msgstr "¿Guardar los cambios?"
 
-#: src/ui/close_guard.rs:302
+#: src/ui/close_guard.rs:297
 msgid "Unsaved changes will be lost if you discard them."
 msgstr "Si descartas los cambios, se perderán los que no hayas guardado."
 
-#: src/ui/close_guard.rs:306 src/ui/conflict_view.rs:471
-#: src/ui/conflict_view.rs:476 src/ui/conflict_view.rs:572 src/ui/window.rs:646
-#: src/ui/window.rs:830 resources/ui/window.ui:32
+#: src/ui/close_guard.rs:301 src/ui/conflict_view.rs:473
+#: src/ui/conflict_view.rs:478 src/ui/conflict_view.rs:574 src/ui/window.rs:655
+#: src/ui/window.rs:839 resources/ui/window.ui:32
 msgid "Save As…"
 msgstr "Guardar como…"
 
-#: src/ui/close_guard.rs:308 src/ui/workspace_sidebar.rs:145
+#: src/ui/close_guard.rs:303 src/ui/workspace_sidebar.rs:145
 #: src/ui/workspace_sidebar.rs:147 src/ui/workspace_sidebar.rs:148
 #: src/ui/workspace_sidebar.rs:215 resources/ui/window.ui:51
 msgid "Save"
 msgstr "Guardar"
 
-#: src/ui/close_guard.rs:312
+#: src/ui/close_guard.rs:307
 msgid "Discard"
 msgstr "Descartar"
 
-#: src/ui/conflict_view.rs:296 src/ui/conflict_view.rs:382 src/ui/window.rs:738
+#: src/ui/conflict_view.rs:296 src/ui/conflict_view.rs:382 src/ui/window.rs:747
 msgid "Acknowledge the verification warning before continuing."
 msgstr "Confirma que has leído el aviso de verificación antes de continuar."
 
@@ -315,133 +319,133 @@ msgstr "El archivo cambió en el disco y se volvió a cargar"
 msgid "Reloaded"
 msgstr "Se volvió a cargar"
 
-#: src/ui/conflict_view.rs:385
+#: src/ui/conflict_view.rs:387
 msgid "The file could not be read."
 msgstr "No se pudo leer el archivo."
 
-#: src/ui/conflict_view.rs:388
+#: src/ui/conflict_view.rs:390
 msgid "The document changed. Review the conflict again."
 msgstr "El documento cambió. Vuelve a revisar el conflicto."
 
-#: src/ui/conflict_view.rs:452 src/ui/conflict_view.rs:482
+#: src/ui/conflict_view.rs:454 src/ui/conflict_view.rs:484
 msgid "The file changed on disk and needs attention."
 msgstr "El archivo cambió en el disco y debes revisarlo."
 
-#: src/ui/conflict_view.rs:454 src/ui/conflict_view.rs:491
+#: src/ui/conflict_view.rs:456 src/ui/conflict_view.rs:493
 msgid "The file changed on disk"
 msgstr "El archivo cambió en el disco"
 
-#: src/ui/conflict_view.rs:462 src/ui/window.rs:741
+#: src/ui/conflict_view.rs:464 src/ui/window.rs:750
 msgid "Acknowledge"
 msgstr "Confirmar"
 
-#: src/ui/conflict_view.rs:470 src/ui/window.rs:642
+#: src/ui/conflict_view.rs:472 src/ui/window.rs:651
 msgid "The file was replaced by a symbolic link"
 msgstr "Un enlace simbólico reemplazó el archivo"
 
-#: src/ui/conflict_view.rs:475
+#: src/ui/conflict_view.rs:477
 msgid "The file is no longer available"
 msgstr "El archivo ya no está disponible"
 
-#: src/ui/conflict_view.rs:480 src/ui/window.rs:468 src/ui/window.rs:1459
+#: src/ui/conflict_view.rs:482 src/ui/window.rs:477 src/ui/window.rs:1468
 msgid "The file changed on disk and you have unsaved changes"
 msgstr "El archivo cambió en el disco y tienes cambios sin guardar"
 
-#: src/ui/conflict_view.rs:484 src/ui/window.rs:467 src/ui/window.rs:634
+#: src/ui/conflict_view.rs:486 src/ui/window.rs:476 src/ui/window.rs:643
 msgid "Resolve…"
 msgstr "Resolver…"
 
-#: src/ui/conflict_view.rs:487
+#: src/ui/conflict_view.rs:489
 msgid "The file changed on disk without content differences"
 msgstr "El archivo cambió en el disco, pero su contenido sigue igual"
 
-#: src/ui/conflict_view.rs:488 src/ui/window.rs:1559
+#: src/ui/conflict_view.rs:490 src/ui/window.rs:1568
 msgid "Continue"
 msgstr "Continuar"
 
-#: src/ui/conflict_view.rs:491 src/ui/window.rs:1407
+#: src/ui/conflict_view.rs:493 src/ui/window.rs:1416
 msgid "Reload"
 msgstr "Volver a cargar"
 
-#: src/ui/conflict_view.rs:568 src/ui/window.rs:1465
+#: src/ui/conflict_view.rs:570 src/ui/window.rs:1474
 msgid "File Changed on Disk"
 msgstr "El archivo cambió en el disco"
 
-#: src/ui/conflict_view.rs:571 src/ui/conflict_view.rs:645
-#: src/ui/window.rs:1468
+#: src/ui/conflict_view.rs:573 src/ui/conflict_view.rs:647
+#: src/ui/window.rs:1477
 msgid "Review Changes"
 msgstr "Revisar cambios"
 
-#: src/ui/conflict_view.rs:573 src/ui/conflict_view.rs:603
+#: src/ui/conflict_view.rs:575 src/ui/conflict_view.rs:605
 msgid "Reload and Discard"
 msgstr "Volver a cargar y descartar"
 
-#: src/ui/conflict_view.rs:596 src/ui/window.rs:1483
+#: src/ui/conflict_view.rs:598 src/ui/window.rs:1492
 msgid "Reload and Discard?"
 msgstr "¿Volver a cargar y descartar?"
 
-#: src/ui/conflict_view.rs:598
+#: src/ui/conflict_view.rs:600
 msgid "Reloading the file will discard your unsaved changes."
 msgstr ""
 "Si vuelves a cargar el archivo, se descartarán tus cambios sin guardar."
 
-#: src/ui/conflict_view.rs:627
+#: src/ui/conflict_view.rs:629
 msgid "The changes could not be reviewed."
 msgstr "No se pudieron revisar los cambios."
 
-#: src/ui/conflict_view.rs:632
+#: src/ui/conflict_view.rs:634
 msgid "The file changed again. Review the latest changes."
 msgstr "El archivo volvió a cambiar. Revisa los cambios más recientes."
 
-#: src/ui/conflict_view.rs:643
+#: src/ui/conflict_view.rs:645
 msgid "The disk version is unavailable for review."
 msgstr "La versión del disco no está disponible para revisarla."
 
-#: src/ui/conflict_view.rs:675
+#: src/ui/conflict_view.rs:677
 msgid "No differing lines"
 msgstr "No hay líneas distintas"
 
-#: src/ui/conflict_view.rs:676
+#: src/ui/conflict_view.rs:678
 #, rust-format
 msgid "{count} differing line"
 msgid_plural "{count} differing lines"
 msgstr[0] "{count} línea distinta"
 msgstr[1] "{count} líneas distintas"
 
-#: src/ui/conflict_view.rs:681
+#: src/ui/conflict_view.rs:683
 msgid "Added"
 msgstr "Añadida"
 
-#: src/ui/conflict_view.rs:682
+#: src/ui/conflict_view.rs:684
 msgid "Removed"
 msgstr "Eliminada"
 
-#: src/ui/conflict_view.rs:683
+#: src/ui/conflict_view.rs:685
 msgid "Changed"
 msgstr "Modificada"
 
-#: src/ui/conflict_view.rs:691
+#: src/ui/conflict_view.rs:693
 #, rust-format
 msgid "and {count} more key"
 msgid_plural "and {count} more keys"
 msgstr[0] "y {count} clave más"
 msgstr[1] "y {count} claves más"
 
-#: src/ui/copy.rs:20
+#: src/ui/copy.rs:21
 msgid "Copied. Other apps can read the clipboard until it is replaced."
 msgstr ""
 "Copiado. Otras aplicaciones pueden leer el portapapeles hasta que se "
 "reemplace su contenido."
 
-#: src/ui/copy.rs:44
+#: src/ui/copy.rs:46
 msgid "This value cannot be copied"
 msgstr "No se puede copiar este valor"
 
-#: src/ui/copy.rs:84 src/ui/copy.rs:90
+#: src/ui/copy.rs:86 src/ui/copy.rs:92
 msgid "This document cannot be copied"
 msgstr "No se puede copiar este documento"
 
-#: src/ui/copy.rs:95
+#: src/ui/copy.rs:97
 msgid "This document contains a null character and cannot be copied"
 msgstr "Este documento contiene un carácter nulo y no se puede copiar"
 
@@ -461,62 +465,62 @@ msgstr "Deshacer"
 msgid "The variable could not be deleted"
 msgstr "No se pudo eliminar la variable"
 
-#: src/ui/editor.rs:454 src/ui/window.rs:1244 src/ui/window.rs:1314
+#: src/ui/editor.rs:471 src/ui/window.rs:1253 src/ui/window.rs:1323
 msgid "Unchanged"
 msgstr "Sin cambios"
 
-#: src/ui/editor.rs:455 src/ui/window.rs:1254 src/ui/window.rs:1317
-#: src/ui/window.rs:1632 src/ui/window.rs:1715 src/ui/window.rs:1861
-#: src/ui/window.rs:1897 src/ui/workspace_sidebar.rs:568
+#: src/ui/editor.rs:472 src/ui/window.rs:1263 src/ui/window.rs:1326
+#: src/ui/window.rs:1641 src/ui/window.rs:1724 src/ui/window.rs:1870
+#: src/ui/window.rs:1906 src/ui/workspace_sidebar.rs:568
 msgid "Modified"
 msgstr "Modificado"
 
-#: src/ui/editor.rs:457
+#: src/ui/editor.rs:474
 msgid "Conflict. Structured editing requires valid UTF-8."
 msgstr "Conflicto. La edición estructurada requiere UTF-8 válido."
 
-#: src/ui/editor.rs:461
+#: src/ui/editor.rs:478
 msgid "Conflict. This file is read-only."
 msgstr "Conflicto. Este archivo es de solo lectura."
 
-#: src/ui/editor.rs:464 src/ui/window.rs:460
+#: src/ui/editor.rs:481 src/ui/window.rs:469
 msgid "Conflict"
 msgstr "Conflicto"
 
-#: src/ui/editor.rs:466 src/ui/window.rs:484
+#: src/ui/editor.rs:483 src/ui/window.rs:493
 msgid "Read-only. Structured editing requires valid UTF-8."
 msgstr "Solo lectura. La edición estructurada requiere UTF-8 válido."
 
-#: src/ui/editor.rs:474
+#: src/ui/editor.rs:491
 msgid "Read-only. This file is a symbolic link. Choose Save As to save a copy."
 msgstr ""
 "Solo lectura. Este archivo es un enlace simbólico. Elige «Guardar como» para "
 "guardar una copia."
 
-#: src/ui/editor.rs:480
+#: src/ui/editor.rs:497
 msgid "Read-only. File permissions prevent editing."
 msgstr "Solo lectura. Los permisos del archivo impiden editarlo."
 
-#: src/ui/editor.rs:484
+#: src/ui/editor.rs:501
 msgid "File unavailable. Editing is disabled."
 msgstr "Archivo no disponible. La edición está desactivada."
 
-#: src/ui/editor.rs:609
+#: src/ui/editor.rs:664
 msgid "The edit could not be redone"
 msgstr "No se pudo rehacer el cambio"
 
-#: src/ui/editor.rs:611
+#: src/ui/editor.rs:666
 msgid "The edit could not be undone"
 msgstr "No se pudo deshacer el cambio"
 
-#: src/ui/editor.rs:990
+#: src/ui/editor.rs:1083
 #, rust-format
 msgid "Variable: {count}"
 msgid_plural "Variables: {count}"
 msgstr[0] "Variable: {count}"
 msgstr[1] "Variables: {count}"
 
-#: src/ui/editor.rs:1009
+#: src/ui/editor.rs:1102
 #, rust-format
 msgid "{count} key is defined more than once"
 msgid_plural "{count} keys are defined more than once"
@@ -628,8 +632,8 @@ msgid_plural "{count} more keys are not shown."
 msgstr[0] "No se muestra {count} clave más."
 msgstr[1] "No se muestran {count} claves más."
 
-#: src/ui/example_comparison.rs:266 src/ui/workspace_sidebar.rs:758
-#: src/ui/workspace_sidebar.rs:763
+#: src/ui/example_comparison.rs:266 src/ui/workspace_sidebar.rs:767
+#: src/ui/workspace_sidebar.rs:772
 msgid "Choose Folder…"
 msgstr "Elegir carpeta…"
 
@@ -854,12 +858,12 @@ msgstr "Añadidas: {added}, reemplazadas: {replaced}"
 msgid "This file can no longer be edited"
 msgstr "Este archivo ya no se puede editar"
 
-#: src/ui/symlink_notice.rs:20 src/ui/window.rs:2310
+#: src/ui/symlink_notice.rs:20 src/ui/window.rs:2317
 #: src/ui/workspace_sidebar.rs:569
 msgid "Symbolic link"
 msgstr "Enlace simbólico"
 
-#: src/ui/symlink_notice.rs:22 src/ui/window.rs:2314
+#: src/ui/symlink_notice.rs:22 src/ui/window.rs:2321
 msgid ""
 "This file is a symbolic link. Envy does not edit links directly. Choose the "
 "file it points to."
@@ -867,51 +871,51 @@ msgstr ""
 "Este archivo es un enlace simbólico. Envy no edita enlaces directamente. "
 "Elige el archivo al que apunta."
 
-#: src/ui/symlink_notice.rs:49 src/ui/window.rs:2323
+#: src/ui/symlink_notice.rs:49 src/ui/window.rs:2330
 msgid "Choose Target…"
 msgstr "Elegir destino…"
 
-#: src/ui/symlink_notice.rs:106
+#: src/ui/symlink_notice.rs:117
 msgid "Choose Target"
 msgstr "Elegir destino"
 
-#: src/ui/symlink_notice.rs:126 src/ui/welcome.rs:106
+#: src/ui/symlink_notice.rs:137 src/ui/welcome.rs:106
 msgid "The file dialog could not be opened."
 msgstr "No se pudo abrir el selector de archivos."
 
-#: src/ui/value_edit.rs:82
+#: src/ui/value_edit.rs:74
 msgid "This value is read-only"
 msgstr "Este valor es de solo lectura"
 
-#: src/ui/value_edit.rs:83
+#: src/ui/value_edit.rs:75
 msgid "The value could not be saved"
 msgstr "No se pudo guardar el valor"
 
-#: src/ui/value_edit.rs:100
+#: src/ui/value_edit.rs:91
 msgid "Convert Value to Double Quotes?"
 msgstr "¿Convertir el valor a comillas dobles?"
 
-#: src/ui/value_edit.rs:105
+#: src/ui/value_edit.rs:96
 msgid "Convert to Double Quotes"
 msgstr "Convertir a comillas dobles"
 
-#: src/ui/value_edit.rs:144
+#: src/ui/value_edit.rs:148
 msgid "The value contains a single quote."
 msgstr "El valor contiene una comilla simple."
 
-#: src/ui/value_edit.rs:146
+#: src/ui/value_edit.rs:150
 msgid "The value contains a carriage return."
 msgstr "El valor contiene un retorno de carro."
 
-#: src/ui/value_edit.rs:148
+#: src/ui/value_edit.rs:152
 msgid "The value contains a line break."
 msgstr "El valor contiene un salto de línea."
 
-#: src/ui/value_edit.rs:149
+#: src/ui/value_edit.rs:153
 msgid "The value starts or ends with whitespace."
 msgstr "El valor empieza o termina con espacios en blanco."
 
-#: src/ui/value_edit.rs:150
+#: src/ui/value_edit.rs:154
 msgid "The current quote style cannot preserve this value."
 msgstr "El estilo de comillas actual no permite conservar este valor."
 
@@ -919,11 +923,11 @@ msgstr "El estilo de comillas actual no permite conservar este valor."
 msgid "Open a .env file to start editing."
 msgstr "Abre un archivo .env para empezar a editar."
 
-#: src/ui/welcome.rs:24 src/ui/window.rs:988 src/ui/workspace_sidebar.rs:130
+#: src/ui/welcome.rs:24 src/ui/window.rs:997 src/ui/workspace_sidebar.rs:130
 msgid "Open File…"
 msgstr "Abrir archivo…"
 
-#: src/ui/welcome.rs:28 src/ui/window.rs:1058 src/ui/workspace_sidebar.rs:88
+#: src/ui/welcome.rs:28 src/ui/window.rs:1067 src/ui/workspace_sidebar.rs:88
 msgid "Add Project…"
 msgstr "Añadir proyecto…"
 
@@ -939,15 +943,15 @@ msgstr "Archivos de entorno"
 msgid "All Files"
 msgstr "Todos los archivos"
 
-#: src/ui/window.rs:423 src/ui/window.rs:1526 src/ui/window_save.rs:177
+#: src/ui/window.rs:432 src/ui/window.rs:1535 src/ui/window_save.rs:177
 msgid "Saving…"
 msgstr "Guardando…"
 
-#: src/ui/window.rs:470 src/ui/window_save.rs:178
+#: src/ui/window.rs:479 src/ui/window_save.rs:178
 msgid "File permissions may have changed."
 msgstr "Es posible que hayan cambiado los permisos del archivo."
 
-#: src/ui/window.rs:1071 src/ui/workspace.rs:197
+#: src/ui/window.rs:1080 src/ui/workspace.rs:197
 msgid "The folder and its files stay on disk."
 msgstr "La carpeta y sus archivos se conservan en el disco."
 
@@ -1077,7 +1081,7 @@ msgstr "Servicio quitado"
 msgid "Remove"
 msgstr "Quitar"
 
-#: src/ui/workspace.rs:233 src/ui/workspace.rs:331
+#: src/ui/workspace.rs:233 src/ui/workspace.rs:334
 msgid "The Workspace operation failed."
 msgstr "La operación del espacio de trabajo falló."
 
@@ -1105,53 +1109,53 @@ msgstr "Renombrar"
 msgid "_Name"
 msgstr "_Nombre"
 
-#: src/ui/workspace.rs:487
+#: src/ui/workspace.rs:497
 msgid "Enter a name."
 msgstr "Introduce un nombre."
 
-#: src/ui/workspace.rs:489
+#: src/ui/workspace.rs:499
 msgid "The name must not contain control or invisible formatting characters."
 msgstr ""
 "El nombre no debe contener caracteres de control ni de formato invisibles."
 
-#: src/ui/workspace.rs:491
+#: src/ui/workspace.rs:501
 msgid "Use 120 characters or fewer."
 msgstr "Usa como máximo 120 caracteres."
 
-#: src/ui/workspace.rs:497
+#: src/ui/workspace.rs:507
 msgid "This Workspace entry no longer exists."
 msgstr "Esta entrada del espacio de trabajo ya no existe."
 
-#: src/ui/workspace.rs:498
+#: src/ui/workspace.rs:508
 msgid "This folder is already registered."
 msgstr "Esta carpeta ya está registrada."
 
-#: src/ui/workspace.rs:500
+#: src/ui/workspace.rs:510
 msgid "Choose a valid local folder."
 msgstr "Elige una carpeta local válida."
 
-#: src/ui/workspace.rs:503
+#: src/ui/workspace.rs:513
 msgid "The Workspace catalog was saved by a newer version of Envy."
 msgstr ""
 "El catálogo del espacio de trabajo se guardó con una versión más reciente de "
 "Envy."
 
-#: src/ui/workspace.rs:505
+#: src/ui/workspace.rs:515
 msgid "The Workspace catalog is a symbolic link."
 msgstr "El catálogo del espacio de trabajo es un enlace simbólico."
 
-#: src/ui/workspace.rs:508
+#: src/ui/workspace.rs:518
 msgid "The configuration folder is a symbolic link or is not a folder."
 msgstr ""
 "La carpeta de configuración es un enlace simbólico o no es una carpeta."
 
-#: src/ui/workspace.rs:515
+#: src/ui/workspace.rs:525
 msgid "The Workspace catalog could not be opened for editing and is read-only."
 msgstr ""
 "No se pudo abrir el catálogo del espacio de trabajo para editarlo y está en "
 "modo de solo lectura."
 
-#: src/ui/workspace.rs:516
+#: src/ui/workspace.rs:526
 msgid "The Workspace catalog could not be saved."
 msgstr "No se pudo guardar el catálogo del espacio de trabajo."
 
@@ -1175,7 +1179,7 @@ msgid "Untitled"
 msgstr "Sin título"
 
 #: src/ui/workspace_sessions.rs:161 src/ui/workspace_sidebar.rs:511
-#: src/ui/workspace_sidebar.rs:740
+#: src/ui/workspace_sidebar.rs:749
 msgid "Loading…"
 msgstr "Cargando…"
 
@@ -1187,7 +1191,7 @@ msgstr "Mostrar ventana"
 msgid "Open in Another Window"
 msgstr "Abrir en otra ventana"
 
-#: src/ui/workspace_sessions.rs:354
+#: src/ui/workspace_sessions.rs:361
 msgid "Finish editing the value before switching files."
 msgstr "Termina de editar el valor antes de cambiar de archivo."
 
@@ -1219,7 +1223,7 @@ msgstr ""
 "Envy busca archivos .env, .env.* y *.env en el primer nivel de cada carpeta "
 "de proyecto y de sus carpetas de servicio."
 
-#: src/ui/workspace_sidebar.rs:127 src/ui/workspace_sidebar.rs:645
+#: src/ui/workspace_sidebar.rs:127 src/ui/workspace_sidebar.rs:654
 msgid "Add Service Folder…"
 msgstr "Añadir carpeta de servicio…"
 
@@ -1249,27 +1253,27 @@ msgstr "Modificado · Enlace simbólico"
 msgid "Environment: {label}"
 msgstr "Entorno: {label}"
 
-#: src/ui/workspace_sidebar.rs:643
+#: src/ui/workspace_sidebar.rs:652
 msgid "Project actions"
 msgstr "Acciones del proyecto"
 
-#: src/ui/workspace_sidebar.rs:646
+#: src/ui/workspace_sidebar.rs:655
 msgid "Rename Project…"
 msgstr "Renombrar proyecto…"
 
-#: src/ui/workspace_sidebar.rs:647 src/ui/workspace_sidebar.rs:680
+#: src/ui/workspace_sidebar.rs:656 src/ui/workspace_sidebar.rs:689
 msgid "Change Folder…"
 msgstr "Cambiar carpeta…"
 
-#: src/ui/workspace_sidebar.rs:648
+#: src/ui/workspace_sidebar.rs:657
 msgid "Remove Project…"
 msgstr "Quitar proyecto…"
 
-#: src/ui/workspace_sidebar.rs:658
+#: src/ui/workspace_sidebar.rs:667
 msgid "No .env files found"
 msgstr "No se encontraron archivos .env"
 
-#: src/ui/workspace_sidebar.rs:666
+#: src/ui/workspace_sidebar.rs:675
 msgid ""
 "Envy looks only at the top level of the project folder and its service "
 "folders."
@@ -1277,50 +1281,50 @@ msgstr ""
 "Envy solo busca en el primer nivel de la carpeta del proyecto y de sus "
 "carpetas de servicio."
 
-#: src/ui/workspace_sidebar.rs:677
+#: src/ui/workspace_sidebar.rs:686
 msgid "Service actions"
 msgstr "Acciones del servicio"
 
-#: src/ui/workspace_sidebar.rs:679
+#: src/ui/workspace_sidebar.rs:688
 msgid "Rename Service…"
 msgstr "Renombrar servicio…"
 
-#: src/ui/workspace_sidebar.rs:681
+#: src/ui/workspace_sidebar.rs:690
 msgid "Remove Service…"
 msgstr "Quitar servicio…"
 
-#: src/ui/workspace_sidebar.rs:743
+#: src/ui/workspace_sidebar.rs:752
 msgid "This folder is not responding."
 msgstr "Esta carpeta no responde."
 
-#: src/ui/workspace_sidebar.rs:745
+#: src/ui/workspace_sidebar.rs:754
 msgid "Folder access was removed or the folder is missing."
 msgstr "Se retiró el acceso a la carpeta o falta la carpeta."
 
-#: src/ui/workspace_sidebar.rs:748
+#: src/ui/workspace_sidebar.rs:757
 msgid "Permission to list this folder was denied."
 msgstr "Se denegó el permiso para listar esta carpeta."
 
-#: src/ui/workspace_sidebar.rs:750
+#: src/ui/workspace_sidebar.rs:759
 msgid "This location is no longer a folder."
 msgstr "Esta ubicación ya no es una carpeta."
 
-#: src/ui/workspace_sidebar.rs:751
+#: src/ui/workspace_sidebar.rs:760
 msgid "This folder is unavailable."
 msgstr "Esta carpeta no está disponible."
 
-#: src/ui/workspace_sidebar.rs:770
+#: src/ui/workspace_sidebar.rs:779
 msgid "Try Again"
 msgstr "Volver a intentar"
 
-#: src/ui/workspace_sidebar.rs:822
+#: src/ui/workspace_sidebar.rs:843
 msgid ""
 "Some files could not be listed because this folder has too many entries."
 msgstr ""
 "No se pudieron listar algunos archivos porque esta carpeta tiene demasiadas "
 "entradas."
 
-#: src/ui/workspace_view.rs:357
+#: src/ui/workspace_view.rs:314
 msgid "The Workspace could not be listed."
 msgstr "No se pudo listar el espacio de trabajo."
 

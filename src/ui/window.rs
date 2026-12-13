@@ -51,6 +51,9 @@ mod workspace_sidebar_test;
 #[path = "duplicate_keys_test.rs"]
 mod duplicate_keys_test;
 
+#[path = "workspace_discovery.rs"]
+mod workspace_discovery;
+
 #[path = "workspace_view.rs"]
 mod workspace_view;
 
@@ -77,6 +80,9 @@ mod workspace_restore_test;
 #[path = "workspace_narrow_test.rs"]
 mod workspace_narrow_test;
 
+#[cfg(test)]
+#[path = "drafts_test.rs"]
+mod drafts_test;
 #[cfg(test)]
 #[path = "shortcuts_test.rs"]
 mod shortcuts_test;
@@ -140,7 +146,7 @@ mod imp {
             std::collections::HashMap<String, envy::services::environment_service::FolderListing>,
         >,
         #[cfg(test)]
-        pub(super) folder_discovery: RefCell<super::workspace_view::FolderDiscovery>,
+        pub(super) folder_discovery: RefCell<super::workspace_discovery::FolderDiscovery>,
         pub(super) workspace_monitor:
             RefCell<Option<envy::infrastructure::directory_monitor::DirectoryMonitor>>,
         pub(super) registry: RefCell<Option<WindowRegistry>>,
@@ -384,6 +390,9 @@ mod tests {
         assert!(adw::init().is_ok(), "GTK could not initialize: no display");
         assert!(gio::resources_register_include!("envy.gresource").is_ok());
         shortcuts_test::check_shortcuts();
+        drafts_test::check_recycled_drafts();
+        drafts_test::check_history_and_copy();
+        drafts_test::check_replaced_symlink_notice();
         check_welcome();
         check_workspace_actions();
         accessibility_test::check_accessibility();
@@ -506,7 +515,7 @@ mod tests {
         check_quit_guard();
     }
 
-    fn quick_edit_app(catalog: &std::path::Path, id: &str) -> adw::Application {
+    pub(super) fn quick_edit_app(catalog: &std::path::Path, id: &str) -> adw::Application {
         use envy::infrastructure::project_store::TomlProjectStore;
 
         let app = crate::application::new_with_project_store(Arc::new(
@@ -518,7 +527,7 @@ mod tests {
         app
     }
 
-    fn open_quick_edit(app: &adw::Application, path: &std::path::Path) -> Window {
+    pub(super) fn open_quick_edit(app: &adw::Application, path: &std::path::Path) -> Window {
         app.open(&[gio::File::for_path(path)], "");
         drain_until(|| app.active_window().is_some());
         app.active_window()
@@ -1227,7 +1236,7 @@ mod tests {
             let row = row();
             row.test_entry().set_text(value);
             let (bound, draft) = row.draft().expect("value draft");
-            editor.confirm_value(&row, &bound, draft);
+            editor.confirm_value(&bound, draft);
         };
         set_value(SENTINEL);
         let id = row().id().expect("assignment id");
@@ -1417,7 +1426,7 @@ mod tests {
                 .is_some_and(|row| row.test_entry().text() == "after")
         });
         assert!(!window.banner().is_revealed());
-        editor.confirm_value(&old_row, &bound, draft);
+        editor.confirm_value(&bound, draft);
         assert!(!session.borrow().is_dirty());
         assert!(
             session
@@ -1930,7 +1939,7 @@ mod tests {
         window.destroy();
     }
 
-    /// Exercises copying one confirmed value and the current document bytes.
+    /// Exercises copying one value and the current document bytes.
     fn check_copy() {
         const SENTINEL: &str = "ENVY_TEST_SENTINEL_9F2C";
 
@@ -1958,11 +1967,9 @@ mod tests {
         let row = editor.test_row(1).expect("assignment row");
         let button = row.test_copy_button();
         assert!(button.is_visible() && button.is_sensitive());
-        row.test_entry().set_text("unconfirmed draft");
         button.emit_clicked();
         let clipboard = window.clipboard();
         assert!(read_clipboard(&clipboard).as_deref() == Some(SENTINEL));
-        assert!(row.discard_draft());
 
         row.test_activate("changed");
         let serialized = session.borrow().document().expect("document").serialize();

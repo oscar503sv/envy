@@ -381,6 +381,8 @@ impl Window {
                         window.toast(&gettext(
                             "Acknowledge the verification warning before continuing.",
                         ));
+                    } else if outcome == Err(SessionError::TooManyLines) && !request.is_check() {
+                        window.toast(&gettext("This file has too many lines to open."));
                     } else if outcome.is_err() && !request.is_check() {
                         window.toast(&gettext("The file could not be read."));
                     }

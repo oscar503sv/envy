@@ -205,12 +205,7 @@ impl Window {
             .editor
             .borrow()
             .as_ref()
-            .map_or_else(Vec::new, |editor| {
-                editor
-                    .rows_with_drafts()
-                    .filter_map(|row| Some((row.id()?, row.draft()?.1)))
-                    .collect()
-            })
+            .map_or_else(Vec::new, super::EditorView::draft_snapshot)
     }
 
     fn refuse_close_during_save(&self) -> bool {

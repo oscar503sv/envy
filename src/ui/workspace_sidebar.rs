@@ -583,6 +583,15 @@ impl WorkspacePage {
         }
     }
 
+    pub(super) fn clear_file_selection(&mut self) {
+        self.selection = None;
+        self.list.unselect_all();
+        self.content.set_visible_child_name(SELECT_FILE_PAGE);
+        if let Some(status) = self.content.child_by_name(FILE_STATUS_PAGE) {
+            self.content.remove(&status);
+        }
+    }
+
     pub(super) fn select_file(&mut self, uri: &str, key: Option<&SessionKey>, reveal: bool) {
         self.selection = Some((uri.to_owned(), key.cloned()));
         self.sync_selection(reveal);

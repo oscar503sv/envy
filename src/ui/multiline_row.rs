@@ -113,8 +113,8 @@ impl MultilineEditor {
             if let Some(row) = weak.upgrade()
                 && let Some(multiline) = row.multiline()
             {
+                row.sync_draft();
                 multiline.apply.set_sensitive(row.draft().is_some());
-                row.refresh_draft_actions();
             }
         });
 
@@ -183,10 +183,10 @@ impl MultilineEditor {
             describe_read_only(&self.text);
         }
 
+        self.set_hidden(row, editor, is_hidden);
         if is_editable && let Some(value) = value {
             row.bind_value(value);
         }
-        self.set_hidden(row, editor, is_hidden);
     }
 
     pub(super) fn set_hidden(&self, row: &EditorRow, editor: &EditorView, is_hidden: bool) {

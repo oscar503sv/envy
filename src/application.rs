@@ -264,6 +264,12 @@ pub(crate) fn new_with_stores(
     app
 }
 
+pub(crate) enum OpenOutcome {
+    Document,
+    Notice(Window),
+    Unchanged,
+}
+
 /// Opens `file` into `target` when that window still has no document, or into
 /// a new window otherwise. Any failure reuses the window that started the
 /// open so repeated errors never stack empty windows.
@@ -274,9 +280,22 @@ pub(crate) async fn open_file(
     file: &gio::File,
     target: Option<&Window>,
 ) -> bool {
+    matches!(
+        open_file_with_outcome(app, sessions, workspace, file, target).await,
+        OpenOutcome::Document
+    )
+}
+
+pub(crate) async fn open_file_with_outcome(
+    app: &adw::Application,
+    sessions: &WindowRegistry,
+    workspace: &Arc<ProjectService>,
+    file: &gio::File,
+    target: Option<&Window>,
+) -> OpenOutcome {
     let state = target.and_then(Window::workspace_state_writer);
     match try_open_file(app, sessions, workspace, file, target).await {
-        Ok(is_open) => is_open,
+        Ok(outcome) => outcome,
         Err(error) => {
             let window = error_window(app, sessions, workspace, target, state.as_ref());
             show_open_error(
@@ -284,7 +303,7 @@ pub(crate) async fn open_file(
                 &gettext("Could Not Open File"),
                 &cli::open_error_message(error),
             );
-            false
+            OpenOutcome::Unchanged
         }
     }
 }
@@ -295,16 +314,27 @@ async fn try_open_file(
     workspace: &Arc<ProjectService>,
     file: &gio::File,
     target: Option<&Window>,
-) -> Result<bool, SessionError> {
+) -> Result<OpenOutcome, SessionError> {
     let resource = cli::resource_for(file)?;
 
     match open_registered(sessions, &resource).await {
         OpenResult::Occupied(owner, key) => {
             owner.window.present();
             if owner.is_workspace {
-                return Ok(owner.window.request_workspace_session(&key, resource.uri()));
+                if owner.window.request_workspace_session(&key, resource.uri()) {
+                    return Ok(OpenOutcome::Document);
+                }
+                return Ok(if owner.window.notice_resource().is_some() {
+                    OpenOutcome::Notice(owner.window)
+                } else {
+                    OpenOutcome::Unchanged
+                });
             }
-            Ok(owner.window.session().is_some())
+            if owner.window.session().is_some() {
+                Ok(OpenOutcome::Document)
+            } else {
+                Ok(OpenOutcome::Notice(owner.window))
+            }
         }
         OpenResult::Document(session, reservation) => {
             let window = document_window(app, workspace, target);
@@ -313,7 +343,7 @@ async fn try_open_file(
             reservation.register(&window, false);
             window.show_opened_document(*session);
             window.present();
-            Ok(true)
+            Ok(OpenOutcome::Document)
         }
         // A link never reads its target on open. Show a notice with no content
         // and let the user pick the file explicitly.
@@ -324,7 +354,7 @@ async fn try_open_file(
             reservation.register(&window, false);
             window.show_symlink_notice(file, resource);
             window.present();
-            Ok(false)
+            Ok(OpenOutcome::Notice(window))
         }
         OpenResult::Failed(error) => Err(error),
     }

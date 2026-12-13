@@ -14,6 +14,8 @@ use super::{
     syntax::{AssignmentSyntax, LineTerminator, QuoteStyle, check_utf8, split_lines},
 };
 
+pub const MAX_DOCUMENT_LINES: usize = 200_000;
+
 const EXPORT_KEYWORD: &[u8] = b"export";
 
 /// Parses `source` into a byte-preserving document.
@@ -37,6 +39,29 @@ pub fn parse(source: Vec<u8>) -> Result<EnvDocument, DomainError> {
     }
     document.set_unclosed_quote(unclosed_quote);
     Ok(document)
+}
+
+/// Parses a file after checking the physical line limit without allocating nodes.
+pub(crate) fn parse_file(source: Vec<u8>) -> Result<EnvDocument, DomainError> {
+    check_line_limit(&source)?;
+    parse(source)
+}
+
+pub(crate) fn check_line_limit(source: &[u8]) -> Result<(), DomainError> {
+    // Count LF (including CRLF), bare CR, and any final unterminated line.
+    // Bare CR is also a parser terminator and must not bypass the allocation cap.
+    let mut lines = usize::from(source.last().is_some_and(|&byte| byte != b'\n'));
+    let mut previous = None;
+    for &byte in source {
+        if byte == b'\n' || previous == Some(b'\r') {
+            lines += 1;
+            if lines > MAX_DOCUMENT_LINES {
+                return Err(DomainError::TooManyLines);
+            }
+        }
+        previous = Some(byte);
+    }
+    Ok(())
 }
 
 type PendingNode = (Range<usize>, NodeKind, Option<LineTerminator>);

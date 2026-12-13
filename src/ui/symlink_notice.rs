@@ -8,7 +8,7 @@ use glib::subclass::prelude::ObjectSubclassIsExt;
 use gtk::gio;
 
 use super::{Window, gettext, glib};
-use crate::application::open_file;
+use crate::application::{OpenOutcome, open_file_with_outcome};
 
 const PAGE: &str = "symlink-notice";
 
@@ -60,8 +60,7 @@ impl Window {
 
     /// Resource used by the window registry so a repeat open focuses this
     /// notice instead of creating another one.
-    #[cfg(test)]
-    pub(super) fn notice_resource(&self) -> Option<ResourceRef> {
+    pub(crate) fn notice_resource(&self) -> Option<ResourceRef> {
         // The registry key is kept as opened, not re-derived from the file.
         self.imp()
             .link
@@ -77,9 +76,21 @@ impl Window {
         workspace: &std::sync::Arc<envy::services::project_service::ProjectService>,
         file: &gio::File,
     ) {
-        let is_workspace = self.is_workspace_visible();
-        if open_file(app, registry, workspace, file, Some(self)).await && !is_workspace {
-            self.destroy();
+        let original = self.notice_resource();
+        let outcome = open_file_with_outcome(app, registry, workspace, file, Some(self)).await;
+        if original.is_none() || original != self.notice_resource() {
+            return;
+        }
+        match outcome {
+            OpenOutcome::Notice(window) if window != *self => {
+                if self.is_workspace_visible() {
+                    self.dismiss_workspace_link();
+                } else {
+                    self.destroy();
+                }
+            }
+            OpenOutcome::Document if !self.is_workspace_visible() => self.destroy(),
+            _ => {}
         }
     }
 

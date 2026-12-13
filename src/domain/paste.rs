@@ -9,7 +9,7 @@ use super::{
     document::{EnvDocument, NodeId, NodeKind},
     edit::{EditCommand, EditError, TerminatorChange},
     error::DomainError,
-    parser::parse,
+    parser::{check_line_limit, parse},
     redact::Redacted,
     syntax::{LineTerminator, split_lines},
 };
@@ -86,6 +86,7 @@ impl<'a> PastePlan<'a> {
             return Err(PasteError::TooLarge);
         }
 
+        check_line_limit(pasted.as_bytes())?;
         let clipboard = parse(pasted.as_bytes().to_vec())?;
         let mut occurrences = BTreeMap::<&str, Vec<NodeId>>::new();
         for node in document.nodes().iter().filter(|node| !node.is_removed()) {
@@ -276,6 +277,8 @@ impl<'a> PastePlan<'a> {
             }
         }
         staged.check_invariants().map_err(EditError::Invariant)?;
+        // A saved result over the limit could never be opened again.
+        check_line_limit(&staged.serialize())?;
         Ok((staged, commands))
     }
 }
@@ -395,6 +398,34 @@ mod tests {
         assert!(history.undo().is_ok_and(|undone| undone));
         assert!(history.document().serialize() == doc.serialize());
         assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
+
+    #[test]
+    fn paste_rejects_text_or_results_over_the_line_limit() {
+        use crate::domain::parser::MAX_DOCUMENT_LINES;
+
+        const { assert!(MAX_DOCUMENT_LINES == 200_000) };
+        let doc = parsed("Z=1\n");
+        let blank = "\n".repeat(MAX_DOCUMENT_LINES + 1);
+        assert!(matches!(
+            PastePlan::new(&doc, &blank),
+            Err(PasteError::Parse(DomainError::TooManyLines))
+        ));
+
+        let lines = |prefix: &str| -> String {
+            (0..MAX_DOCUMENT_LINES / 2)
+                .map(|index| format!("{prefix}{index}=\n"))
+                .collect()
+        };
+        let first = PastePlan::new(&doc, &lines("A")).and_then(PastePlan::finish);
+        assert!(first.is_ok());
+        let Ok(first) = first else { return };
+        let (_, staged, _) = first.into_parts();
+        let second = PastePlan::new(&staged, &lines("B")).and_then(PastePlan::finish);
+        assert!(matches!(
+            second,
+            Err(PasteError::Parse(DomainError::TooManyLines))
+        ));
     }
 
     #[test]

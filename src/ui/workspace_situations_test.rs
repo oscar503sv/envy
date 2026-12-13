@@ -28,8 +28,8 @@ use super::{
     gettext, gio, glib,
     project_temp_dir::TempDir,
     tests::{drain_until, respond},
+    workspace_discovery::FolderDiscovery,
     workspace_sidebar::isolated_name,
-    workspace_view::FolderDiscovery,
 };
 use crate::{application::new_with_project_store, test_support::SENTINEL};
 
@@ -271,17 +271,21 @@ fn check_folder_deadline(window: &Window, backend: &Path) {
     let Some(retry) = retry else {
         panic!("Tab must reach the folder retry button")
     };
+    drain_until(|| !window.imp().is_listing.get());
     assert!(WidgetExt::activate(&retry));
-    drain_until(|| {
-        row(window, &isolated_name(".env.backend")).is_some() && row(window, &message).is_none()
-    });
+    drain_until(|| window.imp().is_listing.get());
+    drain_until(|| !window.imp().is_listing.get());
+    assert!(row(window, &message).is_some());
+    assert!(row(window, &isolated_name(".env.backend")).is_none());
     assert!(release.send(()).is_ok());
     drain_until(|| lister.returned.load(Ordering::Acquire));
     assert!(lister.cancelled.load(Ordering::Acquire));
     assert!(row(window, &isolated_name(".env.late")).is_none());
-    assert!(
+
+    window.refresh_listing();
+    drain_until(|| {
         row(window, &isolated_name(".env.backend")).is_some() && row(window, &message).is_none()
-    );
+    });
     window.imp().workspace_monitor.replace(monitor);
 }
 

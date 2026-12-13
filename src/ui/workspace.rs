@@ -257,9 +257,12 @@ impl Window {
         let label = gtk::Label::with_mnemonic(&gettext("_Name"));
         label.set_xalign(0.0);
         label.set_mnemonic_widget(Some(&entry));
-        let error = gtk::Label::builder().xalign(0.0).wrap(true).build();
+        let error = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .accessible_role(gtk::AccessibleRole::Alert)
+            .build();
         error.add_css_class("error");
-        error.set_accessible_role(gtk::AccessibleRole::Alert);
         entry.update_relation(&[
             gtk::accessible::Relation::LabelledBy(&[label.upcast_ref()]),
             gtk::accessible::Relation::DescribedBy(&[error.upcast_ref()]),

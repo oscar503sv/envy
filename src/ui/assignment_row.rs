@@ -20,12 +20,21 @@ pub(super) struct BoundValue {
     pub(super) id: NodeId,
     pub(super) generation: u64,
     pub(super) confirmed: Redacted<String>,
+    pub(super) is_multiline: bool,
     pub(super) is_converting: Cell<bool>,
 }
 
 impl BoundValue {
-    fn is_draft(&self, text: &str) -> bool {
-        self.confirmed.expose() != text
+    pub(super) fn is_draft(&self, text: &str) -> bool {
+        self.confirmed.expose().as_str() != self.edit_text(text).as_ref()
+    }
+
+    pub(super) fn edit_text<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if self.is_multiline {
+            normalize_draft(text)
+        } else {
+            Cow::Borrowed(text)
+        }
     }
 }
 
@@ -38,6 +47,8 @@ mod imp {
         pub(super) id: Cell<Option<NodeId>>,
         pub(super) generation: Cell<u64>,
         pub(super) default_hidden: Cell<bool>,
+        pub(super) editor: glib::WeakRef<EditorView>,
+        pub(super) is_updating_field: Cell<bool>,
         pub(super) list_item: glib::WeakRef<gtk::ListItem>,
         pub(super) duplicate_count: Cell<usize>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
@@ -115,7 +126,7 @@ mod imp {
                         entry.set_show_apply_button(false);
                         entry.set_show_apply_button(true);
                     }
-                    row.refresh_draft_actions();
+                    row.sync_draft();
                 }
             });
 
@@ -183,6 +194,7 @@ impl EditorRow {
     pub(super) fn unbind(&self) {
         self.imp().id.set(None);
         self.imp().value.replace(None);
+        self.imp().editor.set(None);
         self.imp().duplicate_count.set(0);
         self.imp().duplicate_label.set_visible(false);
         self.imp().duplicate_label.set_text("");
@@ -201,6 +213,7 @@ impl EditorRow {
 
     pub(crate) fn bind_model(&self, model: &RowModel, editor: &EditorView) {
         self.unbind();
+        self.imp().editor.set(Some(editor));
         self.imp().id.set(Some(model.id));
         // The mask reads the count to build the row description, so it must be set first.
         self.imp().duplicate_count.set(model.duplicate_count);
@@ -217,6 +230,9 @@ impl EditorRow {
         match &model.kind {
             RowKind::Assignment(assignment) => {
                 self.show_assignment(assignment, editor);
+                if let Some((_, text)) = self.draft() {
+                    self.set_draft_field(text.expose());
+                }
             }
             RowKind::Comment { text } => self.show_text(text.expose(), &gettext("Unmodified")),
             RowKind::Blank => self.show_text(&gettext("Blank line"), &gettext("Unmodified")),
@@ -385,17 +401,27 @@ impl EditorRow {
 
     pub(super) fn bind_value(&self, value: &Redacted<String>) {
         if let Some(id) = self.id() {
-            self.imp().value.replace(Some(Rc::new(BoundValue {
-                id,
-                generation: self.imp().generation.get(),
-                confirmed: value.clone(),
-                is_converting: Cell::new(false),
-            })));
+            let bound = self
+                .editor()
+                .and_then(|editor| editor.draft(id))
+                .map_or_else(
+                    || {
+                        Rc::new(BoundValue {
+                            id,
+                            generation: self.imp().generation.get(),
+                            confirmed: value.clone(),
+                            is_multiline: self.active_multiline().is_some(),
+                            is_converting: Cell::new(false),
+                        })
+                    },
+                    |(bound, _)| bound,
+                );
+            self.imp().value.replace(Some(bound));
         }
     }
 
     pub(super) fn editor(&self) -> Option<EditorView> {
-        self.ancestor(EditorView::static_type()).and_downcast()
+        self.imp().editor.upgrade()
     }
 
     pub(super) fn watch_focus(&self, area: &impl IsA<gtk::Widget>) {
@@ -433,10 +459,11 @@ impl EditorRow {
 
     fn discard_draft_on_blur(&self) {
         // Switching windows to retrieve a value should preserve the draft.
-        if self
-            .root()
-            .and_downcast::<gtk::Window>()
-            .is_some_and(|window| window.is_active())
+        if self.is_mapped()
+            && self
+                .root()
+                .and_downcast::<gtk::Window>()
+                .is_some_and(|window| window.is_active())
             && let Some(editor) = self.editor()
             && !editor.is_focusing_search()
             && editor.edit_window().is_none_or(|window| {
@@ -469,28 +496,44 @@ impl EditorRow {
 
     pub(super) fn draft(&self) -> Option<(Rc<BoundValue>, Redacted<String>)> {
         let bound = self.imp().value.borrow().clone()?;
-        if self
-            .active_multiline()
-            .is_some_and(|editor| !editor.is_expanded())
-        {
-            return None;
-        }
-        let text = self.active_multiline().map_or_else(
-            || self.imp().entry_row.text().to_string(),
-            |editor| normalize_draft(&editor.text()).into_owned(),
-        );
-        bound.is_draft(&text).then(|| (bound, Redacted::new(text)))
+        self.editor()?.draft(bound.id)
     }
 
-    pub(super) fn clear_draft(&self, bound: &BoundValue) {
-        if let Some(editor) = self.active_multiline() {
-            editor.set_text(bound.confirmed.expose());
+    pub(super) fn sync_draft(&self) {
+        if self.imp().is_updating_field.get() {
             return;
         }
+        if let Some(bound) = self.imp().value.borrow().clone()
+            && let Some(editor) = self.editor()
+        {
+            let text = match self.active_multiline() {
+                Some(multiline) if multiline.is_expanded() => multiline.text(),
+                Some(_) => return,
+                None => self.imp().entry_row.text(),
+            };
+            editor.update_draft(bound, Redacted::new(text.to_string()));
+        }
+    }
+
+    fn set_draft_field(&self, text: &str) {
+        self.imp().is_updating_field.set(true);
+        if let Some(multiline) = self.active_multiline() {
+            multiline.set_text(text);
+        } else {
+            self.imp().entry_row.set_text(text);
+        }
+        self.imp().is_updating_field.set(false);
+    }
+
+    pub(super) fn reset_draft_field(&self, bound: &BoundValue) {
         let entry = &self.imp().entry_row;
-        entry.set_show_apply_button(false);
-        entry.set_text(bound.confirmed.expose());
-        entry.set_show_apply_button(true);
+        if self.active_multiline().is_some() {
+            self.set_draft_field(bound.confirmed.expose());
+        } else {
+            entry.set_show_apply_button(false);
+            self.set_draft_field(bound.confirmed.expose());
+            entry.set_show_apply_button(true);
+        }
     }
 
     pub(super) fn keep_draft(&self, bound: &BoundValue, text: &str) {
@@ -500,16 +543,17 @@ impl EditorRow {
         // AdwEntryRow clears its pending indicator before emitting apply.
         let entry = &self.imp().entry_row;
         let position = entry.position();
-        self.clear_draft(bound);
-        entry.set_text(text);
+        self.reset_draft_field(bound);
+        self.set_draft_field(text);
         entry.set_position(position);
     }
 
     pub(super) fn discard_draft(&self) -> bool {
         if let Some((bound, _)) = self.draft()
             && !bound.is_converting.get()
+            && let Some(editor) = self.editor()
         {
-            self.clear_draft(&bound);
+            editor.clear_draft(&bound);
             return true;
         }
         false
@@ -544,12 +588,6 @@ impl EditorRow {
         }
     }
 
-    pub(super) fn refresh_draft_actions(&self) {
-        if let Some(window) = self.editor().and_then(|editor| editor.edit_window()) {
-            window.refresh_draft_save_action();
-        }
-    }
-
     pub(super) fn confirm(&self) -> bool {
         let Some((bound, text)) = self.draft() else {
             return true;
@@ -557,7 +595,7 @@ impl EditorRow {
         !bound.is_converting.get()
             && self
                 .editor()
-                .is_some_and(|editor| editor.confirm_value(self, &bound, text))
+                .is_some_and(|editor| editor.confirm_value(&bound, text))
     }
 
     #[cfg(test)]

@@ -224,5 +224,31 @@ pub(super) fn check_workspace_sidebar() {
         ))
     );
     assert!(app.windows().len() == 1 && session.borrow().is_dirty());
+
+    let replacement = temp.path("replacement.env");
+    assert!(std::os::unix::fs::symlink(&link, &replacement).is_ok());
+    glib::MainContext::default().block_on(window.open_chosen_target(
+        &app,
+        &registry,
+        &workspace,
+        &gio::File::for_path(replacement),
+    ));
+    assert!(window.is_workspace_visible() && window.notice_resource().is_none());
+    assert!(session.borrow().is_dirty());
+    assert!(
+        window
+            .workspace_content()
+            .and_then(|content| content.visible_child())
+            .and_downcast::<adw::StatusPage>()
+            .is_some_and(|page| page.title() == gettext("Select a file"))
+    );
+    let replacement = app
+        .windows()
+        .into_iter()
+        .find(|candidate| candidate != window.upcast_ref::<gtk::Window>())
+        .and_downcast::<Window>()
+        .expect("replacement notice");
+    assert!(replacement.notice_resource().is_some());
+    replacement.destroy();
     window.destroy();
 }

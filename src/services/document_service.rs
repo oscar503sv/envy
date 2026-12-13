@@ -6,8 +6,9 @@ use crate::domain::{
     compare::{ConflictSummary, compare_conflict, count_differing_lines},
     document::EnvDocument,
     edit::{EditCommand, EditError},
+    error::DomainError,
     history::{EditHistory, EditRequest},
-    parser::parse,
+    parser::{check_line_limit, parse_file},
     paste::StagedPaste,
     redact::Redacted,
 };
@@ -23,6 +24,10 @@ pub enum SessionError {
     Storage(#[from] StorageError),
     #[error("structured editing is unavailable")]
     Protected,
+    #[error("document is read-only")]
+    ReadOnly,
+    #[error("document has too many lines")]
+    TooManyLines,
     #[error("document edit was rejected")]
     EditRejected,
     #[error(transparent)]
@@ -130,7 +135,7 @@ impl ConflictSummaryJob {
     pub fn run(self) -> ConflictSummary {
         let disk = self.disk.expose();
         match self.local {
-            SummaryContent::Editable(local) => match parse(disk.clone()) {
+            SummaryContent::Editable(local) => match parse_file(disk.clone()) {
                 Ok(disk) => compare_conflict(&local, &disk),
                 Err(_) => ConflictSummary::LinesOnly {
                     differing_lines: count_differing_lines(&local.serialize(), disk),
@@ -479,9 +484,13 @@ impl DocumentSession {
         // Validate UTF-8 before moving the bytes into the parser so protected
         // content can be retained without cloning every editable document.
         if std::str::from_utf8(bytes.expose()).is_err() {
+            check_line_limit(bytes.expose()).map_err(|_| SessionError::TooManyLines)?;
             return Ok(SessionContent::Protected(bytes));
         }
-        let document = parse(bytes.into_inner()).map_err(|_| SessionError::InvalidDocument)?;
+        let document = parse_file(bytes.into_inner()).map_err(|error| match error {
+            DomainError::TooManyLines => SessionError::TooManyLines,
+            _ => SessionError::InvalidDocument,
+        })?;
         let history = EditHistory::new(document).map_err(|_| SessionError::InvalidDocument)?;
         Ok(SessionContent::Editable(history))
     }
@@ -692,6 +701,15 @@ impl DocumentSession {
     }
 
     fn editable_history(&mut self) -> Result<&mut EditHistory, SessionError> {
+        if self.is_read_only() {
+            return Err(SessionError::ReadOnly);
+        }
+        self.history()
+    }
+
+    // Recording a finished save must not depend on the destination's current
+    // permissions: the bytes are already on disk.
+    fn history(&mut self) -> Result<&mut EditHistory, SessionError> {
         self.ensure_idle()?;
         match &mut self.content {
             SessionContent::Editable(history) => Ok(history),
@@ -819,6 +837,10 @@ impl DocumentSession {
         self.ensure_idle()?;
         if !self.can_reload_observed() {
             return Ok(false);
+        }
+        // Keep the observed version available for review when it cannot be reloaded.
+        if let Some(snapshot) = &self.external {
+            check_line_limit(snapshot.bytes.expose()).map_err(|_| SessionError::TooManyLines)?;
         }
         let Some(snapshot) = self.external.take() else {
             return Ok(false);
@@ -1055,7 +1077,7 @@ impl DocumentSession {
                 self.permission_warning = None;
                 self.has_unverified_permissions = false;
                 self.accept_version(version, capabilities);
-                self.editable_history()?.mark_saved();
+                self.history()?.mark_saved();
                 Ok(SaveOutcome::Saved)
             }
             SaveResult::WrittenWithWarning {

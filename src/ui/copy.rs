@@ -6,6 +6,7 @@
 use envy::domain::{
     codec::decode,
     document::{EnvDocument, NodeId, NodeKind},
+    redact::Redacted,
 };
 use envy::services::document_service::DocumentSession;
 use gtk::gio;
@@ -31,20 +32,21 @@ fn decoded_assignment(document: &EnvDocument, id: NodeId) -> Option<String> {
 }
 
 impl EditorView {
-    /// Copies the confirmed value, decoded as the editor shows it. An open
-    /// draft is deliberately ignored.
+    /// Copies the visible draft verbatim, or the decoded value if no draft is open.
     pub(super) fn copy_value(&self, id: NodeId) {
-        let value = self.session().and_then(|session| {
-            let session = session.borrow();
+        let value = self.draft(id).map(|(_, text)| text).or_else(|| {
+            let session = self.session()?;
             session
+                .borrow()
                 .document()
                 .and_then(|document| decoded_assignment(document, id))
+                .map(Redacted::new)
         });
         let Some(value) = value else {
             self.edit_toast(&gettext("This value cannot be copied"));
             return;
         };
-        self.clipboard().set_text(&value);
+        self.clipboard().set_text(value.expose());
         self.edit_toast(&copied_message());
     }
 }

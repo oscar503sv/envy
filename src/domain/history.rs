@@ -1,6 +1,8 @@
 //! Document-owned undo and redo for confirmed edits.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+
+const MAX_UNDO_STEPS: usize = 1_000;
 
 use super::{
     document::{EnvDocument, EnvNode, InvariantViolation, NodeId},
@@ -89,8 +91,8 @@ impl Entry {
 pub struct EditHistory {
     document: EnvDocument,
     saved: Redacted<Vec<u8>>,
-    undo: Vec<Entry>,
-    redo: Vec<Entry>,
+    undo: VecDeque<Entry>,
+    redo: VecDeque<Entry>,
 }
 
 impl EditHistory {
@@ -100,8 +102,8 @@ impl EditHistory {
         Ok(Self {
             saved: Redacted::new(document.serialize()),
             document,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: VecDeque::new(),
+            redo: VecDeque::new(),
         })
     }
 
@@ -203,7 +205,10 @@ impl EditHistory {
             })
             .collect::<Result<_, EditError>>()?;
         self.document = staged;
-        self.undo.push(Entry { changes });
+        if self.undo.len() == MAX_UNDO_STEPS {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(Entry { changes });
         self.redo.clear();
         Ok(if is_batch {
             Some(EditCommand::Batch(commands))
@@ -249,15 +254,15 @@ fn record_affected_ids(command: &EditCommand, ids: &mut BTreeSet<NodeId>) {
 
 fn replay(
     document: &mut EnvDocument,
-    from: &mut Vec<Entry>,
-    to: &mut Vec<Entry>,
+    from: &mut VecDeque<Entry>,
+    to: &mut VecDeque<Entry>,
     is_redo: bool,
 ) -> Result<bool, EditError> {
-    let Some(entry) = from.last() else {
+    let Some(entry) = from.back() else {
         return Ok(false);
     };
     entry.replay(document, is_redo)?;
-    to.extend(from.pop());
+    to.extend(from.pop_back());
     Ok(true)
 }
 
@@ -417,6 +422,49 @@ mod tests {
         assert!(history.apply(set("2")).unwrap().is_none());
         assert!(history.can_redo());
         assert!(history.redo().unwrap());
+        assert!(!history.is_dirty());
+    }
+
+    #[test]
+    fn undo_retains_only_the_newest_steps_and_tracks_saved_bytes() {
+        const { assert!(MAX_UNDO_STEPS == 1_000) };
+        let source = format!("{SENTINEL}=0");
+        let mut history = history(source.as_bytes());
+        let node_id = history.document().nodes().first().map(EnvNode::id);
+        assert!(node_id.is_some());
+        let Some(node_id) = node_id else { return };
+        let discarded_steps = 5;
+        for step in 1..=MAX_UNDO_STEPS + discarded_steps {
+            let value = format!("{SENTINEL}{step}");
+            assert!(
+                history
+                    .apply(EditRequest::SetValue {
+                        node_id,
+                        value: Redacted::new(value.as_str()),
+                        policy: POLICY,
+                    })
+                    .is_ok_and(|command| command.is_some())
+            );
+        }
+        assert!(history.is_dirty());
+        for _ in 0..MAX_UNDO_STEPS {
+            assert!(history.undo() == Ok(true));
+        }
+        assert!(history.undo() == Ok(false));
+        assert!(history.is_dirty());
+        let oldest = format!("{SENTINEL}={SENTINEL}{discarded_steps}");
+        assert!(history.document().serialize() == oldest.as_bytes());
+
+        history.mark_saved();
+        assert!(!history.is_dirty());
+        for _ in 0..MAX_UNDO_STEPS {
+            assert!(history.redo() == Ok(true));
+        }
+        assert!(history.redo() == Ok(false));
+        assert!(history.is_dirty());
+        for _ in 0..MAX_UNDO_STEPS {
+            assert!(history.undo() == Ok(true));
+        }
         assert!(!history.is_dirty());
     }
 

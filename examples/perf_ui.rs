@@ -31,6 +31,14 @@ use envy::{
 use gio::prelude::FileExt;
 use gtk::gio;
 
+#[cfg(test)]
+#[allow(
+    dead_code,
+    reason = "only the shared sentinel is needed in the example"
+)]
+#[path = "../src/test_support.rs"]
+mod test_support;
+
 #[path = "../src/i18n.rs"]
 mod i18n;
 

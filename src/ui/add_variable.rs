@@ -168,13 +168,15 @@ fn entry(name: &str) -> gtk::Entry {
 /// Validation feedback is a live region: the `Alert` role makes screen
 /// readers announce it when it appears (GTK 4.14 has no ARIA-live property).
 fn feedback(name: &str, css_class: &str, text: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
+    let label = gtk::Label::builder()
+        .label(text)
+        .accessible_role(gtk::AccessibleRole::Alert)
+        .build();
     label.set_widget_name(name);
     label.set_xalign(0.0);
     label.set_wrap(true);
     label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_visible(false);
-    label.set_accessible_role(gtk::AccessibleRole::Alert);
     label.add_css_class(css_class);
     label
 }

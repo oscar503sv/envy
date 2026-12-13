@@ -849,9 +849,9 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 
 **Resultado esperado**
 
-1. Se copia el valor confirmado actual, incluidos los cambios en memoria aún no guardados.
+1. Si el campo no tiene borrador, se copia el valor confirmado y decodificado, incluidos los cambios en memoria aún no guardados.
 2. El toast es `Copied. Other apps can read the clipboard until it is replaced.`
-3. Un borrador sin confirmar no se copia; se copia el valor confirmado (la interfaz no promete copiar borradores).
+3. Si hay un borrador, se copia el texto tal como aparece en el campo. Copiar conserva el borrador abierto.
 4. No se copia nada automáticamente.
 
 **Evidencia**

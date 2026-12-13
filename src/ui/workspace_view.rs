@@ -1,19 +1,11 @@
-use std::{
-    collections::HashSet,
-    rc::Rc,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::HashSet, rc::Rc, time::Instant};
 
 use adw::prelude::*;
 use envy::{
     domain::project::Project,
-    infrastructure::{directory_monitor::DirectoryMonitor, filesystem::GioDirectoryLister},
+    infrastructure::directory_monitor::DirectoryMonitor,
     services::{
-        environment_service::{
-            CancelFlag, DirectoryLister, EnvironmentService, FolderError, FolderListing,
-            ProjectListing,
-        },
+        environment_service::{CancelFlag, FolderError, FolderListing, ProjectListing},
         session_registry::SessionKey,
         storage::ResourceRef,
     },
@@ -32,41 +24,6 @@ pub(super) const PAGE: &str = "workspace";
 const MIN_RELIST_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 /// Each watch costs an inotify slot shared with every other app of the user.
 const MAX_WATCHED_FOLDERS: usize = 256;
-
-const FOLDER_DEADLINE: Duration = Duration::from_secs(5);
-
-#[derive(Clone)]
-pub(super) struct FolderDiscovery {
-    pub(super) lister: Arc<dyn DirectoryLister>,
-    pub(super) deadline: Duration,
-}
-
-impl Default for FolderDiscovery {
-    fn default() -> Self {
-        Self {
-            lister: Arc::new(GioDirectoryLister),
-            deadline: FOLDER_DEADLINE,
-        }
-    }
-}
-
-impl FolderDiscovery {
-    async fn list(&self, uri: String, cancel: CancelFlag) -> FolderListing {
-        let lister = self.lister.clone();
-        let worker_cancel = cancel.clone();
-        let listing = gio::spawn_blocking(move || {
-            EnvironmentService::new(lister.as_ref()).discover_folder(&uri, &worker_cancel)
-        });
-        match glib::future_with_timeout(self.deadline, listing).await {
-            Ok(Ok(listing)) => listing,
-            Ok(Err(_)) => FolderListing::Failed(FolderError::Unavailable),
-            Err(_) => {
-                cancel.cancel();
-                FolderListing::Failed(FolderError::TimedOut)
-            }
-        }
-    }
-}
 
 fn folder_uris(projects: &[Project]) -> impl Iterator<Item = &str> {
     projects.iter().flat_map(|project| {
@@ -375,7 +332,7 @@ impl Window {
         #[cfg(test)]
         let discovery = self.imp().folder_discovery.borrow().clone();
         #[cfg(not(test))]
-        let discovery = FolderDiscovery::default();
+        let discovery = super::workspace_discovery::FolderDiscovery::default();
 
         let counter = &self.imp().listing_generation;
         let generation = counter.get().wrapping_add(1);
@@ -525,8 +482,7 @@ impl Window {
 }
 
 fn watched_folders(projects: &[(Project, ProjectListing)]) -> Vec<String> {
-    // A folder whose listing failed may sit on a hung mount, and creating a
-    // monitor resolves its path on the main thread.
+    // Failed listings may sit on a hung mount and stall the monitor worker.
     let is_listed = |folder: Option<&FolderListing>| folder.is_some_and(|f| f.error().is_none());
     projects
         .iter()

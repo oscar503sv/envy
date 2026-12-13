@@ -258,8 +258,17 @@ fn a_recreated_folder_is_watched_again_after_the_next_listing() {
 
         // The window re-lists and hands the same set back.
         monitor.set_folders([uri.clone()]);
-        write(&root.join(".env.local"));
-        wait_for_next(&events, count).await;
+        let deadline = Instant::now() + WAIT_LIMIT;
+        let probe = root.join(".env.local");
+        while events.borrow().len() == count {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for a recreated watch"
+            );
+            write(&probe);
+            assert!(fs::remove_file(&probe).is_ok());
+            glib::timeout_future(Duration::from_millis(50)).await;
+        }
         assert!(events.borrow().iter().all(|event| event == &uri));
     });
 }

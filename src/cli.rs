@@ -81,6 +81,7 @@ pub(crate) fn open_error_message(error: SessionError) -> String {
         SessionError::Storage(StorageError::Conflict) => {
             gettext("The file changed while it was being opened. Try again.")
         }
+        SessionError::TooManyLines => gettext("This file has too many lines to open."),
         SessionError::InvalidDocument => gettext("The file could not be read as a .env document."),
         _ => gettext("Envy could not read the file."),
     }
@@ -221,6 +222,10 @@ mod tests {
             (
                 StorageError::Conflict.into(),
                 "The file changed while it was being opened. Try again.",
+            ),
+            (
+                SessionError::TooManyLines,
+                "This file has too many lines to open.",
             ),
             (
                 SessionError::InvalidDocument,

@@ -1,6 +1,6 @@
 # Registro de defectos de Quick Edit — ENV-T053
 
-Estado a 2026-12-07, al cerrar la integración de Quick Edit. Recoge los defectos encontrados en las revisiones de QA y seguridad de ENV-T038 a ENV-T053 y en la redacción del guion manual (ENV-T071).
+Estado a 2026-12-12, tras las correcciones de ENV-T075. Recoge los defectos encontrados en las revisiones de QA y seguridad de ENV-T038 a ENV-T053 y en la redacción del guion manual (ENV-T071).
 
 Prioridades (PRD §5):
 - **P0:** condición de seguridad o corrección sin la cual no se lanza.
@@ -38,18 +38,18 @@ Además, en el pegado, «Replace line N» pasa a «occurrence K of M (line N)»,
 | ID | Prioridad | Defecto | Origen | Plan |
 |---|---|---|---|---|
 | QE-10 | P1 | Un archivo creado en el hueco de milisegundos entre el selector de Guardar como y la primera comprobación se sobrescribe sin confirmar. GTK no indica si el selector confirmó el reemplazo. | Seguridad ENV-T053 | Riesgo bajo: mismo usuario, publicación atómica y pre-vuelo de D-12. Valorar en ENV-T075 comparar el ctime del destino con el instante en que vuelve el selector y tratar un archivo más nuevo como conflicto. |
-| QE-11 | P1 | Al deshacer o rehacer, el borrador de una fila sin foco se descarta sin aviso, porque las filas se reconstruyen. Choca con D-42 (un borrador cuenta como cambio). | QA ENV-T046, ENV-T071 | ENV-T075: antes de reconstruir, confirmar o preguntar por los borradores abiertos, como ya hace el guardado. |
-| QE-12 | P1 | Los borradores de filas que `GtkListView` recicla fuera de pantalla se pierden, y `rows_with_drafts` solo ve las filas realizadas. | QA ENV-T044 | ENV-T075: guardar el borrador en el modelo de la fila y no en el widget. |
-| QE-13 | P1 | «Copy value» copia el valor confirmado y no el borrador sin confirmar. El PRD US-04 dice «valor editable actual», que es ambiguo. | ENV-T071 | Decidirlo con el usuario en ENV-T075. El guion manual lo documenta como «valor confirmado». |
+| QE-11 | P1 | Al deshacer o rehacer, el borrador de una fila sin foco se descarta sin aviso, porque las filas se reconstruyen. Choca con D-42 (un borrador cuenta como cambio). | QA ENV-T046, ENV-T071 | Corregido en ENV-T075. Deshacer, rehacer y «Deshacer» del aviso de borrado conservan los borradores de las filas cuyo valor no cambian. Si el valor de la fila cambia por debajo del borrador (deshacer, pegar, borrar), el borrador se descarta con el aviso «Edit discarded», porque confirmarlo pisaría ese cambio. Ctrl+Z dentro de un campo con borrador sigue descartando primero ese borrador. |
+| QE-12 | P1 | Los borradores de filas que `GtkListView` recicla fuera de pantalla se pierden, y `rows_with_drafts` solo ve las filas realizadas. | QA ENV-T044 | Corregido en ENV-T075. El editor conserva los borradores por identidad de nodo y guardar y cerrar los detectan aunque la fila se haya reciclado. |
+| QE-13 | P1 | «Copy value» copia el valor confirmado y no el borrador sin confirmar. El PRD US-04 dice «valor editable actual», que es ambiguo. | ENV-T071 | Corregido en ENV-T075. D-57: «Copy value» copia el texto del borrador sin confirmarlo y usa el valor decodificado cuando no hay borrador. |
 | QE-14 | P1 | Las pruebas de teclado físico, Orca, el portapapeles en Wayland y los selectores reales están sin ejecutar. | Notas de ENV-T038 a ENV-T052 | Guion manual `docs/testing/MANUAL_TESTS.md`; piloto en ENV-T071, accesibilidad en ENV-T073 y pasada completa en ENV-T075. |
 | QE-15 | P1 | Las URI que no son `file:` no tienen monitor ni sondeo al enfocar. | QA ENV-T042 | La CLI ya rechaza los esquemas que no son `file` (D-19.10). Documentarlo como límite en ENV-T083. |
 | QE-16 | P2 | Tras una sustitución externa por rename (al estilo de Vim), reabrir la ruta abre una ventana nueva en vez de enfocar la que tiene el conflicto. Es consecuencia de D-47 y es seguro. | QA ENV-T053 | Aceptado; documentarlo en las limitaciones (ENV-T083). |
 | QE-17 | P2 | Si otra apertura reclama el inodo recién publicado entre el guardado y el cambio de clave, puede abrirse una segunda ventana. Las escrituras siguen protegidas. | QA ENV-T053 | Aceptado; vigilar en ENV-T075. |
 | QE-18 | P2 | `SaveAsTarget::ReplaceExisting` ya no tiene llamante en producción; solo lo usan las pruebas. | Seguridad y QA ENV-T053 | Integrarlo en `ReplaceObserved` cuando se toque el servicio. |
 | QE-19 | P2 | La etiqueta Guardar o Guardar como del diálogo de cierre se fija al abrirlo. | QA ENV-T044 | Aceptado: el siguiente intento ofrece Guardar como y nunca escribe. |
-| QE-20 | P2 | Elegir otro enlace desde un aviso de enlace abre un segundo aviso y deja el primero. | QA ENV-T053 | ENV-T075. |
+| QE-20 | P2 | Elegir otro enlace desde un aviso de enlace abre un segundo aviso y deja el primero. | QA ENV-T053 | Corregido en ENV-T075. Al pasar a otro aviso se cierra el anterior. Una apertura fallida o cancelada conserva el aviso. |
 | QE-21 | P2 | El toast «Wait for the save to finish» reaparece cada cinco segundos si se insiste con Ctrl+W durante un guardado colgado. | QA ENV-T053 | Aceptado por D-43. |
-| QE-22 | P2 | El servicio acepta ediciones, deshacer y rehacer en una sesión de solo lectura; solo la interfaz lo impide. | QA ENV-T046 | Decidir en ENV-T075 si el servicio también lo rechaza (la nota venía de ENV-T037, ya cerrada). |
+| QE-22 | P2 | El servicio acepta ediciones, deshacer y rehacer en una sesión de solo lectura; solo la interfaz lo impide. | QA ENV-T046 | Corregido en ENV-T075. D-58: `DocumentSession` rechaza editar, pegar, deshacer y rehacer en solo lectura con `SessionError::ReadOnly`, sin tocar el documento ni el historial. |
 
 ## Límites documentados (no son defectos)
 

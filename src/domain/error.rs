@@ -75,6 +75,8 @@ impl fmt::Display for LineNumber {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum DomainError {
+    #[error("document has too many lines")]
+    TooManyLines,
     #[error("file is not valid UTF-8 at byte {byte_offset}")]
     InvalidUtf8 { byte_offset: usize },
     #[error("line {line} ({kind}) cannot be edited structurally")]
@@ -96,6 +98,7 @@ mod tests {
     fn diagnostics_are_value_free() {
         let line = LineNumber::new(3).unwrap();
         let errors = [
+            DomainError::TooManyLines,
             DomainError::InvalidUtf8 { byte_offset: 7 },
             DomainError::NotEditable {
                 line,
@@ -108,6 +111,7 @@ mod tests {
         for error in errors {
             // Match every field so changes to the diagnostic payload require review.
             let expected = match error {
+                DomainError::TooManyLines => "document has too many lines",
                 DomainError::InvalidUtf8 { byte_offset: _ } => "file is not valid UTF-8 at byte 7",
                 DomainError::NotEditable { line: _, kind: _ } => {
                     "line 3 (raw) cannot be edited structurally"

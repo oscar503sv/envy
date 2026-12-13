@@ -22,7 +22,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, TemplateChild};
 
-use super::assignment_row::{EditorRow, RowItem};
+use super::assignment_row::{BoundValue, EditorRow, RowItem};
 use super::document_status::DocumentStatus;
 use super::key_search::{KeyQuery, match_summary};
 use crate::i18n::{gettext, ngettext};
@@ -198,6 +198,21 @@ pub(super) fn has_assignment_key(document: &EnvDocument, key: &str) -> bool {
     })
 }
 
+type Draft = (Rc<BoundValue>, Redacted<String>);
+
+#[derive(Default)]
+struct Drafts(HashMap<NodeId, Draft>);
+
+impl Drafts {
+    fn update(&mut self, bound: Rc<BoundValue>, text: Redacted<String>) {
+        if bound.is_draft(text.expose()) {
+            self.0.insert(bound.id, (bound, text));
+        } else {
+            self.0.remove(&bound.id);
+        }
+    }
+}
+
 mod imp {
     use super::*;
 
@@ -240,6 +255,7 @@ mod imp {
         pub(super) conversion: RefCell<glib::WeakRef<adw::AlertDialog>>,
         pub(super) deletion_toast: RefCell<glib::WeakRef<adw::Toast>>,
         pub(super) last_delete_click: Cell<Option<std::time::Instant>>,
+        pub(super) drafts: RefCell<Drafts>,
         pub(super) expanded: RefCell<HashSet<NodeId>>,
         pub(super) value_visibility: RefCell<HashMap<NodeId, bool>>,
     }
@@ -419,6 +435,7 @@ impl EditorView {
     }
 
     pub(super) fn bind_session(&self, session: Option<Rc<RefCell<DocumentSession>>>) {
+        self.discard_open_drafts();
         self.dismiss_deletion_toast();
         self.imp().last_delete_click.set(None);
         self.imp().search_bar.set_search_mode(false);
@@ -498,45 +515,83 @@ impl EditorView {
         self.imp().conversion.replace(dialog.downgrade());
     }
 
-    pub(super) fn rows_with_drafts(&self) -> impl Iterator<Item = EditorRow> {
-        std::iter::successors(self.imp().list_view.first_child(), |widget| {
-            widget.next_sibling()
-        })
-        .filter_map(|widget| widget.first_child().and_downcast::<EditorRow>())
-        .filter(|row| row.draft().is_some())
+    pub(super) fn draft(&self, id: NodeId) -> Option<Draft> {
+        self.imp().drafts.borrow().0.get(&id).cloned()
+    }
+
+    pub(super) fn update_draft(&self, bound: Rc<BoundValue>, text: Redacted<String>) {
+        if bound.generation == self.generation() {
+            self.imp().drafts.borrow_mut().update(bound, text);
+            if let Some(window) = self.edit_window() {
+                window.refresh_draft_save_action();
+            }
+        }
+    }
+
+    pub(super) fn clear_draft(&self, bound: &BoundValue) {
+        self.imp().drafts.borrow_mut().0.remove(&bound.id);
+        if let Some(row) = self.realized_row(bound.id) {
+            row.reset_draft_field(bound);
+        }
+        if let Some(window) = self.edit_window() {
+            window.refresh_draft_save_action();
+        }
+    }
+
+    pub(super) fn draft_snapshot(&self) -> Vec<(NodeId, Redacted<String>)> {
+        let mut snapshot: Vec<_> = self
+            .imp()
+            .drafts
+            .borrow()
+            .0
+            .iter()
+            .map(|(&id, (_, text))| (id, text.clone()))
+            .collect();
+        snapshot.sort_unstable_by_key(|(id, _)| *id);
+        snapshot
     }
 
     pub(super) fn has_open_draft(&self) -> bool {
-        self.rows_with_drafts().next().is_some()
+        !self.imp().drafts.borrow().0.is_empty()
     }
 
     pub(super) fn confirm_open_drafts(&self) -> bool {
-        let mut rows: Vec<_> = self.rows_with_drafts().collect();
-        if let Some(focused) = self.focused_row()
-            && let Some(position) = rows.iter().position(|row| row == &focused)
-        {
-            rows.swap(0, position);
-        }
-        rows.iter().all(EditorRow::confirm) && !self.has_open_draft()
+        let mut ids = {
+            let drafts = self.imp().drafts.borrow();
+            if drafts
+                .0
+                .values()
+                .any(|(bound, _)| bound.is_converting.get())
+            {
+                return false;
+            }
+            drafts.0.keys().copied().collect::<Vec<_>>()
+        };
+        let focused = self.focused_row().and_then(|row| row.id());
+        ids.sort_unstable_by_key(|&id| (Some(id) != focused, id));
+        ids.into_iter().all(|id| {
+            self.draft(id).is_none_or(|(bound, text)| {
+                !bound.is_converting.get() && self.confirm_value(&bound, text)
+            })
+        }) && !self.has_open_draft()
     }
 
     fn discard_open_drafts(&self) {
-        let mut has_draft = false;
-        let mut child = self.imp().list_view.first_child();
-        while let Some(widget) = child {
-            if let Some(row) = widget.first_child().and_downcast::<EditorRow>()
-                && let Some((bound, _)) = row.draft()
-            {
-                row.clear_draft(&bound);
-                has_draft = true;
+        let drafts = self.imp().drafts.take();
+        let had_drafts = !drafts.0.is_empty();
+        for (bound, _) in drafts.0.into_values() {
+            if let Some(row) = self.realized_row(bound.id) {
+                row.reset_draft_field(&bound);
             }
-            child = widget.next_sibling();
         }
         let conversion = self.imp().conversion.take().upgrade();
         if let Some(dialog) = conversion {
             dialog.force_close();
         }
-        if has_draft {
+        if had_drafts {
+            if let Some(window) = self.edit_window() {
+                window.refresh_draft_save_action();
+            }
             self.edit_toast(&gettext("Edit discarded"));
         }
     }
@@ -696,7 +751,7 @@ impl EditorView {
         }
     }
 
-    fn realized_row(&self, id: NodeId) -> Option<EditorRow> {
+    pub(super) fn realized_row(&self, id: NodeId) -> Option<EditorRow> {
         let mut child = self.imp().list_view.first_child();
         while let Some(widget) = child {
             if let Some(row) = widget.first_child().and_downcast::<EditorRow>()
@@ -713,7 +768,32 @@ impl EditorView {
     /// change the node list, so a single-item refresh would reuse stale ids.
     pub(super) fn rebuild_rows(&self, document: Option<&EnvDocument>) {
         let models = document.map(rows).unwrap_or_default();
+        // A draft typed over a value that has since changed (undo, paste,
+        // removal) would overwrite that change when confirmed.
+        let values: HashMap<NodeId, &Redacted<String>> = models
+            .iter()
+            .filter_map(|model| match &model.kind {
+                RowKind::Assignment(assignment) => {
+                    assignment.value.as_ref().map(|value| (model.id, value))
+                }
+                _ => None,
+            })
+            .collect();
+        let has_stale_draft = {
+            let mut drafts = self.imp().drafts.borrow_mut();
+            let before = drafts.0.len();
+            drafts
+                .0
+                .retain(|id, (bound, _)| values.get(id) == Some(&&bound.confirmed));
+            drafts.0.len() != before
+        };
         self.apply_rows(&models);
+        if has_stale_draft {
+            if let Some(window) = self.edit_window() {
+                window.refresh_draft_save_action();
+            }
+            self.edit_toast(&gettext("Edit discarded"));
+        }
     }
 
     pub(super) fn track_deletion_toast(&self, toast: &adw::Toast) {
@@ -744,6 +824,10 @@ impl EditorView {
     /// Selects a row by identity, scrolls it into view and focuses its value.
     pub(super) fn reveal_added_row(&self, id: NodeId) {
         self.imp().search_entry.set_text("");
+        self.reveal_row(id);
+    }
+
+    pub(super) fn reveal_row(&self, id: NodeId) {
         self.select_visible(Some(id));
         if let Some(position) = self.filtered_position(id) {
             self.imp()
@@ -812,6 +896,15 @@ impl EditorView {
     #[cfg(test)]
     pub(super) fn test_duplicate_label(&self) -> &gtk::Label {
         &self.imp().duplicate_label
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_scroll_to(&self, position: u32) {
+        self.imp().list_view.scroll_to(
+            position,
+            gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT,
+            None,
+        );
     }
 
     #[cfg(test)]
@@ -1296,5 +1389,40 @@ mod tests {
                 .is_some_and(|value| value.expose() == SENTINEL)
         );
         assert!(!format!("{models:?}").contains(SENTINEL));
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+    use envy::domain::parser::parse;
+
+    #[test]
+    fn stores_independent_drafts_and_removes_reverted_text() {
+        let document = parse(b"FIRST=baseline\nSECOND=baseline\n".to_vec()).expect("document");
+        let mut ids = document.nodes().iter().map(EnvNode::id);
+        let first = ids.next().expect("first assignment");
+        let second = ids.next().expect("second assignment");
+        let bind = |id| {
+            Rc::new(BoundValue {
+                id,
+                generation: 0,
+                confirmed: Redacted::new(String::from("baseline")),
+                is_multiline: false,
+                is_converting: Cell::new(false),
+            })
+        };
+        let mut drafts = Drafts::default();
+        let text = || Redacted::new(String::from(crate::test_support::SENTINEL));
+        drafts.update(bind(first), text());
+        drafts.update(bind(second), text());
+        drafts.update(bind(first), Redacted::new(String::from("baseline")));
+        assert!(!drafts.0.contains_key(&first));
+        assert!(
+            drafts
+                .0
+                .get(&second)
+                .is_some_and(|(_, stored)| *stored == text())
+        );
     }
 }

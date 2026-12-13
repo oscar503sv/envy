@@ -12,28 +12,18 @@ use envy::{
     },
     services::document_service::SessionError,
 };
-use gtk::gio;
+use gtk::{gio, glib};
 
-use super::{
-    assignment_row::{BoundValue, EditorRow},
-    editor::EditorView,
-    window::Window,
-};
+use super::{assignment_row::BoundValue, editor::EditorView, window::Window};
 use crate::i18n::gettext;
 
 impl EditorView {
-    pub(super) fn confirm_value(
-        &self,
-        row: &EditorRow,
-        bound: &Rc<BoundValue>,
-        text: Redacted<String>,
-    ) -> bool {
-        self.apply_value(row, bound, text, ConversionPolicy::Reject)
+    pub(super) fn confirm_value(&self, bound: &Rc<BoundValue>, text: Redacted<String>) -> bool {
+        self.apply_value(bound, text, ConversionPolicy::Reject)
     }
 
     fn apply_value(
         &self,
-        row: &EditorRow,
         bound: &Rc<BoundValue>,
         text: Redacted<String>,
         policy: ConversionPolicy,
@@ -50,16 +40,18 @@ impl EditorView {
         } else {
             session.borrow_mut().apply(EditRequest::SetValue {
                 node_id: bound.id,
-                value: Redacted::new(text.expose().as_str()),
+                value: Redacted::new(bound.edit_text(text.expose()).as_ref()),
                 policy,
             })
         };
-        if outcome.is_err() {
+        if outcome.is_err()
+            && let Some(row) = self.realized_row(bound.id)
+        {
             row.keep_draft(bound, text.expose().as_str());
         }
         match outcome {
             Ok(command) => {
-                row.clear_draft(bound);
+                self.clear_draft(bound);
                 if command.is_some() {
                     if let Some(document) = session.borrow().document() {
                         self.refresh(document, bound.id);
@@ -73,7 +65,7 @@ impl EditorView {
             Err(SessionError::Edit(EditError::NeedsConversion(needs)))
                 if policy == ConversionPolicy::Reject =>
             {
-                self.offer_conversion(row, bound, text, needs.reason);
+                self.offer_conversion(bound, text, needs.reason);
             }
             Err(SessionError::Edit(EditError::Unrepresentable)) => self.edit_toast(&gettext(
                 "This value contains a character that cannot be saved",
@@ -87,7 +79,6 @@ impl EditorView {
 
     fn offer_conversion(
         &self,
-        row: &EditorRow,
         bound: &Rc<BoundValue>,
         text: Redacted<String>,
         reason: ConversionReason,
@@ -108,24 +99,37 @@ impl EditorView {
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("convert", adw::ResponseAppearance::Suggested);
 
+        if let Some(row) = self.realized_row(bound.id) {
+            row.focus_field();
+        } else {
+            self.reveal_row(bound.id);
+        }
         self.track_conversion(&dialog);
-        let editor = self.downgrade();
-        let row = row.downgrade();
         let bound = Rc::clone(bound);
-        dialog.choose(Some(&window), gio::Cancellable::NONE, move |response| {
-            bound.is_converting.set(false);
-            if let (Some(editor), Some(row)) = (editor.upgrade(), row.upgrade())
-                && editor.edit_window().is_some()
-                && let Some((current, draft)) = row.draft()
-                && Rc::ptr_eq(&current, &bound)
-                && draft.expose() == text.expose()
-            {
-                row.focus_field();
-                if response == "convert" {
-                    editor.apply_value(&row, &bound, text, ConversionPolicy::ConvertToDouble);
+        dialog.choose(
+            Some(&window),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak_allow_none(rename_to = editor)]
+                self,
+                move |response| {
+                    bound.is_converting.set(false);
+                    if let Some(editor) = editor
+                        && editor.edit_window().is_some()
+                        && let Some((current, draft)) = editor.draft(bound.id)
+                        && Rc::ptr_eq(&current, &bound)
+                        && draft.expose() == text.expose()
+                    {
+                        if let Some(row) = editor.realized_row(bound.id) {
+                            row.focus_field();
+                        }
+                        if response == "convert" {
+                            editor.apply_value(&bound, text, ConversionPolicy::ConvertToDouble);
+                        }
+                    }
                 }
-            }
-        });
+            ),
+        );
     }
 
     pub(super) fn edit_window(&self) -> Option<Window> {

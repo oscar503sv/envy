@@ -2,7 +2,7 @@ use std::{
     fs,
     io::ErrorKind,
     os::unix::fs::DirBuilderExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -10,8 +10,11 @@ pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
     pub(crate) fn new() -> Self {
+        Self::in_base(&std::env::temp_dir())
+    }
+
+    pub(crate) fn in_base(base: &Path) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let base = std::env::temp_dir();
         loop {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
             let root = base.join(format!("envy-catalog-test-{}-{id}", std::process::id()));
