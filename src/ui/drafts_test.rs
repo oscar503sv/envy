@@ -187,6 +187,44 @@ pub(super) fn check_history_and_copy() {
     window.destroy();
 }
 
+/// A real click on the copy button first moves focus to the list item that
+/// hosts the row; the draft must survive that and be the copied text.
+pub(super) fn check_copy_click_keeps_draft() {
+    let source = format!("FIRST={SENTINEL}\nSECOND={SENTINEL}\n");
+    let window: Window = glib::Object::new();
+    let (_, session) = open(source.as_bytes());
+    let session = Rc::new(RefCell::new(session));
+    window.show_document(Rc::clone(&session));
+    window.present();
+    let editor = window.imp().editor.borrow().clone().expect("editor");
+    drain_until(|| editor.test_row(1).is_some() && window.is_active());
+    let first = editor.test_first_row().expect("first assignment");
+    assert!(first.focus_field());
+    let draft = format!("{SENTINEL}-draft");
+    first.test_entry().set_text(&draft);
+    let host = first.parent().expect("list item");
+
+    first.test_press_button();
+    host.grab_focus();
+    let field_has_focus = || {
+        gtk::prelude::GtkWindowExt::focus(&window).is_some_and(|focus| {
+            focus == *first.test_entry().upcast_ref::<gtk::Widget>()
+                || focus.is_ancestor(first.test_entry())
+        })
+    };
+    assert!(!field_has_focus());
+    drain_until(field_has_focus);
+    assert!(window.has_open_draft() && first.test_entry().text() == draft);
+    first.test_copy_button().emit_clicked();
+    assert!(read_clipboard(&window.clipboard()).as_deref() == Some(draft.as_str()));
+
+    // Without a press on the row's own buttons, leaving the field discards.
+    host.grab_focus();
+    drain_until(|| !window.has_open_draft());
+    assert!(first.test_entry().text() == SENTINEL);
+    window.destroy();
+}
+
 pub(super) fn check_replaced_symlink_notice() {
     use std::{fs, os::unix::fs::symlink};
 

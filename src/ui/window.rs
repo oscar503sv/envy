@@ -392,6 +392,7 @@ mod tests {
         shortcuts_test::check_shortcuts();
         drafts_test::check_recycled_drafts();
         drafts_test::check_history_and_copy();
+        drafts_test::check_copy_click_keeps_draft();
         drafts_test::check_replaced_symlink_notice();
         check_welcome();
         check_workspace_actions();

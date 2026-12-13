@@ -49,6 +49,7 @@ mod imp {
         pub(super) default_hidden: Cell<bool>,
         pub(super) editor: glib::WeakRef<EditorView>,
         pub(super) is_updating_field: Cell<bool>,
+        pub(super) is_pressing_button: Cell<bool>,
         pub(super) list_item: glib::WeakRef<gtk::ListItem>,
         pub(super) duplicate_count: Cell<usize>,
         pub(super) value: RefCell<Option<Rc<BoundValue>>>,
@@ -143,6 +144,8 @@ mod imp {
             self.content_box.append(multiline.widget());
             let _ = self.multiline.set(multiline);
 
+            row.keep_draft_while_pressing(&self.copy_button);
+            row.keep_draft_while_pressing(&self.reveal_button);
             let weak = self.obj().downgrade();
             self.copy_button.connect_clicked(move |button| {
                 if let Some(row) = weak.upgrade()
@@ -450,11 +453,40 @@ impl EditorRow {
                         }
                     });
                 }
+            } else if row.imp().is_pressing_button.take() {
+                // The list item takes focus when one of the row's own buttons
+                // is pressed; give it back so the click acts on the draft.
+                let row = row.downgrade();
+                glib::idle_add_local_once(move || {
+                    if let Some(row) = row.upgrade()
+                        && row.draft().is_some()
+                    {
+                        row.focus_field();
+                    }
+                });
             } else {
                 row.discard_draft_on_blur();
             }
         });
         area.add_controller(focus);
+    }
+
+    fn keep_draft_while_pressing(&self, button: &gtk::Button) {
+        let press = gtk::GestureClick::new();
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = self.downgrade();
+        press.connect_pressed(move |_, _, _, _| {
+            let Some(row) = weak.upgrade() else { return };
+            row.imp().is_pressing_button.set(true);
+            // The focus change, if any, happens while this press is handled.
+            let row = row.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(row) = row.upgrade() {
+                    row.imp().is_pressing_button.set(false);
+                }
+            });
+        });
+        button.add_controller(press);
     }
 
     fn discard_draft_on_blur(&self) {
@@ -627,6 +659,12 @@ impl EditorRow {
     #[cfg(test)]
     pub(super) fn test_reveal_button(&self) -> &gtk::Button {
         &self.imp().reveal_button
+    }
+
+    /// Stands in for a pointer press on one of the row's buttons.
+    #[cfg(test)]
+    pub(super) fn test_press_button(&self) {
+        self.imp().is_pressing_button.set(true);
     }
 
     #[cfg(test)]
