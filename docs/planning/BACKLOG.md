@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 81 de 88 tareas en `Done`: S01–S13 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 82 de 88 tareas en `Done`: S01–S13 completos y ENV-T075 de S14, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2349,16 +2349,16 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T073, ENV-T063, ENV-T069, ENV-T067 |
 | Bloquea a | ENV-T076 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Informe de regresión; correcciones |
 
 **Descripción.** Regresión completa automática y manual en la distribución de prueba oficial (D-06), repetición de la auditoría de fugas incluyendo UI y tracing, y corrección de defectos.
 
 **Criterios de aceptación**
-- [ ] Suite automática en verde; guion manual ejecutado con evidencia.
-- [ ] Auditoría de fugas con UI sin hallazgos.
-- [ ] Defectos P0 = 0.
+- [x] Suite automática en verde; guion manual ejecutado con evidencia.
+- [x] Auditoría de fugas con UI sin hallazgos.
+- [x] Defectos P0 = 0.
 
 **Pruebas:** Suite completa + guion manual.
 
