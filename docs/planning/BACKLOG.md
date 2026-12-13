@@ -2663,7 +2663,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T084, ENV-T083 |
 | Bloquea a | ENV-T076, ENV-T088 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | CHANGELOG.md, Cargo.toml, metainfo, checklist |
 
@@ -2674,6 +2674,11 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] El checklist de release está completo y enlazado.
 
 **Pruebas:** Build limpio del RC en nativo y Flatpak.
+
+**Heredado de ENV-T085 (2026-12-12), para ENV-T076 y ENV-T087:** el RC se construye con `scripts/build-release.sh <commit>` desde un clon limpio (código fuente, bundle Flatpak y `SHA256SUMS`); el commit y los SHA-256 del RC están en `docs/release/v0.1.0-rc.md`. Los pasos están en `docs/release/RELEASE_CHECKLIST.md` y `tests/app_metadata.rs` mantiene sincronizada la versión de `Cargo.toml`, el metainfo y `CHANGELOG.md`. Queda:
+- **ENV-T076:** instalar el bundle en un entorno limpio (otro usuario o VM, sin tocar la instalación del usuario, que comparte app ID) y ejecutar `flatpak run io.github.oscar503sv.Envy --version`; en ENV-T085 solo se importó el bundle en un repositorio OSTree vacío.
+- **ENV-T087:** fecha real en el metainfo y en `CHANGELOG.md`, reconstrucción desde ese commit y etiqueta con permiso del usuario.
+- **Script:** sin `shellcheck` en el sistema ni pruebas automáticas; valorar añadir `shellcheck` al CI.
 
 <a id="env-t086"></a>
 #### ENV-T086 — Corregir los defectos detectados en la validación Flatpak

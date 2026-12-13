@@ -122,3 +122,31 @@ fn mime_globs_match_the_agreed_patterns() {
     expected.sort_unstable();
     assert!(globs == expected);
 }
+
+#[test]
+fn version_matches_metainfo_and_changelog() {
+    let version = env!("CARGO_PKG_VERSION");
+
+    let metainfo = read("data/io.github.oscar503sv.Envy.metainfo.xml");
+    let newest_release = metainfo
+        .split("<release version=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("metainfo has no release entry"));
+    assert!(
+        newest_release == version,
+        "the newest metainfo release is {newest_release}, Cargo.toml says {version}"
+    );
+
+    let changelog = read("CHANGELOG.md");
+    let newest_entry = changelog
+        .lines()
+        .filter_map(|line| line.strip_prefix("## ["))
+        .filter_map(|rest| rest.split(']').next())
+        .find(|entry| *entry != "Unreleased")
+        .unwrap_or_else(|| panic!("CHANGELOG.md has no version entry"));
+    assert!(
+        newest_entry == version,
+        "the newest CHANGELOG.md entry is {newest_entry}, Cargo.toml says {version}"
+    );
+}

@@ -75,7 +75,7 @@ Cada hito de [MILESTONES.md](MILESTONES.md) se da por cumplido solo cuando todos
 
 ## 7. Criterios de release / no-release
 
-**Release (go)** — todos deben cumplirse:
+**Release (go)** — todos deben cumplirse. Los pasos para preparar, evaluar y publicar están en el [checklist de release](../release/RELEASE_CHECKLIST.md).
 
 - [ ] Todos los requisitos P0, P1 y P2 del PRD §5 completados o renegociados explícitamente en el PRD (PRD §11).
 - [ ] 100 % de fixtures idénticos byte a byte.

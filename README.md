@@ -198,6 +198,7 @@ Source strings are in English. The catalogs are in [`po/`](po/), and [`po/README
 - [Manual test script](docs/testing/MANUAL_TESTS.md), [Quick Edit defect log](docs/testing/QUICK_EDIT_DEFECTS.md) and [Workspace defect log](docs/testing/WORKSPACE_DEFECTS.md)
 - [Accessibility audit](docs/testing/A11Y_AUDIT.md)
 - [Performance baseline](docs/testing/PERFORMANCE_BASELINE.md)
+- [Changelog](CHANGELOG.md) and [release checklist](docs/release/RELEASE_CHECKLIST.md)
 - [v0.1.0 planning](docs/planning/): roadmap, sprint plan, backlog, milestones, risks, decisions and definition of done
 
 The design and planning documents are written in Spanish.

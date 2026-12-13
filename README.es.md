@@ -198,6 +198,7 @@ Las cadenas fuente están en inglés. Los catálogos están en [`po/`](po/), y [
 - [Guion de pruebas manuales](docs/testing/MANUAL_TESTS.md), [registro de defectos de Quick Edit](docs/testing/QUICK_EDIT_DEFECTS.md) y [registro de defectos del Workspace](docs/testing/WORKSPACE_DEFECTS.md)
 - [Auditoría de accesibilidad](docs/testing/A11Y_AUDIT.md)
 - [Línea base de rendimiento](docs/testing/PERFORMANCE_BASELINE.md)
+- [Registro de cambios](CHANGELOG.md) y [checklist de release](docs/release/RELEASE_CHECKLIST.md)
 - [Planificación de v0.1.0](docs/planning/): roadmap, plan de sprints, backlog, hitos, riesgos, decisiones y definición de terminado
 
 ## Contribuir
