@@ -3242,6 +3242,26 @@ Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4; b
 | 16 | [MT-066](#mt-066) | Flatpak (bundle del RC): flujo completo de TD §12 | Pasa | Bundle del RC instalado: 600, restauración, sondeo, conflicto sin escritura, recargar con confirmación. |
 | 17 | [MT-064](#mt-064) | Flatpak (bundle del RC): acceso retirado y carpeta recreada | Pasa | Bundle del RC: carpeta recreada y acceso retirado con «Elegir carpeta…». Ver D-006 para el idioma. |
 
+### 4.4 Segunda evaluación: RC2 (ENV-T076 y ENV-T088)
+
+RC2 construido el 2026-12-12 desde el commit `6249452`, con D-006 y F-1 corregidos ([v0.1.0-rc](../release/v0.1.0-rc.md#rc2)). El usuario ejecutó a mano los casos de conflictos y guardado que no tenían ejecución manual, y repitió los dos casos Flatpak con el bundle nuevo, después de desinstalar la extensión `.Locale` de desarrollo.
+
+Entorno: el de §4.3; binario `target/release/envy` y bundle `envy-0.1.0.flatpak` de `scripts/build-release.sh 6249452`.
+
+| # | Caso | Qué cubre | Resultado | Notas |
+|---|---|---|---|---|
+| 1 | [MT-021](#mt-021) | Edición externa con el documento limpio y sin historial | Pasa | Recarga automática con `Reloaded`. |
+| 2 | [MT-022](#mt-022) | Edición externa con historial y documento limpio | Pasa | Banner y `Reload`; el historial se reinicia. |
+| 3 | [MT-025](#mt-025) | Cambio con script, `mtime` restaurado y guardado inmediato | Pasa | Tres repeticiones y una con GNOME Text Editor; ningún guardado silencioso. |
+| 4 | [MT-026](#mt-026) | `touch` con cambios locales | Pasa | `Continue` y guardado sin conflicto. |
+| 5 | [MT-027](#mt-027) | `touch` con el documento limpio | Pasa | Sin banner; hash intacto. |
+| 6 | [MT-030](#mt-030) | Archivo borrado y recreado con otro contenido | Pasa | Ctrl+S no sobrescribe la recreación. |
+| 7 | [MT-032](#mt-032) | Resolver un conflicto recargando y descartando | Pasa | Confirmación; `Cancel` no cambia nada. |
+| 8 | [MT-034](#mt-034) | Guardar como sobre un archivo existente | Pasa | `Replace Existing File?`; `sample.env` intacto. |
+| 9 | [MT-051](#mt-051) | Cerrar durante un guardado | Pasa | |
+| 10 | [MT-066](#mt-066) | Flatpak (bundle del RC2): flujo completo de TD §12 | Pasa | Con `LANGUAGE=es` la interfaz sale en español sin la extensión `.Locale` instalada (D-006 verificado). |
+| 11 | [MT-064](#mt-064) | Flatpak (bundle del RC2): acceso retirado y carpeta recreada | Pasa | |
+
 ## 5. Registro de defectos y observaciones
 
 | ID | Caso | Descripción | Gravedad | Estado | Enlace |
@@ -3252,7 +3272,7 @@ Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4; b
 | D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Corregido y verificado en ENV-T086 (D-56) | ENV-T082 |
 | D-005 | MT-017 | Pulsar «Copiar valor» (o «Mostrar») con el ratón en una fila con borrador descartaba el borrador («Edición descartada») y copiaba el valor confirmado: el `GtkListItem` toma el foco al pulsar y la fila lo trataba como salir del campo. Con teclado no ocurría. | Media | Corregido y verificado en ENV-T075 (la fila devuelve el foco al campo si la pulsación es en sus propios botones; prueba GTK `check_copy_click_keeps_draft`) | ENV-T075 |
 | O-001 | MT-038 | El aviso de enlace simbólico no dice qué enlace se abrió; al abrir otro enlace del mismo destino el aviso se sustituye sin cambio visible. | Baja | Observación; documentar en ENV-T083 o revisar en ENV-T076 | ENV-T075 |
-| D-006 | MT-064 | El bundle Flatpak del RC no incluye la traducción: `flatpak-builder` separa las traducciones en la extensión `io.github.oscar503sv.Envy.Locale` y `flatpak build-bundle` solo exporta la app. En una instalación limpia `/app/share/locale/es` apunta a un destino inexistente y la interfaz sale en inglés. En la máquina de pruebas salía en español porque seguía instalada la `.Locale` de la build de desarrollo. | Media | Corregido en ENV-T088 (`"separate-locales": false`; prueba `flatpak_keeps_translations_inside_the_app`); en una instalación limpia del bundle corregido el catálogo `envy.mo` está en `/app/share/locale/es` y traduce. Se repite con el RC nuevo | ENV-T076 |
+| D-006 | MT-064 | El bundle Flatpak del RC no incluye la traducción: `flatpak-builder` separa las traducciones en la extensión `io.github.oscar503sv.Envy.Locale` y `flatpak build-bundle` solo exporta la app. En una instalación limpia `/app/share/locale/es` apunta a un destino inexistente y la interfaz sale en inglés. En la máquina de pruebas salía en español porque seguía instalada la `.Locale` de la build de desarrollo. | Media | Corregido en ENV-T088 (`"separate-locales": false`; prueba `flatpak_keeps_translations_inside_the_app`); verificado con el RC2 (`6249452`): en una instalación limpia el catálogo `envy.mo` está en `/app/share/locale/es` y traduce, y en la máquina de pruebas, sin la extensión `.Locale`, la interfaz sale en español (§4.4) | ENV-T076 |
 | O-002 | MT-058 | «Change Folder…» con un archivo del proyecto abierto: el documento sigue apuntando al archivo original y Ctrl+S guarda ahí; la carpeta nueva no cambia. Sin pérdida de datos (comportamiento conocido de ENV-T086). | Baja | Observación; aceptado para v0.1.0 | ENV-T076 |
 
 Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisión; `Alta` si una acción esencial no se puede completar con teclado o se expone un secreto; `Media` si la interfaz confunde o incumple una decisión sin pérdida; `Baja` si es cosmética.

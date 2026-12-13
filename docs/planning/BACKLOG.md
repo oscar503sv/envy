@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 85 de 88 tareas en `Done`: S01–S14 completos, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 87 de 88 tareas en `Done`: S01–S14 completos y S15 salvo ENV-T087, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2399,15 +2399,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T085, ENV-T075, ENV-T082, ENV-T086 |
 | Bloquea a | ENV-T087 |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Informe go/no-go |
 
 **Descripción.** Suite completa y guion manual sobre el build RC en nativo y Flatpak; comprobación de criterios de release de DEFINITION_OF_DONE.md; informe go/no-go para el usuario.
 
 **Criterios de aceptación**
-- [ ] Cada criterio de release tiene evidencia o se declara no cumplido.
-- [ ] La decisión go/no-go queda en manos del usuario.
+- [x] Cada criterio de release tiene evidencia o se declara no cumplido.
+- [x] La decisión go/no-go queda en manos del usuario.
 
 **Pruebas:** Suite completa + guion manual en nativo y Flatpak.
 
@@ -2711,6 +2711,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Heredado de ENV-T076 y ENV-T088 (2026-12-12), para ENV-T076 (segunda evaluación) y ENV-T087:** el usuario decidió no-go para el RC `47ba75a` (`docs/release/v0.1.0-go-no-go.md`). ENV-T088 corrige D-006 (el bundle no incluía la traducción: `"separate-locales": false` en el manifiesto y una prueba en `tests/app_metadata.rs`) y F-1 de seguridad (`--end-of-options` y ruta de caché absoluta en `scripts/build-release.sh`). Para el RC nuevo quedan: suite automática, linter de Flathub, instalación limpia del bundle con la interfaz en español, MT-064 y MT-066, y los casos manuales de conflictos y guardado MT-021, MT-022, MT-025, MT-026, MT-027, MT-030, MT-032, MT-034 y MT-051.
 
+**Resultado de la segunda evaluación (2026-12-12), para ENV-T087:** el RC2 (`62494528af82f10d55437682838f1d507b8b8d96`) pasó todo lo anterior (MANUAL_TESTS §4.4 y el informe go/no-go §6) y el usuario dio el go. ENV-T087 publica ese commit con solo el cambio de fecha en el metainfo y el CHANGELOG, según `docs/release/RELEASE_CHECKLIST.md`.
+
 <a id="env-t087"></a>
 #### ENV-T087 — Publicar v0.1.0 tras la aprobación go
 
@@ -2723,7 +2725,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T076, ENV-T088 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Release publicada |
 
@@ -2747,14 +2749,14 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T085 |
 | Bloquea a | ENV-T087 |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones |
 
 **Descripción.** Tiempo reservado para corregir defectos bloqueantes detectados en T076 antes de publicar; si no se necesita, se libera capacidad.
 
 **Criterios de aceptación**
-- [ ] Defectos bloqueantes = 0 o release aplazado por decisión del usuario.
+- [x] Defectos bloqueantes = 0 o release aplazado por decisión del usuario.
 
 **Pruebas:** Repetición de casos fallidos de T076.
 
