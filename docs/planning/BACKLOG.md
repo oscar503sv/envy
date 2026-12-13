@@ -2606,7 +2606,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T082, ENV-T081 |
 | Bloquea a | ENV-T084, ENV-T085 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | README.md, LICENSE, capturas |
 
@@ -2617,6 +2617,10 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Las limitaciones de T025/T054/T082 están documentadas.
 
 **Pruebas:** Revisión siguiendo el README en un entorno limpio.
+
+**Heredado de ENV-T083 (2026-12-13), para ENV-T084 y ENV-T085:** las limitaciones de ENV-T025, ENV-T054, ENV-T082 y las heredadas (D-46, QE-15, QE-16, SEC-02, INFO-01, O-001) están en «Known limitations» de `README.md` y `README.es.md`. Se compiló siguiendo el README en contenedores limpios de Fedora 44 y Ubuntu 24.04 (mínimos GTK 4.14 y libadwaita 1.5): `cargo build --locked` pasa, `envy --version` responde y la ventana arranca con `xvfb-run`. Queda:
+- **Ayuda de D-46:** la decisión pedía documentar el límite también «en la ayuda», pero Envy no tiene pantalla de ayuda; solo está en el README. Si se añade ayuda, incluirlo.
+- **Raíz de montaje (MT-062):** sigue sin probarse con una memoria USB real.
 
 <a id="env-t084"></a>
 #### ENV-T084 — Verificar el cumplimiento de requisitos de Flathub
