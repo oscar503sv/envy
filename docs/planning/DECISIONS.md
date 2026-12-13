@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20**, **D-21**, **D-53**, **D-54**, **D-55**, **D-56**, **D-57**, **D-58**, **D-59** y **D-60** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21, D-53 a D-60 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20**, **D-21**, **D-53**, **D-54**, **D-55**, **D-56**, **D-57**, **D-58**, **D-59**, **D-60**, **D-22** y **D-61** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21, D-53 a D-60, la confirmación de D-09, D-22 y D-61 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -310,10 +310,11 @@ Resultados:
 - **Fecha límite:** S13 (ENV-T080), 2027-02-15.
 
 <a id="d-22"></a>
-#### D-22 — Qué significa "v0.1.0 publicada"
+#### D-22 — Qué significa "v0.1.0 publicada" — **RESUELTA**
 - **Contexto:** la distribución objetivo es Flathub, pero la revisión de Flathub no depende del proyecto.
 - **Recomendación:** v0.1.0 = etiqueta + notas + artefactos (código fuente y bundle Flatpak) con el manifiesto validado por `flatpak-builder-lint`; el envío a Flathub se hace a continuación y su aceptación **no** forma parte de la fecha estimada.
 - **Fecha límite:** S14, 2027-02-22.
+- **Resolución (2026-12-12, usuario, en ENV-T084):** se aprueba la recomendación. Ver D-61 para el envío a Flathub.
 
 <a id="d-23"></a>
 #### D-23 — Plataforma de CI
@@ -479,6 +480,11 @@ Resultados:
 #### D-60 — Límite del historial y objetivos de rendimiento — **RESUELTA**
 - **Contexto:** ENV-T075, heredado de ENV-T019, ENV-T046 y ENV-T074. El historial de deshacer no tiene límite: 1 000 ediciones seguidas sobre 20 000 líneas tardan 4,3 s.
 - **Resolución (2026-12-12, usuario):** el historial guarda como mucho 1 000 pasos de deshacer y descarta los más antiguos. El estado «modificado» sigue siendo correcto aunque se descarten pasos. Se aprueban los objetivos de `docs/testing/PERFORMANCE_BASELINE.md` §7, salvo los marcados como objetivo de mejora (búsqueda con ~8 MiB y 1 000 ediciones con ~8 MiB), que quedan para después de v0.1.0.
+
+<a id="d-61"></a>
+#### D-61 — Envío a Flathub y política de IA — **RESUELTA**
+- **Contexto:** ENV-T084. La política de IA de Flathub ([Requirements › Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements)) prohíbe que los manifiestos de Flathub tengan contenido generado o asistido por IA, aunque se declare; exige declarar el código, la documentación y el empaquetado generados con IA (qué partes y en qué medida), y prohíbe que una herramienta o agente de IA abra o automatice el PR de envío o redacte sus textos, mensajes de commit y respuestas. Envy y `packaging/flatpak/` se escribieron con agentes de IA.
+- **Resolución (2026-12-12, usuario):** se mantiene D-22. v0.1.0 = etiqueta + notas + código fuente + bundle Flatpak construido con el manifiesto del repositorio, que pasa `flatpak-builder-lint`. El envío a Flathub es un paso posterior del usuario, sin agentes: escribe él mismo el manifiesto de envío (con fuente git fijada a la etiqueta y al commit), abre el PR y declara el uso de IA en el código. Ningún agente prepara ni redacta ese PR.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 

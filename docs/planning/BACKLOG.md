@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-13:** 83 de 88 tareas en `Done`: S01–S13 completos y ENV-T075 y ENV-T083 de S14, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 83 de 88 tareas en `Done`: S01–S13 completos y ENV-T075 y ENV-T083 de S14, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2618,7 +2618,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 
 **Pruebas:** Revisión siguiendo el README en un entorno limpio.
 
-**Heredado de ENV-T083 (2026-12-13), para ENV-T084 y ENV-T085:** las limitaciones de ENV-T025, ENV-T054, ENV-T082 y las heredadas (D-46, QE-15, QE-16, SEC-02, INFO-01, O-001) están en «Known limitations» de `README.md` y `README.es.md`. Se compiló siguiendo el README en contenedores limpios de Fedora 44 y Ubuntu 24.04 (mínimos GTK 4.14 y libadwaita 1.5): `cargo build --locked` pasa, `envy --version` responde y la ventana arranca con `xvfb-run`. Queda:
+**Heredado de ENV-T083 (2026-12-12), para ENV-T084 y ENV-T085:** las limitaciones de ENV-T025, ENV-T054, ENV-T082 y las heredadas (D-46, QE-15, QE-16, SEC-02, INFO-01, O-001) están en «Known limitations» de `README.md` y `README.es.md`. Se compiló siguiendo el README en contenedores limpios de Fedora 44 y Ubuntu 24.04 (mínimos GTK 4.14 y libadwaita 1.5): `cargo build --locked` pasa, `envy --version` responde y la ventana arranca con `xvfb-run`. Queda:
 - **Ayuda de D-46:** la decisión pedía documentar el límite también «en la ayuda», pero Envy no tiene pantalla de ayuda; solo está en el README. Si se añade ayuda, incluirlo.
 - **Raíz de montaje (MT-062):** sigue sin probarse con una memoria USB real.
 
@@ -2634,7 +2634,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T077, ENV-T078, ENV-T079, ENV-T083 |
 | Bloquea a | ENV-T085 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Ajustes en manifiesto/metainfo |
 
@@ -2645,6 +2645,11 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - [ ] Lista de requisitos de envío cumplidos o pendientes justificados.
 
 **Pruebas:** Ejecución de los linters.
+
+**Heredado de ENV-T084 (2026-12-12), para ENV-T085 y ENV-T087:** `flatpak-builder-lint` pasa sin errores en manifiesto, metainfo, builddir y repo si se construye como Flathub (`--mirror-screenshots-url` y `--compose-url-policy=full`; comandos en `packaging/flatpak/README.md`). La lista de requisitos está en `docs/testing/FLATHUB_REQUIREMENTS.md`. Quedan:
+- **ENV-T087:** poner la fecha real en `<release version="0.1.0">` del metainfo (hoy `2027-03-05`) y construir el bundle desde la etiqueta.
+- **Envío a Flathub (D-61):** fuera de v0.1.0 y sin agentes. El usuario escribe el manifiesto de envío con fuente git fijada a la etiqueta y al commit, abre el PR contra `new-pr` y declara el uso de IA en el código.
+- **CI:** el linter de Flathub no corre en CI; solo `appstreamcli validate --no-net` y `desktop-file-validate`. Valorar añadirlo antes del RC.
 
 <a id="env-t085"></a>
 #### ENV-T085 — Preparar el release candidate v0.1.0-rc
