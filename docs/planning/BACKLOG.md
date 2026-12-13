@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 82 de 88 tareas en `Done`: S01–S13 completos y ENV-T075 de S14, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-13:** 83 de 88 tareas en `Done`: S01–S13 completos y ENV-T075 y ENV-T083 de S14, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2606,15 +2606,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T082, ENV-T081 |
 | Bloquea a | ENV-T084, ENV-T085 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | README.md, LICENSE, capturas |
 
 **Descripción.** README con propósito, instalación nativa y Flatpak, compilación, CLI, privacidad, subconjunto de sintaxis y limitaciones conocidas; archivo LICENSE según D-08; capturas en claro y oscuro.
 
 **Criterios de aceptación**
-- [ ] Una persona sin contexto puede compilar y ejecutar siguiendo el README.
-- [ ] Las limitaciones de T025/T054/T082 están documentadas.
+- [x] Una persona sin contexto puede compilar y ejecutar siguiendo el README.
+- [x] Las limitaciones de T025/T054/T082 están documentadas.
 
 **Pruebas:** Revisión siguiendo el README en un entorno limpio.
 
