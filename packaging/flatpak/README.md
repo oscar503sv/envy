@@ -60,8 +60,7 @@ There is intentionally **no** `--filesystem` permission of any kind and no
 network (`--share=network` is not set). File access goes exclusively through
 the document portal: the file chooser, the persisted folder reference and
 `flatpak run --file-forwarding` (decision D-19, conditions 1 and 10). The
-FileChooser and Documents portals need no `--talk-name` entry. See
-`docs/planning/spikes/ENV-T054-flatpak-portals.md` for the evidence.
+FileChooser and Documents portals need no `--talk-name` entry.
 
 ## Desktop entry, AppStream metadata and icons
 
@@ -120,9 +119,7 @@ lint repo "$HOME/.cache/envy-flatpak/repo"
 
 Without the two screenshot options the `builddir` and `repo` checks report
 `appstream-external-screenshot-url` and `appstream-remote-icon-not-mirrored`.
-The screenshots are downloaded from `main`, so they must be pushed first. The
-Flathub requirements and their status are listed in
-[`docs/testing/FLATHUB_REQUIREMENTS.md`](../../docs/testing/FLATHUB_REQUIREMENTS.md).
+The screenshots are downloaded from `main`, so they must be pushed first.
 
 ## Sources and build hygiene
 

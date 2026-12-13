@@ -2,7 +2,9 @@
 
 [English](CONTRIBUTING.md) · **Español**
 
-¡Gracias por tu interés en Envy! El proyecto está en una fase temprana: ya existen los requisitos, el diseño técnico y el plan de v0.1.0 (ver [`docs/`](docs/)), y el código se construye sprint a sprint. Hasta que la base esté lista, las contribuciones más útiles son comentarios sobre los documentos de diseño y reportes de bugs o ideas bien descritos.
+¡Gracias por tu interés en Envy! Los reportes de bugs, las traducciones, las correcciones de documentación y los parches son bienvenidos.
+
+Los requisitos de producto ([`docs/PRD.md`](docs/PRD.md)), el diseño técnico ([`docs/TECHNICAL_DESIGN.md`](docs/TECHNICAL_DESIGN.md)) y la sintaxis admitida ([`docs/SYNTAX.md`](docs/SYNTAX.md)) están en español. Los comentarios del código citan decisiones de diseño como `D-xx` y tareas de planificación como `ENV-T###`; el registro de decisiones y el plan de v0.1.0 se conservan en la rama [`archive/v0.1.0-process`](https://github.com/oscar503sv/envy/tree/archive/v0.1.0-process/docs/planning).
 
 ## Reglas básicas
 
@@ -28,8 +30,71 @@ Si Envy perdió o corrompió datos, indícalo en el título. Esos bugs tienen la
 
 1. Para cualquier cosa que vaya más allá de un arreglo pequeño, abre primero un issue para acordar el enfoque antes de escribir código.
 2. Haz un fork del repositorio y crea una rama desde `main` (por ejemplo `feat/paste-preview` o `fix/crlf-insert`).
-3. Mantén cada pull request centrado en un solo cambio y referencia el issue o la tarea de planificación que resuelve (por ejemplo `ENV-T016`).
+3. Mantén cada pull request centrado en un solo cambio y referencia el issue que resuelve.
 4. Asegúrate de que pasan todas las comprobaciones de abajo antes de pedir revisión.
+
+## Compilar y probar
+
+Stack:
+
+- Rust 1.95 o superior, edición 2024 (`rust-toolchain.toml` fija el toolchain para `rustup`)
+- GTK 4.14 y libadwaita 1.5 o superior
+- GNU gettext para las traducciones (`gettext-rs` con la libintl del sistema)
+- Gio para el acceso y la monitorización de archivos; el guardado usa escritura por descriptores con `libc` (rename atómico con verificación posterior)
+- Cargo con `build.rs` como sistema de build
+- Flatpak con el runtime GNOME 51
+
+Instala los paquetes de desarrollo de GLib/Gio, GTK 4.14 y libadwaita 1.5 o posterior, además de GNU gettext. En Fedora, instala `glib2-devel gtk4-devel libadwaita-devel gettext`. En Debian/Ubuntu, instala `libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext`. Si aún no tienes Rust, instala [rustup](https://rustup.rs) (en Fedora, `sudo dnf install rustup` y después `rustup-init`); la primera orden de Cargo en el repositorio descarga el toolchain fijado. También necesitas un compilador y enlazador de C (`gcc` en Fedora, `build-essential` en Debian/Ubuntu). Compila y ejecuta Envy con `cargo run --locked`. Una compilación con Cargo muestra la interfaz en inglés; para probar la traducción al español, sigue [`po/README.md`](po/README.md).
+
+Algunas pruebas necesitan herramientas adicionales:
+
+- Las pruebas de ACL usan `setfacl` del paquete `acl` y omiten esas comprobaciones si falta. Usa `ENVY_REQUIRE_FIXTURES=acl` para exigirlas, como en CI.
+- La prueba de traducción compila `po/es.po` con `msgfmt` y necesita el locale `es_ES.UTF-8` (`glibc-langpack-es` en Fedora, `locale-gen es_ES.UTF-8` en Debian/Ubuntu).
+- CI también valida la entrada de escritorio y los metadatos AppStream con `desktop-file-validate` y `appstreamcli` (paquetes `desktop-file-utils` y `appstream`).
+- La comprobación de dependencias requiere cargo-deny.
+
+```sh
+cargo build --locked
+cargo fmt --all --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --all-targets
+cargo test --locked --bin envy -- --ignored   # pruebas de GTK; necesita pantalla
+cargo test --locked --doc
+cargo deny check
+```
+
+Para medir el rendimiento, genera archivos sintéticos con valores falsos y cronométralos en modo release:
+
+```sh
+mkdir -p "$HOME/.cache/envy-perf"
+python3 scripts/gen-synthetic-env.py "$HOME/.cache/envy-perf/20k.env" --lines 20000
+cargo run --release --locked --example perf_baseline -- "$HOME/.cache/envy-perf/20k.env"
+GDK_BACKEND=x11 cargo run --release --locked --example perf_ui -- "$HOME/.cache/envy-perf/20k.env"
+```
+
+### Flatpak
+
+El manifiesto está en [`packaging/flatpak/`](packaging/flatpak/). Con `flatpak-builder`, el SDK de GNOME 51 y la extensión `rust-stable` instalados:
+
+```sh
+flatpak-builder --user --install --force-clean \
+  --state-dir="$HOME/.cache/envy-flatpak/state" \
+  "$HOME/.cache/envy-flatpak/build" \
+  packaging/flatpak/io.github.oscar503sv.Envy.json
+flatpak run io.github.oscar503sv.Envy
+```
+
+Dentro del sandbox Envy solo ve los archivos que le das a través del portal de documentos. El README explica cómo abrir archivos desde una terminal.
+
+La compilación no usa la red: después de cambiar `Cargo.lock`, regenera `packaging/flatpak/cargo-sources.json` con `scripts/update-cargo-sources.sh`. Los permisos y sus motivos se explican en [`packaging/flatpak/README.md`](packaging/flatpak/README.md).
+
+### Traducciones
+
+Las cadenas fuente están en inglés. Los catálogos están en [`po/`](po/), y [`po/README.md`](po/README.md) explica cómo actualizar la plantilla y añadir o revisar una traducción.
+
+### Versiones
+
+`scripts/build-release.sh <commit>` construye una versión desde un clon limpio de ese commit en `~/.cache/envy-release/` y genera el archivo de código fuente, el bundle de Flatpak y `SHA256SUMS`. Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del metainfo y la primera entrada de `CHANGELOG.md` deben coincidir; lo comprueba `tests/app_metadata.rs`.
 
 ## Pautas de desarrollo
 

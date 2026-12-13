@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | v0.1, normativo; desarrolla D-11 (docs/planning/DECISIONS.md) |
+| Estado | v0.1, normativo; desarrolla la decisión D-11 |
 | Tarea | ENV-T006 |
 | Consumidores | ENV-T007 (fixtures), ENV-T008 (modelo), ENV-T010/T011 (parser), ENV-T012 (serializador), ENV-T014 (`ValueCodec`) |
 | Alcance | Un **subconjunto** de dotenv, definido por este documento. **No** pretende compatibilidad universal con ninguna biblioteca dotenv ni con shells. |
