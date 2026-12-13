@@ -2349,7 +2349,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T073, ENV-T063, ENV-T069, ENV-T067 |
 | Bloquea a | ENV-T076 |
 | Sprint propuesto | S14 (2027-02-22 → 2027-02-26) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Informe de regresión; correcciones |
 

@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Registro de decisiones
 
-> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20**, **D-21**, **D-53**, **D-54**, **D-55** y **D-56** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21, D-53 a D-56 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
+> **Estado (plan v2, actualizado 2026-12-12):** resueltas **D-01**, **D-02**, **D-03**, **D-05**, **D-06**, **D-08**, **D-09**, **D-11**, **D-12**, **D-19**, **D-23**, **D-24**, **D-25**, **D-27**, **D-32**, **D-34**, **D-36**, **D-07**, **D-15**, **D-28**, **D-33**, **D-13**, **D-14**, **D-37**, **D-38**, **D-39**, **D-40**, **D-16**, **D-17**, **D-41**, **D-42**, **D-43**, **D-44**, **D-10**, **D-29**, **D-45**, **D-46**, **D-47**, **D-48**, **D-49**, **D-50**, **D-18**, **D-51**, **D-52**, **D-20**, **D-21**, **D-53**, **D-54**, **D-55**, **D-56**, **D-57**, **D-58**, **D-59** y **D-60** (aprobadas por el usuario; D-12, D-19, D-23, D-24, D-25, D-27 y D-34 el 2026-11-22; D-36 el 2026-11-29; D-07, D-15, D-28 y D-33 el 2026-12-05; D-13, D-14, D-16, D-17 y D-37 a D-44, D-10 y D-29 el 2026-12-06; D-45 a D-47 el 2026-12-07; D-48 a D-52 y D-18 el 2026-12-11; D-20, D-21, D-53 a D-60 y la confirmación de D-09 el 2026-12-12). D-12 tiene dos revisiones del usuario del 2026-11-22 (escritura propia por descriptores con `libc`; ancestros symlink de root y limpieza de temporales) y D-19 amplía su condición 7 (exención SELinux en todo el portal). Todas las demás decisiones siguen **pendientes** o **propuestas**; no se atribuyen aprobaciones inexistentes.  
 > **Regla:** este documento no modifica [`docs/PRD.md`](../PRD.md) ni [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md). Los cambios que esos documentos necesiten se registran como propuestas en la §3 para que el usuario los apruebe y los aplique.  
 > **Relacionados:** [BACKLOG](BACKLOG.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [RISKS](RISKS.md) · [MILESTONES](MILESTONES.md)
 
@@ -463,6 +463,22 @@ Resultados:
 #### D-56 — Recuperar un proyecto o servicio sin acceso a su carpeta — **RESUELTA**
 - **Contexto:** ENV-T086, defectos D-003 y D-004 de ENV-T082. Una carpeta recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no la recupera, y el mensaje se recorta en la barra lateral.
 - **Resolución (2026-12-12, usuario):** la fila de error muestra el mensaje completo en varias líneas. Si la carpeta falta, no es una carpeta o no tiene permiso, la fila ofrece «Elegir carpeta…»; «Volver a intentar» se mantiene para «no responde» y los demás errores. El menú ⋮ de proyectos y servicios añade «Cambiar carpeta…» siempre. Las dos acciones abren el selector de carpetas, aplican el aviso de D-55/D-19.9 y actualizan la URI conservando el identificador, el nombre, los servicios y las etiquetas (las URI de archivo de las etiquetas se reescriben con el prefijo nuevo). El portal no distingue «recreada» de «acceso retirado», así que basta un mensaje.
+
+#### D-57 — Qué copia «Copy value» con un borrador abierto — **RESUELTA**
+- **Contexto:** ENV-T075, defecto QE-13. PRD US-04 pide copiar el «valor editable actual», que es ambiguo cuando la fila tiene un borrador sin confirmar. Hoy se copia el valor confirmado.
+- **Resolución (2026-12-12, usuario):** se copia lo que se ve. Si la fila tiene un borrador, se copia su texto tal como está en el campo; si no, el valor confirmado. Copiar no confirma ni descarta el borrador.
+
+#### D-58 — El servicio rechaza ediciones en solo lectura — **RESUELTA**
+- **Contexto:** ENV-T075, defecto QE-22. Solo la interfaz impide editar, deshacer y rehacer en una sesión de solo lectura; `DocumentSession` lo acepta.
+- **Resolución (2026-12-12, usuario):** el servicio también lo rechaza con un error tipado, sin cambiar el documento ni el historial. La interfaz mantiene sus controles desactivados.
+
+#### D-59 — Tope de líneas al abrir — **RESUELTA**
+- **Contexto:** ENV-T075, heredado de seguridad de ENV-T034/T036. Un archivo de 8 MiB hecho solo de saltos de línea crea unos 8 millones de filas y la aplicación llega a ~2,5 GB de memoria.
+- **Resolución (2026-12-12, usuario):** los archivos con más de 200 000 líneas no se abren. El error es tipado y el mensaje no incluye ruta ni contenido. El límite de 8 MiB se mantiene.
+
+#### D-60 — Límite del historial y objetivos de rendimiento — **RESUELTA**
+- **Contexto:** ENV-T075, heredado de ENV-T019, ENV-T046 y ENV-T074. El historial de deshacer no tiene límite: 1 000 ediciones seguidas sobre 20 000 líneas tardan 4,3 s.
+- **Resolución (2026-12-12, usuario):** el historial guarda como mucho 1 000 pasos de deshacer y descarta los más antiguos. El estado «modificado» sigue siendo correcto aunque se descarten pasos. Se aprueban los objetivos de `docs/testing/PERFORMANCE_BASELINE.md` §7, salvo los marcados como objetivo de mejora (búsqueda con ~8 MiB y 1 000 ediciones con ~8 MiB), que quedan para después de v0.1.0.
 
 ## 3. Propuestas de cambio a PRD y TD (no aplicadas)
 
