@@ -24,7 +24,7 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly repo_root
 readonly ref="${1:-HEAD}"
 
-commit="$(git -C "$repo_root" rev-parse --verify "${ref}^{commit}")"
+commit="$(git -C "$repo_root" rev-parse --verify --end-of-options "${ref}^{commit}")"
 readonly commit
 version="$(git -C "$repo_root" show "${commit}:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
 readonly version
@@ -35,6 +35,10 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
 fi
 
 readonly work_dir="${XDG_CACHE_HOME:-$HOME/.cache}/envy-release/${version}-${commit:0:12}"
+if [[ "$work_dir" != /* ]]; then
+  echo "error: the cache directory must be an absolute path" >&2
+  exit 1
+fi
 readonly src="${work_dir}/src"
 readonly out="${work_dir}/artifacts"
 rm -rf -- "$work_dir"

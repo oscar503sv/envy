@@ -150,3 +150,15 @@ fn version_matches_metainfo_and_changelog() {
         "the newest CHANGELOG.md entry is {newest_entry}, Cargo.toml says {version}"
     );
 }
+
+#[test]
+fn flatpak_keeps_translations_inside_the_app() {
+    // `flatpak build-bundle` exports only the app, so translations split into a
+    // `.Locale` extension would be missing from the release bundle (D-006).
+    let manifest = read("packaging/flatpak/io.github.oscar503sv.Envy.json");
+    assert_contains(
+        &manifest,
+        "\"separate-locales\": false",
+        "packaging/flatpak/io.github.oscar503sv.Envy.json",
+    );
+}
