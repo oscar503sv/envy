@@ -2399,7 +2399,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T085, ENV-T075, ENV-T082, ENV-T086 |
 | Bloquea a | ENV-T087 |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | QA, Security Reviewer |
 | Entregables / archivos | Informe go/no-go |
 
@@ -2709,6 +2709,8 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - **`Gtk-CRITICAL` previo:** `set_accessible_role` sobre widgets ya realizados en `src/ui/add_variable.rs` y `src/ui/workspace.rs` (diálogo de renombrar) emite `gtk_at_context_set_accessible_role: assertion '!self->realized' failed` en la prueba GTK; el rol no se aplica. Fijarlo en el constructor.
 - **Construcción local del Flatpak:** `flatpak-builder --install` no actualiza la extensión `.Locale` si se instaló desde otro origen; MANUAL_TESTS §4.1 incluye el `flatpak install --reinstall` necesario.
 
+**Heredado de ENV-T076 y ENV-T088 (2026-12-12), para ENV-T076 (segunda evaluación) y ENV-T087:** el usuario decidió no-go para el RC `47ba75a` (`docs/release/v0.1.0-go-no-go.md`). ENV-T088 corrige D-006 (el bundle no incluía la traducción: `"separate-locales": false` en el manifiesto y una prueba en `tests/app_metadata.rs`) y F-1 de seguridad (`--end-of-options` y ruta de caché absoluta en `scripts/build-release.sh`). Para el RC nuevo quedan: suite automática, linter de Flathub, instalación limpia del bundle con la interfaz en español, MT-064 y MT-066, y los casos manuales de conflictos y guardado MT-021, MT-022, MT-025, MT-026, MT-027, MT-030, MT-032, MT-034 y MT-051.
+
 <a id="env-t087"></a>
 #### ENV-T087 — Publicar v0.1.0 tras la aprobación go
 
@@ -2745,7 +2747,7 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T085 |
 | Bloquea a | ENV-T087 |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | Backlog |
+| Estado | In Progress |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Correcciones |
 

@@ -2193,7 +2193,7 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 3. En la ventana activa, pulsa `Ctrl+W`; comprueba el diálogo y pulsa `Cancel`.
 4. Pulsa `Ctrl+W` de nuevo y elige `Discard`; comprueba que solo se cierra la ventana activa.
 5. Vuelve a la otra ventana y comprueba que sigue con sus cambios.
-6. Pulsa `Ctrl+Q`.
+6. Vuelve a abrir el archivo cerrado, cambia un valor y confirma, para tener otra vez dos ventanas con cambios. Pulsa `Ctrl+Q`.
 7. En el primer diálogo, pulsa `Cancel`; comprueba que la salida se aborta y quedan las dos ventanas.
 8. Repite `Ctrl+Q` y elige `Discard` (o `Save`) en cada ventana; comprueba que la aplicación sale solo al terminar.
 9. Reabre `sample.env`; comprueba que se crea una ventana nueva.
@@ -3159,7 +3159,7 @@ cargo build --locked            # solo para los pasos «nativo» de MT-069
 scripts/flatpak-manual-setup.sh setup
 ```
 
-`flatpak-builder --install` no actualiza la extensión de traducciones si ya estaba instalada desde otro origen, así que se reinstala aparte; sin ese paso, las cadenas nuevas salen en inglés. Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/EnvyFlatpakTest/demo` en otra prueba, quítalo antes (`Remove Project…`).
+`flatpak-builder --install` no actualiza la extensión de traducciones si ya estaba instalada desde otro origen, así que se reinstala aparte; sin ese paso, las cadenas nuevas salen en inglés. Desde ENV-T088 (D-006) las traducciones van dentro de la app y ese paso ya no hace falta; si queda instalada una `.Locale` antigua, se puede quitar con `flatpak uninstall --user io.github.oscar503sv.Envy.Locale`. Cierra cualquier ventana de Envy abierta antes de empezar. Si ya registraste `~/EnvyFlatpakTest/demo` en otra prueba, quítalo antes (`Remove Project…`).
 
 | Orden | Caso | Qué cubre | Resultado | Notas |
 |---|---|---|---|---|
@@ -3216,6 +3216,32 @@ Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4, b
 | 16 | [MT-054](#mt-054) | Modo oscuro y alto contraste | Pasa | |
 | 17 | [MT-071](#mt-071) | Borradores fuera de pantalla y deshacer (QE-11, QE-12) | Pasa | |
 
+### 4.3 Regresión del RC (ENV-T076, subconjunto priorizado)
+
+El usuario aprobó el 2026-12-12 un subconjunto priorizado sobre el RC (commit `47ba75a`, [v0.1.0-rc](../release/v0.1.0-rc.md)): casos nativos de riesgo que no se ejecutaron en §4.1 ni en §4.2, con el binario de release del RC, y dos casos Flatpak con el bundle del RC instalado.
+
+Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4; binario `target/release/envy` y bundle `envy-0.1.0.flatpak` de `scripts/build-release.sh 47ba75a`. La instalación del bundle en una instalación Flatpak limpia (`FLATPAK_USER_DIR` aparte) funciona y `--version` imprime `Envy 0.1.0`.
+
+| # | Caso | Qué cubre | Resultado | Notas |
+|---|---|---|---|---|
+| 1 | [MT-004](#mt-004) | Abrir otro archivo con cambios sin guardar | Pasa | Otra ventana; la primera sigue modificada; diálogo al cerrar; `sample.env` sin cambios. |
+| 2 | [MT-008](#mt-008) | Sintaxis admitida, multilínea y líneas Raw | Pasa | |
+| 3 | [MT-013](#mt-013) | Pegar con claves existentes | Pasa | Un solo Ctrl+Z deshace todo el pegado. |
+| 4 | [MT-018](#mt-018) | Copiar el documento con cambios sin guardar | Pasa | El `diff` solo muestra `DEBUG`; el disco no cambia. |
+| 5 | [MT-020](#mt-020) | Portapapeles en Wayland | Pasa | `wl-paste` y pegado en otra aplicación tras Alt+Tab. |
+| 6 | [MT-024](#mt-024) | Reemplazo externo al estilo de Vim | Pasa | Conflicto tras el guardado de Vim; nada escrito. |
+| 7 | [MT-029](#mt-029) | Archivo eliminado mientras se edita | Pasa | Ctrl+S no recrea; Save As a `recovered.env`. |
+| 8 | [MT-031](#mt-031) | El archivo se sustituye por un enlace simbólico | Pasa | El enlace sigue siendo enlace; `real.env` intacto. |
+| 9 | [MT-033](#mt-033) | Revisar un conflicto sin exponer valores | Pasa | La revisión muestra solo claves y estados. |
+| 10 | [MT-037](#mt-037) | Guardar en una carpeta sin permiso de escritura | Pasa | Guardado bloqueado sin temporales; hash intacto; Save As funciona. |
+| 11 | [MT-049](#mt-049) | Cerrar una ventana con cambios sin guardar | Pasa | |
+| 12 | [MT-050](#mt-050) | Varias ventanas: Ctrl+W y Ctrl+Q | Pasa | Pasos ajustados: tras cerrar una ventana con Ctrl+W se reabre antes de Ctrl+Q. |
+| 13 | [MT-056](#mt-056) | Agregar un proyecto y comprobar el catálogo | Pasa | El catálogo no contiene el centinela. |
+| 14 | [MT-058](#mt-058) | Servicios, renombrar y quitar un proyecto, y «Cambiar carpeta…» con un archivo abierto | Pasa | «Change Folder…» con un archivo abierto: el borrador se conserva y Ctrl+S guarda en el archivo que se edita (`project/.env`); `project2` no cambia. Comportamiento conocido de ENV-T086, sin pérdida (O-002). |
+| 15 | [MT-060](#mt-060) | Patrones de descubrimiento y no recursión | Pasa | |
+| 16 | [MT-066](#mt-066) | Flatpak (bundle del RC): flujo completo de TD §12 | Pasa | Bundle del RC instalado: 600, restauración, sondeo, conflicto sin escritura, recargar con confirmación. |
+| 17 | [MT-064](#mt-064) | Flatpak (bundle del RC): acceso retirado y carpeta recreada | Pasa | Bundle del RC: carpeta recreada y acceso retirado con «Elegir carpeta…». Ver D-006 para el idioma. |
+
 ## 5. Registro de defectos y observaciones
 
 | ID | Caso | Descripción | Gravedad | Estado | Enlace |
@@ -3226,6 +3252,8 @@ Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4, b
 | D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Corregido y verificado en ENV-T086 (D-56) | ENV-T082 |
 | D-005 | MT-017 | Pulsar «Copiar valor» (o «Mostrar») con el ratón en una fila con borrador descartaba el borrador («Edición descartada») y copiaba el valor confirmado: el `GtkListItem` toma el foco al pulsar y la fila lo trataba como salir del campo. Con teclado no ocurría. | Media | Corregido y verificado en ENV-T075 (la fila devuelve el foco al campo si la pulsación es en sus propios botones; prueba GTK `check_copy_click_keeps_draft`) | ENV-T075 |
 | O-001 | MT-038 | El aviso de enlace simbólico no dice qué enlace se abrió; al abrir otro enlace del mismo destino el aviso se sustituye sin cambio visible. | Baja | Observación; documentar en ENV-T083 o revisar en ENV-T076 | ENV-T075 |
+| D-006 | MT-064 | El bundle Flatpak del RC no incluye la traducción: `flatpak-builder` separa las traducciones en la extensión `io.github.oscar503sv.Envy.Locale` y `flatpak build-bundle` solo exporta la app. En una instalación limpia `/app/share/locale/es` apunta a un destino inexistente y la interfaz sale en inglés. En la máquina de pruebas salía en español porque seguía instalada la `.Locale` de la build de desarrollo. | Media | Corregido en ENV-T088 (`"separate-locales": false`; prueba `flatpak_keeps_translations_inside_the_app`); en una instalación limpia del bundle corregido el catálogo `envy.mo` está en `/app/share/locale/es` y traduce. Se repite con el RC nuevo | ENV-T076 |
+| O-002 | MT-058 | «Change Folder…» con un archivo del proyecto abierto: el documento sigue apuntando al archivo original y Ctrl+S guarda ahí; la carpeta nueva no cambia. Sin pérdida de datos (comportamiento conocido de ENV-T086). | Baja | Observación; aceptado para v0.1.0 | ENV-T076 |
 
 Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisión; `Alta` si una acción esencial no se puede completar con teclado o se expone un secreto; `Media` si la interfaz confunde o incumple una decisión sin pérdida; `Baja` si es cosmética.
 
