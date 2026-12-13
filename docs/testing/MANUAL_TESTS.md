@@ -348,12 +348,14 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
    mkdir -p "$BASE/carpeta"
    cp "$BASE/sample.env" "$BASE/sin-permiso.env"
    chmod 000 "$BASE/sin-permiso.env"
+   python3 -c "import sys; sys.stdout.write('\\n' * 200001)" > "$BASE/enorme.env"
    ```
 2. Ejecuta `envy "$BASE/no-existe.env"`.
 3. Ejecuta `envy "$BASE/carpeta"`.
 4. Ejecuta `envy "$BASE/sin-permiso.env"`.
-5. En cada diálogo, pulsa `Esc` o `Close`.
-6. Comprueba con `ls -la "$BASE"` que no se creó ningún archivo nuevo.
+5. Ejecuta `envy "$BASE/enorme.env"` (200 001 líneas vacías, D-59).
+6. En cada diálogo, pulsa `Esc` o `Close`.
+7. Comprueba con `ls -la "$BASE"` que no se creó ningún archivo nuevo.
 
 **Resultado esperado**
 
@@ -361,8 +363,9 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 2. Archivo inexistente: `The file could not be found.`
 3. Carpeta: `Choose a regular file. Folders and other special files cannot be opened.`
 4. Sin permiso de lectura: `You do not have permission to read this file.`
-5. `Esc` cierra el diálogo de error.
-6. No se crea el archivo que faltaba ni se modifica el archivo sin permiso.
+5. Más de 200 000 líneas: `This file has too many lines to open.`, en menos de un segundo y sin que Envy ocupe cientos de MB.
+6. `Esc` cierra el diálogo de error.
+7. No se crea el archivo que faltaba ni se modifica el archivo sin permiso.
 
 **Evidencia**
 
@@ -1698,8 +1701,8 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 3. No se lee ni se muestra el contenido del destino antes de elegir.
 4. `Choose Target…` abre el selector en la carpeta del enlace.
 5. `Cancel` deja el aviso abierto y no abre nada.
-6. Elegir el propio enlace vuelve al aviso de forma segura; elegir otro enlace muestra su aviso.
-7. Elegir el destino real abre el editor normal (el aviso puede seguir abierto; se acepta como comportamiento seguro).
+6. Elegir el propio enlace vuelve al aviso de forma segura; elegir otro enlace muestra su aviso y cierra el anterior, así que solo queda una ventana de aviso (QE-20, ENV-T075).
+7. Elegir el destino real abre el editor normal y cierra el aviso.
 8. `Save`, `Save As…`, deshacer y pegar no están disponibles en el aviso.
 
 **Evidencia**
@@ -3032,6 +3035,47 @@ Marca el resultado de cada caso en su tabla final. `No aplica` solo es válido s
 |---|---|---|---|
 | ☐ | ☐ | ☐ | |
 
+<a id="mt-071"></a>
+### MT-071 — Borradores fuera de pantalla y deshacer con borradores abiertos
+
+| Campo | Valor |
+|---|---|
+| Criterio | D-42 (un borrador cuenta como cambio); QE-11 y QE-12 (ENV-T075). La prueba GTK `drafts_test.rs` cubre las filas recicladas sin foco, que el teclado no puede provocar |
+| Precondiciones | `$BASE/largo.env` con 600 variables (ver paso 1) |
+| Entorno | Nativo |
+
+**Pasos**
+
+1. Crea el archivo:
+   ```sh
+   python3 -c "print('\\n'.join(f'ROW_{i}=valor' for i in range(600)))" > "$BASE/largo.env"
+   ```
+2. Abre `largo.env`. En `ROW_0` escribe `borrador` sin pulsar `Enter`.
+3. Desplázate con la rueda hasta el final de la lista y vuelve arriba.
+4. Desplázate otra vez hasta el final y pulsa `Ctrl+W`.
+5. En el diálogo, pulsa `Cancel`. Vuelve arriba.
+6. Elimina `ROW_5` con su botón de borrar. Antes de que desaparezca el toast, escribe `borrador` en `ROW_0` sin pulsar `Enter` y pulsa `Undo` en el toast.
+7. Confirma con `Enter` un cambio en `ROW_1` (`nuevo`). Escribe `otro` en `ROW_1` sin confirmar y pulsa `Ctrl+Z` dos veces.
+
+**Resultado esperado**
+
+1. Tras desplazarte, `ROW_0` conserva el borrador `borrador`.
+2. `Ctrl+W` con la fila fuera de pantalla pide `Save changes?`, porque el borrador cuenta como cambio.
+3. `Undo` del toast recupera `ROW_5`. El borrador de `ROW_0` sigue en su campo o, si el clic le quitó el foco, se descarta con el toast `Edit discarded`; nunca desaparece sin aviso.
+4. El primer `Ctrl+Z` descarta el borrador `otro` (MT-041) y el segundo deshace `nuevo`.
+5. El archivo en disco no cambia hasta guardar.
+
+**Evidencia**
+
+- Capturas del borrador tras desplazarse, del diálogo de cierre y del toast `Edit discarded`.
+- `sha256sum "$BASE/largo.env"` antes y después.
+
+**Resultado de la ejecución**
+
+| Pasa | Falla | No aplica | Notas |
+|---|---|---|---|
+| ☐ | ☐ | ☐ | |
+
 ---
 
 ## 3. Trazabilidad con PRD §6
@@ -3146,6 +3190,32 @@ scripts/flatpak-manual-setup.sh setup
 
 ---
 
+### 4.2 Ejecución de ENV-T075 (nativo, subconjunto priorizado)
+
+El usuario aprobó el 2026-12-12 ejecutar un subconjunto priorizado en Fedora 44 nativo: los casos que tocan lo corregido en ENV-T075, los flujos P0 (Situaciones A y D, guardado seguro) y el teclado y el lector de pantalla de A11Y-08. Los demás casos nativos se repiten en la regresión del RC (ENV-T076).
+
+Entorno: Fedora 44, GNOME Shell 50.6 en Wayland, GTK 4.22.5, libadwaita 1.9.4, build de depuración desde `main` con las correcciones de ENV-T075.
+
+| # | Caso | Qué cubre | Resultado | Notas |
+|---|---|---|---|---|
+| 1 | [MT-001](#mt-001) | Situación A: editar y guardar desde la terminal | Pasa | Título, indicador de modificado y `diff` correctos. |
+| 2 | [MT-005](#mt-005) | Errores al abrir, incluido el tope de líneas (D-59) | Pasa | Los cuatro mensajes; el tope de 200 000 líneas responde al instante. |
+| 3 | [MT-006](#mt-006) | Abrir y serializar sin cambios da los mismos bytes | Pasa | `cmp` sin diferencias en `sample.env` y `bytes.env`. |
+| 4 | [MT-007](#mt-007) | Editar sin tocar BOM, saltos ni líneas vecinas | Pasa | Comprobación byte a byte por script. |
+| 5 | [MT-015](#mt-015) | Deshacer y rehacer todas las operaciones | Pasa | Se deshace y rehace todo en orden. |
+| 6 | [MT-017](#mt-017) | Copiar el valor visible, con y sin borrador (D-57) | Pasa | Falló y se corrigió: ver D-005. Pasa tras la corrección. |
+| 7 | [MT-023](#mt-023) | Situación D: cambio externo con cambios locales | Pasa | Banner y vista de conflicto correctos. |
+| 8 | [MT-028](#mt-028) | `chmod` a solo lectura con cambios locales (D-58) | Pasa | Modo 600 y `DEBUG=false`. |
+| 9 | [MT-035](#mt-035) | Abrir un archivo de solo lectura | Pasa | El archivo de solo lectura no cambia (sha256). |
+| 10 | [MT-036](#mt-036) | Guardar conserva modo, propietario y grupo | Pasa | Conserva el modo 644; inodo nuevo y sin temporales. |
+| 11 | [MT-038](#mt-038) | Aviso de enlace simbólico y cambio de enlace (QE-20) | Pasa | Siempre una sola ventana y un solo aviso. Ver la observación O-001. |
+| 12 | [MT-041](#mt-041) | Ctrl+Z con borrador | Pasa | |
+| 13 | [MT-043](#mt-043) | Flujo completo solo con teclado | Pasa | `DEBUG=teclado` guardado solo con teclado. |
+| 14 | [MT-047](#mt-047) | Ctrl+S con un borrador sin confirmar | Pasa | `DEBUG=desde-borrador`. |
+| 15 | [MT-052](#mt-052) | Recorrido con Orca | Pasa | |
+| 16 | [MT-054](#mt-054) | Modo oscuro y alto contraste | Pasa | |
+| 17 | [MT-071](#mt-071) | Borradores fuera de pantalla y deshacer (QE-11, QE-12) | Pasa | |
+
 ## 5. Registro de defectos y observaciones
 
 | ID | Caso | Descripción | Gravedad | Estado | Enlace |
@@ -3154,6 +3224,8 @@ scripts/flatpak-manual-setup.sh setup
 | D-002 | MT-062 | Flatpak: «Añadir proyecto» con la carpeta personal no muestra el aviso de D-19.9, porque la comprobación compara la ruta del portal (`/run/user/<uid>/doc/…`) en lugar de la ruta del host. El xattr `user.document-portal.host-path` sí está disponible dentro del sandbox. | Media | Corregido y verificado en ENV-T086 (D-55) | ENV-T082 |
 | D-003 | MT-064 | El mensaje de error de una carpeta del Workspace («Se retiró el acceso a la carpeta o la carpeta no existe», y los demás de `add_folder`) se recorta a «Se ret…» o «…» en la barra lateral, aunque se ensanche la ventana; el usuario solo ve «Volver a intentar» sin explicación. Afecta también a la build nativa. | Media | Corregido y verificado en ENV-T086 (D-56: mensaje a todo el ancho y botón debajo) | ENV-T082 |
 | D-004 | MT-064 | Una carpeta de proyecto recreada o con el acceso del portal retirado solo ofrece «Volver a intentar», que no puede recuperarla; falta la acción «Elegir carpeta…» de D-19.3/9, y ambos casos usan el mismo mensaje (el portal devuelve `NotFound` en los dos). Solución actual: quitar el proyecto y añadirlo de nuevo. | Media | Corregido y verificado en ENV-T086 (D-56) | ENV-T082 |
+| D-005 | MT-017 | Pulsar «Copiar valor» (o «Mostrar») con el ratón en una fila con borrador descartaba el borrador («Edición descartada») y copiaba el valor confirmado: el `GtkListItem` toma el foco al pulsar y la fila lo trataba como salir del campo. Con teclado no ocurría. | Media | Corregido y verificado en ENV-T075 (la fila devuelve el foco al campo si la pulsación es en sus propios botones; prueba GTK `check_copy_click_keeps_draft`) | ENV-T075 |
+| O-001 | MT-038 | El aviso de enlace simbólico no dice qué enlace se abrió; al abrir otro enlace del mismo destino el aviso se sustituye sin cambio visible. | Baja | Observación; documentar en ENV-T083 o revisar en ENV-T076 | ENV-T075 |
 
 Gravedad orientativa: `Crítica` si se pierde contenido o se escribe sin decisión; `Alta` si una acción esencial no se puede completar con teclado o se expone un secreto; `Media` si la interfaz confunde o incumple una decisión sin pérdida; `Baja` si es cosmética.
 

@@ -50,6 +50,7 @@ Además, en el pegado, «Replace line N» pasa a «occurrence K of M (line N)»,
 | QE-20 | P2 | Elegir otro enlace desde un aviso de enlace abre un segundo aviso y deja el primero. | QA ENV-T053 | Corregido en ENV-T075. Al pasar a otro aviso se cierra el anterior. Una apertura fallida o cancelada conserva el aviso. |
 | QE-21 | P2 | El toast «Wait for the save to finish» reaparece cada cinco segundos si se insiste con Ctrl+W durante un guardado colgado. | QA ENV-T053 | Aceptado por D-43. |
 | QE-22 | P2 | El servicio acepta ediciones, deshacer y rehacer en una sesión de solo lectura; solo la interfaz lo impide. | QA ENV-T046 | Corregido en ENV-T075. D-58: `DocumentSession` rechaza editar, pegar, deshacer y rehacer en solo lectura con `SessionError::ReadOnly`, sin tocar el documento ni el historial. |
+| QE-23 | P2 | Pulsar con el ratón «Copy value» o «Reveal» en una fila con borrador descarta el borrador y copia el valor confirmado, porque el elemento de la lista toma el foco al pulsar. | Pasada manual ENV-T075 (MT-017) | Corregido en ENV-T075. Un gesto en fase de captura marca la pulsación y la fila devuelve el foco al campo; prueba GTK `check_copy_click_keeps_draft`. |
 
 ## Límites documentados (no son defectos)
 

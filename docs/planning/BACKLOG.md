@@ -2378,6 +2378,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 - **ENV-T083:** documentar D-46, QE-15 (URI que no son `file:` sin monitor) y QE-16 (ventana nueva tras una sustitución por rename).
 - **ENV-T082:** usar los casos MT-061 a MT-065 del guion para Flatpak.
 
+**Heredado de ENV-T075 (2026-12-12), para ENV-T076 y ENV-T083:** QE-11, QE-12, QE-13, QE-20, QE-22 y QE-23 están corregidos, y D-57 a D-60 aplicados. Los 17 casos del subconjunto priorizado (MANUAL_TESTS §4.2) pasan en Fedora 44 nativo. Quedan:
+- **Regresión del RC (ENV-T076):** los casos nativos de MANUAL_TESTS que no entraron en el subconjunto de §4.2.
+- **Ventana de registro del monitor (QA, P3):** el monitor de carpetas se registra en un hilo propio; un cambio en el hueco entre abrir la carpeta y tener el monitor activo solo se ve al volver a escanear.
+- **Pool de descubrimiento (seguridad SEC-02, aceptado):** el pool exclusivo de 4 hilos puede agotarse con 4 montajes colgados; las carpetas siguientes esperan, aunque la interfaz no se bloquea. Documentarlo en ENV-T083.
+- **Historial (seguridad INFO-01):** el límite de 1 000 pasos (D-60) acota los pasos, no los bytes; con valores enormes el historial puede ocupar mucha memoria.
+- **Aviso de enlace (O-001, P3):** el aviso de enlace simbólico no dice qué enlace se abrió. Documentarlo en ENV-T083 o mejorarlo después.
+- **`Gtk-CRITICAL` con libadwaita 1.5:** en GTK 4.14 / libadwaita 1.5 (contenedor de CI) aparece `gtk_at_context_set_accessible_role: assertion '!self->realized'` desde dentro de libadwaita al plegarse `AdwNavigationSplitView`; no sale de nuestro código y GTK 4.22 no lo muestra.
+- **Sigue abierto de ENV-T086 (P2):** «Cambiar carpeta…» con un documento del proyecto abierto.
+
 <a id="env-t076"></a>
 #### ENV-T076 — Ejecutar la regresión del RC y preparar la evaluación go/no-go
 
