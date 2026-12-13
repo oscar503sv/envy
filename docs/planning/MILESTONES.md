@@ -124,4 +124,5 @@ Regla: la decisión debe estar tomada al inicio del sprint de la primera tarea a
   - [ ] Defectos bloqueantes = 0.
   - [ ] **Aprobación explícita del usuario** registrada antes de etiquetar y publicar.
   - [ ] Artefactos publicados corresponden al commit evaluado; envío a Flathub según D-22 (su aceptación no forma parte de esta fecha).
+- **Estado (2026-12-12):** alcanzado. El primer RC recibió un no-go (D-006); tras ENV-T088, el RC2 recibió el go y v0.1.0 se publicó el 2026-12-12 desde el commit evaluado más el cambio de fecha. El envío a Flathub queda en manos del usuario (D-61).
 - **Si no-go:** se planifica un ciclo adicional de corrección de una semana y se reevalúa; la nueva fecha se comunica antes de aplicarla.

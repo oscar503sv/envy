@@ -1,6 +1,6 @@
 # Envy v0.1.0 — Product Backlog
 
-> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 87 de 88 tareas en `Done`: S01–S14 completos y S15 salvo ENV-T087, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
+> **Estado:** plan en ejecución (generado 2026-11-20). **Progreso a 2026-12-12:** 88 de 88 tareas en `Done`: S01–S15 completos; v0.1.0 publicada el 2026-12-12, incluidos los spikes ENV-T001, ENV-T025, ENV-T039 y ENV-T054. El campo «Estado» de cada tarea y sus casillas de criterios reflejan el seguimiento en Orbit y Linear.  
 > **Fuentes:** [`docs/PRD.md`](../PRD.md) v1.1 y [`docs/TECHNICAL_DESIGN.md`](../TECHNICAL_DESIGN.md) v1.1. Ante discrepancia de alcance prevalece el PRD (PRD, nota final).  
 > **Documentos relacionados:** [ROADMAP](ROADMAP.md) · [SPRINT_PLAN](SPRINT_PLAN.md) · [MILESTONES](MILESTONES.md) · [RISKS](RISKS.md) · [DEFINITION_OF_DONE](DEFINITION_OF_DONE.md) · [DECISIONS](DECISIONS.md) · [TASK_TEMPLATE](TASK_TEMPLATE.md)
 
@@ -2725,15 +2725,15 @@ Ningún requisito del PRD §5 queda sin tarea. No se incluyen funciones de PRD �
 | Depende de | ENV-T076, ENV-T088 |
 | Bloquea a | Ninguna |
 | Sprint propuesto | S15 (2027-03-01 → 2027-03-05) |
-| Estado | In Progress |
+| Estado | Done |
 | Agentes | Implementador, QA |
 | Entregables / archivos | Release publicada |
 
 **Descripción.** Con aprobación expresa del usuario: etiqueta, notas de release y artefactos; envío a Flathub según D-22 (la aceptación de Flathub no forma parte de la fecha).
 
 **Criterios de aceptación**
-- [ ] Los artefactos publicados corresponden al commit evaluado en T076.
-- [ ] Existe aprobación explícita del usuario registrada.
+- [x] Los artefactos publicados corresponden al commit evaluado en T076.
+- [x] Existe aprobación explícita del usuario registrada.
 
 **Pruebas:** Instalación del artefacto publicado en un entorno limpio.
 
