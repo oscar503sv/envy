@@ -42,7 +42,7 @@ body:
     id: version
     attributes:
       label: Envy version
-      description: Shown in About Envy, or run `flatpak run io.github.oscar503sv.Envy --version`.
+      description: Run `flatpak run io.github.oscar503sv.Envy --version` for the Flatpak, or `cargo run --locked -- --version` when built from source.
       placeholder: "0.1.0"
     validations:
       required: true
