@@ -45,7 +45,7 @@ cargo test --locked --doc
 
 - No hagas commit, push, etiquetas ni releases sin permiso explícito del usuario.
 - Usa Conventional Commits, en inglés y sin líneas `Co-Authored-By`.
-- Después de un push a `main`, espera a que el CI quede en verde (`gh run watch <id> --exit-status`).
+- `main` está protegida: nadie hace push directo. Todo entra por una rama y un pull request, y solo se fusiona cuando los dos checks del CI (`Formatting, Clippy and tests` y `Supply-chain checks`) están en verde.
 - Flathub no acepta manifiestos generados con IA: el envío a Flathub lo hace el usuario sin agentes.
 
 ## Entorno

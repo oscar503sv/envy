@@ -9,7 +9,7 @@ The product requirements ([`docs/PRD.md`](docs/PRD.md)), the technical design ([
 ## Ground rules
 
 - **Never share real secrets.** Do not paste real `.env` contents, tokens, passwords or private keys in issues, pull requests, logs, screenshots or test fixtures. Use obviously fake values such as `EXAMPLE_TOKEN_123`.
-- Be respectful. Envy follows the [GNOME Code of Conduct](https://conduct.gnome.org/).
+- Be respectful. Everyone taking part in Envy follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Keep the scope in mind. Envy is a local editor for dotenv files. Features such as cloud sync, remote secret providers, running commands or variable expansion are explicit non-goals (see PRD §2.2).
 
 ## Reporting bugs
@@ -24,14 +24,15 @@ If Envy lost or corrupted data, say so in the title. These bugs have the highest
 
 ## Reporting security issues
 
-Do **not** open a public issue for vulnerabilities, for example secret leaks in logs, unsafe file handling or symlink attacks. Report them privately through [GitHub security advisories](https://github.com/oscar503sv/envy/security/advisories/new).
+Do **not** open a public issue for vulnerabilities, for example secret leaks in logs, unsafe file handling or symlink attacks. Report them privately as described in the [security policy](SECURITY.md).
 
 ## Proposing changes
 
 1. For anything beyond a small fix, open an issue first so the approach can be agreed before you write code.
 2. Fork the repository and create a branch from `main` (for example `feat/paste-preview` or `fix/crlf-insert`).
 3. Keep each pull request focused on one change and reference the issue it addresses.
-4. Make sure every check below passes before requesting a review.
+4. Make sure every check below passes before requesting a review, and fill in the pull request template.
+5. Every change reaches `main` through a pull request. The two CI checks, `Formatting, Clippy and tests` and `Supply-chain checks`, must pass before it can be merged.
 
 ## Building and testing
 
