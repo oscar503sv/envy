@@ -1,0 +1,56 @@
+# Used by scripts/build-packages.sh, which runs nfpm from the staging directory
+# (contents paths are relative to it; nfpm does not expand variables there) and
+# sets ENVY_VERSION and ENVY_GLIBC.
+name: envy-editor
+arch: amd64
+platform: linux
+version: ${ENVY_VERSION}
+release: 1
+section: editors
+priority: optional
+maintainer: Oscar Aragon <hello@ozkkar.dev>
+description: |
+  Safe, native GNOME editor for dotenv files
+  Envy opens .env files without changing the bytes you did not edit,
+  hides secret values by default and never sends anything over the network.
+homepage: https://github.com/oscar503sv/envy
+license: GPL-3.0-or-later
+contents:
+  - src: ./usr/bin/envy
+    dst: /usr/bin/envy
+  # The tree also lists the <lang>/LC_MESSAGES directories, which the filesystem
+  # package owns as well; shared ownership with the same mode is allowed.
+  - src: ./usr/share/locale/
+    dst: /usr/share/locale/
+    type: tree
+  - src: ./usr/share/applications/io.github.oscar503sv.Envy.desktop
+    dst: /usr/share/applications/io.github.oscar503sv.Envy.desktop
+  - src: ./usr/share/metainfo/io.github.oscar503sv.Envy.metainfo.xml
+    dst: /usr/share/metainfo/io.github.oscar503sv.Envy.metainfo.xml
+  - src: ./usr/share/mime/packages/io.github.oscar503sv.Envy.xml
+    dst: /usr/share/mime/packages/io.github.oscar503sv.Envy.xml
+  - src: ./usr/share/icons/hicolor/scalable/apps/io.github.oscar503sv.Envy.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.oscar503sv.Envy.svg
+  - src: ./usr/share/icons/hicolor/symbolic/apps/io.github.oscar503sv.Envy-symbolic.svg
+    dst: /usr/share/icons/hicolor/symbolic/apps/io.github.oscar503sv.Envy-symbolic.svg
+  - src: ./LICENSE
+    dst: /usr/share/doc/envy-editor/copyright
+    packager: deb
+  - src: ./LICENSE
+    dst: /usr/share/licenses/envy-editor/LICENSE
+    type: license
+    packager: rpm
+overrides:
+  deb:
+    depends:
+      - libc6 (>= ${ENVY_GLIBC})
+      - libgtk-4-1 (>= 4.14)
+      - libadwaita-1-0 (>= 1.5)
+  rpm:
+    depends:
+      - glibc >= ${ENVY_GLIBC}
+      - gtk4 >= 4.14
+      - libadwaita >= 1.5
+rpm:
+  summary: Safe, native GNOME editor for dotenv files
+  group: Applications/Editors

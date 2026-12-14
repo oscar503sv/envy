@@ -1,0 +1,20 @@
+# Maintainer: Oscar Aragon <hello@ozkkar.dev>
+pkgname=envy-editor-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Safe, native GNOME editor for dotenv files (prebuilt binary)'
+arch=('x86_64')
+url='https://github.com/oscar503sv/envy'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glib2' 'glibc' 'gtk4' 'hicolor-icon-theme' 'libadwaita')
+provides=('envy-editor')
+conflicts=('envy' 'envy-bin' 'envy-editor')
+options=('!strip' '!debug')
+source=("${url}/releases/download/v${pkgver}/envy-editor-${pkgver}-x86_64.tar.gz")
+sha256sums=('@BINARY_SHA256@')
+
+package() {
+  cd "envy-editor-${pkgver}-x86_64"
+  cp -a usr "${pkgdir}/"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

@@ -70,6 +70,36 @@ jobs:
       - name: Run documentation tests
         run: cargo test --locked --doc
 
+  packages:
+    name: Linux packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install GLib, GTK and libadwaita development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install nfpm
+        run: |
+          scripts/install-nfpm.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build the .deb, the .rpm and the binary tarball
+        run: scripts/build-packages.sh dist
+      - name: Create the source tarball
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          git archive --format=tar.gz --prefix="envy-${version}/" -o "dist/envy-${version}.tar.gz" HEAD
+      - name: Install and start the packages on Ubuntu, Fedora and Arch Linux
+        run: scripts/test-packages.sh dist
+
   supply-chain:
     name: Supply-chain checks
     runs-on: ubuntu-24.04

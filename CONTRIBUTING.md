@@ -32,7 +32,7 @@ Do **not** open a public issue for vulnerabilities, for example secret leaks in 
 2. Fork the repository and create a branch from `main` (for example `feat/paste-preview` or `fix/crlf-insert`).
 3. Keep each pull request focused on one change and reference the issue it addresses.
 4. Make sure every check below passes before requesting a review, and fill in the pull request template.
-5. Every change reaches `main` through a pull request. The two CI checks, `Formatting, Clippy and tests` and `Supply-chain checks`, and the automated CodeRabbit review must pass before it can be merged.
+5. Every change reaches `main` through a pull request. The three CI checks, `Formatting, Clippy and tests`, `Supply-chain checks` and `Linux packages`, and the automated CodeRabbit review must pass before it can be merged.
 
 ## Building and testing
 
@@ -95,7 +95,22 @@ Source strings are in English. The catalogs are in [`po/`](po/), and [`po/README
 
 ### Releases
 
-`scripts/build-release.sh <commit>` builds a release from a clean clone of that commit in `~/.cache/envy-release/` and writes the source archive, the Flatpak bundle and `SHA256SUMS`. Before tagging, the version in `Cargo.toml`, the first `<release>` of the metainfo and the first entry of `CHANGELOG.md` must match; `tests/app_metadata.rs` checks it.
+Before tagging, the version in `Cargo.toml`, the first `<release>` of the metainfo and the first entry of `CHANGELOG.md` must match; `tests/app_metadata.rs` checks it. Then push a `vX.Y.Z` tag on a commit of `main`. The [Release workflow](.github/workflows/release.yml) checks the tag, builds every asset, publishes the GitHub release with the changelog section as its notes and updates the AUR:
+
+| Asset | Contents |
+| ----- | -------- |
+| `envy-X.Y.Z.tar.gz` | Source archive |
+| `envy-X.Y.Z.flatpak` | Flatpak bundle |
+| `envy-editor_X.Y.Z_amd64.deb` | Debian and Ubuntu package (Ubuntu 24.04, Debian 13 or newer) |
+| `envy-editor-X.Y.Z-1.x86_64.rpm` | Fedora package |
+| `envy-editor-X.Y.Z-x86_64.tar.gz` | Prebuilt binary, used by the `envy-editor-bin` AUR package |
+| `SHA256SUMS` | Checksums of all of the above |
+
+The binary is built on Ubuntu 24.04, the oldest supported base, so it also runs on newer distributions. The Linux packages job of CI installs the .deb, the .rpm and both AUR packages in clean containers on every pull request; run the same check locally with `scripts/install-nfpm.sh ~/.local/bin` (once, to get the same checksum-verified nfpm as CI; make sure `~/.local/bin` is in your `PATH`), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` and `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
+
+The AUR packages `envy-editor` (built from source) and `envy-editor-bin` are pushed with the SSH key in the `AUR_SSH_PRIVATE_KEY` repository secret; without it the workflow skips that step. Running the workflow by hand with the tag of an existing release adds the assets it is missing and rebuilds `SHA256SUMS` from every published asset, without replacing any other asset; it updates the AUR only if you tick *Also update the AUR packages*, and never overwrites a newer version or a `pkgrel` bumped by hand.
+
+`scripts/build-release.sh <commit>` still builds the source archive and the Flatpak bundle locally from a clean clone, to check a release before tagging it.
 
 ## Development guidelines
 

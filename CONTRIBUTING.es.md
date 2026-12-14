@@ -32,7 +32,7 @@ Si Envy perdió o corrompió datos, indícalo en el título. Esos bugs tienen la
 2. Haz un fork del repositorio y crea una rama desde `main` (por ejemplo `feat/paste-preview` o `fix/crlf-insert`).
 3. Mantén cada pull request centrado en un solo cambio y referencia el issue que resuelve.
 4. Asegúrate de que pasan todas las comprobaciones de abajo antes de pedir revisión y rellena la plantilla del pull request.
-5. Todo cambio llega a `main` mediante un pull request. Los dos checks del CI, `Formatting, Clippy and tests` y `Supply-chain checks`, y la revisión automática de CodeRabbit tienen que pasar para poder fusionarlo.
+5. Todo cambio llega a `main` mediante un pull request. Los tres checks del CI, `Formatting, Clippy and tests`, `Supply-chain checks` y `Linux packages`, y la revisión automática de CodeRabbit tienen que pasar para poder fusionarlo.
 
 ## Compilar y probar
 
@@ -95,7 +95,22 @@ Las cadenas fuente están en inglés. Los catálogos están en [`po/`](po/), y [
 
 ### Versiones
 
-`scripts/build-release.sh <commit>` construye una versión desde un clon limpio de ese commit en `~/.cache/envy-release/` y genera el archivo de código fuente, el bundle de Flatpak y `SHA256SUMS`. Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del metainfo y la primera entrada de `CHANGELOG.md` deben coincidir; lo comprueba `tests/app_metadata.rs`.
+Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del metainfo y la primera entrada de `CHANGELOG.md` deben coincidir; lo comprueba `tests/app_metadata.rs`. Después empuja una etiqueta `vX.Y.Z` sobre un commit de `main`. El [workflow Release](.github/workflows/release.yml) comprueba la etiqueta, construye todos los archivos, publica la release de GitHub con la sección del registro de cambios como notas y actualiza AUR:
+
+| Archivo | Contenido |
+| ------- | --------- |
+| `envy-X.Y.Z.tar.gz` | Código fuente |
+| `envy-X.Y.Z.flatpak` | Bundle de Flatpak |
+| `envy-editor_X.Y.Z_amd64.deb` | Paquete para Debian y Ubuntu (Ubuntu 24.04, Debian 13 o posteriores) |
+| `envy-editor-X.Y.Z-1.x86_64.rpm` | Paquete para Fedora |
+| `envy-editor-X.Y.Z-x86_64.tar.gz` | Binario compilado, que usa el paquete `envy-editor-bin` de AUR |
+| `SHA256SUMS` | Sumas de comprobación de todo lo anterior |
+
+El binario se compila en Ubuntu 24.04, la base más antigua con soporte, así que también funciona en distribuciones más nuevas. El job de paquetes de Linux del CI instala el .deb, el .rpm y los dos paquetes de AUR en contenedores limpios en cada pull request; repite la comprobación en local con `scripts/install-nfpm.sh ~/.local/bin` (una vez, para tener el mismo nfpm verificado que el CI; comprueba que `~/.local/bin` está en tu `PATH`), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` y `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
+
+Los paquetes de AUR `envy-editor` (compilado desde el código) y `envy-editor-bin` se suben con la clave SSH del secreto `AUR_SSH_PRIVATE_KEY` del repositorio; sin ella, el workflow se salta ese paso. Si ejecutas el workflow a mano con la etiqueta de una release existente, añade los archivos que le faltan y rehace `SHA256SUMS` a partir de todos los archivos publicados, sin reemplazar ningún otro; solo actualiza AUR si marcas *Also update the AUR packages*, y nunca sobrescribe una versión más nueva ni un `pkgrel` subido a mano.
+
+`scripts/build-release.sh <commit>` sigue construyendo en local el código fuente y el bundle de Flatpak desde un clon limpio, para revisar una versión antes de etiquetarla.
 
 ## Pautas de desarrollo
 
