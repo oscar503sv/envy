@@ -255,9 +255,10 @@ jobs:
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
           curl -sSfL -o "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" "${base}/envy-editor-${VERSION}-x86_64.tar.gz"
-          # A tag push uploaded these assets in this run, so they must be the bytes
-          # that were built and tested here.
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          # The first attempt of a tag push uploaded these assets, so they must be the
+          # bytes it built and tested. A re-run rebuilds with new timestamps and keeps
+          # the assets the first attempt published, so it cannot compare them.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
             for file in "envy-${VERSION}.tar.gz" "envy-editor-${VERSION}-x86_64.tar.gz"; do
               if ! cmp -s "built/${file}" "/tmp/${file}"; then
                 echo "::error::The published ${file} is not the one this run built"
