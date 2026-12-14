@@ -9,7 +9,7 @@ Los requisitos de producto ([`docs/PRD.md`](docs/PRD.md)), el diseño técnico (
 ## Reglas básicas
 
 - **Nunca compartas secretos reales.** No pegues contenido real de archivos `.env`, tokens, contraseñas ni claves privadas en issues, pull requests, logs, capturas de pantalla ni fixtures de prueba. Usa valores claramente falsos, como `EXAMPLE_TOKEN_123`.
-- Sé respetuoso. Envy sigue el [Código de Conducta de GNOME](https://conduct.gnome.org/).
+- Sé respetuoso. Quienes participan en Envy siguen el [código de conducta](CODE_OF_CONDUCT.es.md).
 - Ten en cuenta el alcance. Envy es un editor local de archivos dotenv. Funciones como la sincronización en la nube, los proveedores de secretos remotos, la ejecución de comandos o la expansión de variables quedan fuera de los objetivos de forma explícita (ver PRD §2.2).
 
 ## Reportar bugs
@@ -24,14 +24,15 @@ Si Envy perdió o corrompió datos, indícalo en el título. Esos bugs tienen la
 
 ## Reportar problemas de seguridad
 
-**No** abras un issue público para vulnerabilidades, por ejemplo fugas de secretos en logs, manejo inseguro de archivos o ataques con enlaces simbólicos. Repórtalas en privado mediante los [avisos de seguridad de GitHub](https://github.com/oscar503sv/envy/security/advisories/new).
+**No** abras un issue público para vulnerabilidades, por ejemplo fugas de secretos en logs, manejo inseguro de archivos o ataques con enlaces simbólicos. Repórtalas en privado como explica la [política de seguridad](SECURITY.es.md).
 
 ## Proponer cambios
 
 1. Para cualquier cosa que vaya más allá de un arreglo pequeño, abre primero un issue para acordar el enfoque antes de escribir código.
 2. Haz un fork del repositorio y crea una rama desde `main` (por ejemplo `feat/paste-preview` o `fix/crlf-insert`).
 3. Mantén cada pull request centrado en un solo cambio y referencia el issue que resuelve.
-4. Asegúrate de que pasan todas las comprobaciones de abajo antes de pedir revisión.
+4. Asegúrate de que pasan todas las comprobaciones de abajo antes de pedir revisión y rellena la plantilla del pull request.
+5. Todo cambio llega a `main` mediante un pull request. Los dos checks del CI, `Formatting, Clippy and tests` y `Supply-chain checks`, tienen que pasar para poder fusionarlo.
 
 ## Compilar y probar
 

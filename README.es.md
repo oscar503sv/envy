@@ -85,7 +85,9 @@ Envy solo se registra para los archivos `.env`, `.env.*` y `*.env`. Tu editor de
 
 ## Contribuir
 
-Los informes de errores, las traducciones y los parches son bienvenidos. Empieza por [CONTRIBUTING.es.md](CONTRIBUTING.es.md), que también explica cómo compilar, probar y empaquetar Envy. Las traducciones están en [`po/`](po/README.md). **Nunca incluyas secretos reales** en issues, pull requests, capturas ni fixtures de prueba.
+Los informes de errores, las traducciones y los parches son bienvenidos. Empieza por [CONTRIBUTING.es.md](CONTRIBUTING.es.md), que también explica cómo compilar, probar y empaquetar Envy. Las traducciones están en [`po/`](po/README.md). **Nunca incluyas secretos reales** en issues, pull requests, capturas ni fixtures de prueba. Quienes participan siguen el [código de conducta](CODE_OF_CONDUCT.es.md).
+
+¿Encontraste una vulnerabilidad? Repórtala en privado como explica la [política de seguridad](SECURITY.es.md), no en un issue.
 
 Los cambios entre versiones están en el [registro de cambios](CHANGELOG.md).
 

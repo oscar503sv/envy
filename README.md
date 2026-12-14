@@ -85,7 +85,9 @@ Envy registers itself for `.env`, `.env.*` and `*.env` files only. Your text edi
 
 ## Contributing
 
-Bug reports, translations and patches are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), which also explains how to build, test and package Envy. Translations live in [`po/`](po/README.md). **Never include real secrets** in issues, pull requests, screenshots or test fixtures.
+Bug reports, translations and patches are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), which also explains how to build, test and package Envy. Translations live in [`po/`](po/README.md). **Never include real secrets** in issues, pull requests, screenshots or test fixtures. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Found a vulnerability? Please report it privately as described in the [security policy](SECURITY.md) instead of opening an issue.
 
 Changes between versions are listed in the [changelog](CHANGELOG.md).
 
