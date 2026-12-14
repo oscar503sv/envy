@@ -135,7 +135,10 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Install Flatpak, flatpak-builder and elfutils
-        run: dnf install -y flatpak flatpak-builder elfutils git
+        # The versions are logged so a bundle can be traced to the tools that built it.
+        run: |
+          dnf install -y flatpak flatpak-builder elfutils git
+          rpm -q flatpak flatpak-builder elfutils appstream
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
