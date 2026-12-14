@@ -26,7 +26,10 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
   exit 1
 fi
 
-target_dir="${CARGO_TARGET_DIR:-${repo_root}/target}"
+target_dir="${CARGO_TARGET_DIR:-target}"
+# Cargo resolves a relative CARGO_TARGET_DIR from the directory it builds in.
+[[ "$target_dir" == /* ]] || target_dir="${repo_root}/${target_dir}"
+export CARGO_TARGET_DIR="$target_dir"
 (cd -- "$repo_root" && cargo build --release --locked)
 binary="${target_dir}/release/envy"
 

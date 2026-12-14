@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
+      commit: ${{ steps.check.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,9 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          # Later jobs check out this commit, not the tag name, so moving the tag
+          # during the run cannot change what gets built.
+          echo "commit=$(git rev-parse "refs/tags/${TAG}^{commit}")" >> "$GITHUB_OUTPUT"
 
   linux:
     name: Linux packages
@@ -67,7 +71,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
           path: src
       - name: Install GLib, GTK and libadwaita development files
         run: |
@@ -108,7 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
       - name: Build the bundle
         run: |
           flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -139,7 +143,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -165,57 +169,88 @@ jobs:
               --notes-file ../notes.md "${prerelease[@]}" -- *
             exit 0
           fi
-          existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          gh release download "$TAG" --pattern SHA256SUMS --dir ../published
-          added=()
+          gh release view "$TAG" --json assets --jq '.assets[].name' > ../existing
           for file in *; do
-            if ! grep -qxF -- "$file" <<< "$existing"; then
-              added+=("$file")
+            if ! grep -qxF -- "$file" ../existing; then
+              gh release upload "$TAG" -- "$file"
+              echo "$file" >> ../existing
             fi
           done
-          if [[ ${#added[@]} -eq 0 ]]; then
-            echo "The release already has every asset."
-            exit 0
+          # Rebuild the checksum list from what is published, so a run that stopped
+          # between an upload and the SHA256SUMS update is repaired on the next one.
+          mkdir -p ../published
+          if grep -qxF SHA256SUMS ../existing; then
+            gh release download "$TAG" --pattern SHA256SUMS --dir ../published
+          else
+            : > ../published/SHA256SUMS
           fi
-          sha256sum -- "${added[@]}" >> ../published/SHA256SUMS
-          gh release upload "$TAG" -- "${added[@]}"
-          gh release upload "$TAG" --clobber ../published/SHA256SUMS
+          cp ../published/SHA256SUMS ../SHA256SUMS.before
+          while read -r asset; do
+            [[ "$asset" == SHA256SUMS ]] && continue
+            if ! awk -v f="$asset" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }' ../published/SHA256SUMS; then
+              gh release download "$TAG" --pattern "$asset" --dir ../published
+              (cd ../published && sha256sum -- "$asset" >> SHA256SUMS)
+            fi
+          done < ../existing
+          if cmp -s ../published/SHA256SUMS ../SHA256SUMS.before; then
+            echo "SHA256SUMS already lists every asset."
+          else
+            gh release upload "$TAG" --clobber ../published/SHA256SUMS
+          fi
 
   aur:
     name: Update the AUR packages
     needs: [prepare, publish]
     if: ${{ !contains(needs.prepare.outputs.version, '-') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     container:
       image: archlinux:latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
+      - id: key
+        name: Check for the AUR key
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so the AUR was not updated."
+          fi
       - name: Install the tools
-        run: pacman -Syu --noconfirm --needed --disable-download-timeout base-devel git openssh
+        if: ${{ steps.key.outputs.present == 'true' }}
+        run: pacman -Syu --noconfirm --needed --disable-download-timeout base-devel cargo gettext git gtk4 libadwaita openssh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.key.outputs.present == 'true' }}
         with:
           persist-credentials: false
-      - name: Render the PKGBUILDs from the published assets
+      # Build and install both packages from the published assets, so the AUR only
+      # points at bytes that were just shown to work.
+      - name: Build and test the PKGBUILDs against the published assets
+        if: ${{ steps.key.outputs.present == 'true' }}
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
           curl -sSfL -o "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" "${base}/envy-editor-${VERSION}-x86_64.tar.gz"
           scripts/render-aur.sh "$VERSION" "/tmp/envy-${VERSION}.tar.gz" \
             "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur
+          cp "/tmp/envy-${VERSION}.tar.gz" /tmp/aur/envy-editor/
+          cp "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur/envy-editor-bin/
           useradd -m builder
           chown -R builder: /tmp/aur
-          for pkg in envy-editor envy-editor-bin; do
-            su builder -c "cd /tmp/aur/${pkg} && makepkg --verifysource && makepkg --printsrcinfo > .SRCINFO"
+          for pkg in envy-editor-bin envy-editor; do
+            su builder -c "cd /tmp/aur/${pkg} && makepkg --noconfirm --cleanbuild && makepkg --printsrcinfo > .SRCINFO"
+            pacman -U --noconfirm "/tmp/aur/${pkg}/${pkg}-${VERSION}-"*.pkg.tar.zst
+            envy --version
+            pacman -R --noconfirm "$pkg"
           done
       - name: Push to the AUR
+        if: ${{ steps.key.outputs.present == 'true' }}
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
-          if [[ -z "$AUR_SSH_PRIVATE_KEY" ]]; then
-            echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so the AUR was not updated."
-            exit 0
-          fi
           install -d -m700 ~/.ssh
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
           chmod 600 ~/.ssh/aur
@@ -223,16 +258,23 @@ jobs:
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           for pkg in envy-editor envy-editor-bin; do
-            git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "/tmp/repo-${pkg}"
-            cp "/tmp/aur/${pkg}/PKGBUILD" "/tmp/aur/${pkg}/.SRCINFO" "/tmp/repo-${pkg}/"
-            cd "/tmp/repo-${pkg}"
-            git add PKGBUILD .SRCINFO
-            if git diff --cached --quiet; then
+            repo="/tmp/repo-${pkg}"
+            git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "$repo"
+            # A backfill of an older tag must not downgrade what the AUR offers.
+            if [[ -f "${repo}/.SRCINFO" ]]; then
+              current="$(sed -n 's/^[[:space:]]*pkgver = //p' "${repo}/.SRCINFO" | head -n 1)"
+              if [[ -n "$current" && "$(vercmp "$VERSION" "$current")" -lt 0 ]]; then
+                echo "${pkg} already offers ${current}, newer than ${VERSION}; skipping."
+                continue
+              fi
+            fi
+            cp "/tmp/aur/${pkg}/PKGBUILD" "/tmp/aur/${pkg}/.SRCINFO" "${repo}/"
+            git -C "$repo" add PKGBUILD .SRCINFO
+            if git -C "$repo" diff --cached --quiet; then
               echo "${pkg} is already up to date."
             else
-              git -c user.name="Oscar Aragon" -c user.email="hello@ozkkar.dev" \
+              git -C "$repo" -c user.name="Oscar Aragon" -c user.email="hello@ozkkar.dev" \
                 commit -m "Update to ${VERSION}"
-              git push origin HEAD:master
+              git -C "$repo" push origin HEAD:master
             fi
-            cd - >/dev/null
           done
