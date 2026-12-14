@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a vX.Y.Z tag publishes a release. Running the workflow by hand with the tag
-# of an existing release adds the assets it is missing and the matching SHA256SUMS
-# lines, and never replaces another asset. It only updates the AUR when asked to.
+# of an existing release adds the assets it is missing and rebuilds SHA256SUMS from
+# every published asset; it never replaces another asset. It only updates the AUR when asked to.
 on:
   push:
     tags: ["v*"]
@@ -42,6 +42,12 @@ jobs:
       - id: check
         name: Check that the tag matches Cargo.toml and is on main
         run: |
+          # The packaging scripts come from the workflow commit, so a manual run
+          # must use the reviewed ones on main.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run the workflow from main"
+            exit 1
+          fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::${TAG} is not a vX.Y.Z tag"
             exit 1
@@ -203,41 +209,21 @@ jobs:
             exit 0
           fi
           gh release view "$TAG" --json assets --jq '.assets[].name' > ../existing
-          : > ../uploaded
           for file in *; do
             if ! grep -qxF -- "$file" ../existing; then
               gh release upload "$TAG" -- "$file"
-              echo "$file" >> ../existing
-              echo "$file" >> ../uploaded
             fi
           done
-          # Rebuild the checksum list from what is published, so a run that stopped
-          # between an upload and the SHA256SUMS update is repaired on the next one.
-          mkdir -p ../published
-          if grep -qxF SHA256SUMS ../existing; then
-            gh release download "$TAG" --pattern SHA256SUMS --dir ../published
+          # Recompute SHA256SUMS from every published asset, so an interrupted run or
+          # an asset replaced by hand is always repaired on the next run.
+          mkdir -p ../published ../sums
+          gh release download "$TAG" --dir ../published --pattern '*'
+          (cd ../published && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort |
+            xargs -d '\n' sha256sum -- > ../sums/SHA256SUMS)
+          if [[ -f ../published/SHA256SUMS ]] && cmp -s ../published/SHA256SUMS ../sums/SHA256SUMS; then
+            echo "SHA256SUMS already matches every asset."
           else
-            : > ../published/SHA256SUMS
-          fi
-          cp ../published/SHA256SUMS ../SHA256SUMS.before
-          # A file uploaded now may replace one that was removed by hand, so its old
-          # line, if any, is dropped and recomputed from the bytes just uploaded.
-          while read -r file; do
-            awk -v f="$file" '!($2 == f || $2 == "*" f)' ../published/SHA256SUMS > ../sums.tmp
-            mv ../sums.tmp ../published/SHA256SUMS
-            sha256sum -- "$file" >> ../published/SHA256SUMS
-          done < ../uploaded
-          while read -r asset; do
-            [[ "$asset" == SHA256SUMS ]] && continue
-            if ! awk -v f="$asset" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }' ../published/SHA256SUMS; then
-              gh release download "$TAG" --pattern "$asset" --dir ../published
-              (cd ../published && sha256sum -- "$asset" >> SHA256SUMS)
-            fi
-          done < ../existing
-          if cmp -s ../published/SHA256SUMS ../SHA256SUMS.before; then
-            echo "SHA256SUMS already lists every asset."
-          else
-            gh release upload "$TAG" --clobber ../published/SHA256SUMS
+            gh release upload "$TAG" --clobber ../sums/SHA256SUMS
           fi
 
   # Building and testing runs without the AUR key; only the last job, which runs
@@ -268,6 +254,7 @@ jobs:
           scripts/render-aur.sh "$VERSION" "/tmp/envy-${VERSION}.tar.gz" \
             "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur
           useradd -m builder
+          chown -R builder: /tmp/aur
           for pkg in envy-editor envy-editor-bin; do
             install -Dm644 "/tmp/aur/${pkg}/PKGBUILD" "aur-metadata/${pkg}/PKGBUILD"
             (cd "/tmp/aur/${pkg}" && su builder -c "makepkg --printsrcinfo") > "aur-metadata/${pkg}/.SRCINFO"
