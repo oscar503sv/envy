@@ -106,7 +106,7 @@ Before tagging, the version in `Cargo.toml`, the first `<release>` of the metain
 | `envy-editor-X.Y.Z-x86_64.tar.gz` | Prebuilt binary, used by the `envy-editor-bin` AUR package |
 | `SHA256SUMS` | Checksums of all of the above |
 
-The binary is built on Ubuntu 24.04, the oldest supported base, so it also runs on newer distributions. The Linux packages job of CI installs the .deb, the .rpm and both AUR packages in clean containers on every pull request; run the same check locally with `scripts/install-nfpm.sh ~/.local/bin` (once, to get the same checksum-verified nfpm as CI), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` and `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
+The binary is built on Ubuntu 24.04, the oldest supported base, so it also runs on newer distributions. The Linux packages job of CI installs the .deb, the .rpm and both AUR packages in clean containers on every pull request; run the same check locally with `scripts/install-nfpm.sh ~/.local/bin` (once, to get the same checksum-verified nfpm as CI; make sure `~/.local/bin` is in your `PATH`), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` and `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
 
 The AUR packages `envy-editor` (built from source) and `envy-editor-bin` are pushed with the SSH key in the `AUR_SSH_PRIVATE_KEY` repository secret; without it the workflow skips that step. Running the workflow by hand with an existing tag adds the assets that release is missing without replacing any.
 

@@ -28,6 +28,7 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
       commit: ${{ steps.check.outputs.commit }}
+      aur: ${{ steps.aur.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +54,16 @@ jobs:
           # Later jobs check out this commit, not the tag name, so moving the tag
           # during the run cannot change what gets built.
           echo "commit=$(git rev-parse "refs/tags/${TAG}^{commit}")" >> "$GITHUB_OUTPUT"
+      - id: aur
+        name: Check for the AUR key
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so the AUR will not be updated."
+          fi
 
   linux:
     name: Linux packages
@@ -198,10 +209,12 @@ jobs:
             gh release upload "$TAG" --clobber ../published/SHA256SUMS
           fi
 
-  aur:
-    name: Update the AUR packages
+  # Building and testing runs without the AUR key; only the last job, which runs
+  # no downloaded code, can write to the AUR.
+  aur-build:
+    name: Build the AUR packages
     needs: [prepare, publish]
-    if: ${{ !contains(needs.prepare.outputs.version, '-') }}
+    if: ${{ needs.prepare.outputs.aur == 'true' && !contains(needs.prepare.outputs.version, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -209,27 +222,14 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - id: key
-        name: Check for the AUR key
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: |
-          if [[ -n "$AUR_SSH_PRIVATE_KEY" ]]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so the AUR was not updated."
-          fi
       - name: Install the tools
-        if: ${{ steps.key.outputs.present == 'true' }}
-        run: pacman -Syu --noconfirm --needed --disable-download-timeout base-devel cargo gettext git gtk4 libadwaita openssh
+        run: pacman -Syu --noconfirm --needed --disable-download-timeout base-devel cargo gettext git gtk4 libadwaita
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ steps.key.outputs.present == 'true' }}
         with:
           persist-credentials: false
-      # Build and install both packages from the published assets, so the AUR only
-      # points at bytes that were just shown to work.
+      # The PKGBUILDs point at the published assets, so those exact bytes are built,
+      # installed and started before the AUR can reference them.
       - name: Build and test the PKGBUILDs against the published assets
-        if: ${{ steps.key.outputs.present == 'true' }}
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
@@ -246,8 +246,31 @@ jobs:
             envy --version
             pacman -R --noconfirm "$pkg"
           done
+          mkdir -p aur-metadata
+          for pkg in envy-editor envy-editor-bin; do
+            install -Dm644 "/tmp/aur/${pkg}/PKGBUILD" "aur-metadata/${pkg}/PKGBUILD"
+            install -Dm644 "/tmp/aur/${pkg}/.SRCINFO" "aur-metadata/${pkg}/.SRCINFO"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur-metadata
+          path: aur-metadata/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  aur-push:
+    name: Update the AUR packages
+    needs: [prepare, aur-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aur-metadata
+          path: aur-metadata
       - name: Push to the AUR
-        if: ${{ steps.key.outputs.present == 'true' }}
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
@@ -258,17 +281,19 @@ jobs:
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           for pkg in envy-editor envy-editor-bin; do
-            repo="/tmp/repo-${pkg}"
+            repo="${RUNNER_TEMP}/repo-${pkg}"
             git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "$repo"
             # A backfill of an older tag must not downgrade what the AUR offers.
+            # Only plain X.Y.Z versions reach the AUR, so sort -V orders them like vercmp.
             if [[ -f "${repo}/.SRCINFO" ]]; then
               current="$(sed -n 's/^[[:space:]]*pkgver = //p' "${repo}/.SRCINFO" | head -n 1)"
-              if [[ -n "$current" && "$(vercmp "$VERSION" "$current")" -lt 0 ]]; then
+              newest="$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)"
+              if [[ -n "$current" && "$newest" != "$VERSION" ]]; then
                 echo "${pkg} already offers ${current}, newer than ${VERSION}; skipping."
                 continue
               fi
             fi
-            cp "/tmp/aur/${pkg}/PKGBUILD" "/tmp/aur/${pkg}/.SRCINFO" "${repo}/"
+            cp "aur-metadata/${pkg}/PKGBUILD" "aur-metadata/${pkg}/.SRCINFO" "${repo}/"
             git -C "$repo" add PKGBUILD .SRCINFO
             if git -C "$repo" diff --cached --quiet; then
               echo "${pkg} is already up to date."

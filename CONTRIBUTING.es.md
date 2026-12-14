@@ -106,7 +106,7 @@ Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del meta
 | `envy-editor-X.Y.Z-x86_64.tar.gz` | Binario compilado, que usa el paquete `envy-editor-bin` de AUR |
 | `SHA256SUMS` | Sumas de comprobación de todo lo anterior |
 
-El binario se compila en Ubuntu 24.04, la base más antigua con soporte, así que también funciona en distribuciones más nuevas. El job de paquetes de Linux del CI instala el .deb, el .rpm y los dos paquetes de AUR en contenedores limpios en cada pull request; repite la comprobación en local con `scripts/install-nfpm.sh ~/.local/bin` (una vez, para tener el mismo nfpm verificado que el CI), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` y `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
+El binario se compila en Ubuntu 24.04, la base más antigua con soporte, así que también funciona en distribuciones más nuevas. El job de paquetes de Linux del CI instala el .deb, el .rpm y los dos paquetes de AUR en contenedores limpios en cada pull request; repite la comprobación en local con `scripts/install-nfpm.sh ~/.local/bin` (una vez, para tener el mismo nfpm verificado que el CI; comprueba que `~/.local/bin` está en tu `PATH`), `scripts/build-packages.sh dist`, `git archive --format=tar.gz --prefix=envy-X.Y.Z/ -o dist/envy-X.Y.Z.tar.gz HEAD` y `CONTAINER_ENGINE=podman scripts/test-packages.sh dist`.
 
 Los paquetes de AUR `envy-editor` (compilado desde el código) y `envy-editor-bin` se suben con la clave SSH del secreto `AUR_SSH_PRIVATE_KEY` del repositorio; sin ella, el workflow se salta ese paso. Si ejecutas el workflow a mano con una etiqueta existente, añade los archivos que le faltan a esa release sin reemplazar ninguno.
 
