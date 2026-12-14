@@ -38,7 +38,25 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak install --user ./envy-0.1.0.flatpak
 ```
 
-Para comprobar la descarga, pon `SHA256SUMS` junto al archivo y ejecuta `sha256sum -c SHA256SUMS --ignore-missing`. Un bundle no se actualiza solo; instala la siguiente versión de la misma forma. Está previsto publicarlo en Flathub.
+Un bundle no se actualiza solo; instala la siguiente versión de la misma forma. Está previsto publicarlo en Flathub.
+
+### Debian y Ubuntu
+
+Para Ubuntu 24.04, Debian 13 o posteriores, descarga `envy-editor_0.1.0_amd64.deb` desde la [última versión](https://github.com/oscar503sv/envy/releases/latest) e instálalo:
+
+```sh
+sudo apt install ./envy-editor_0.1.0_amd64.deb
+```
+
+### Fedora
+
+Descarga `envy-editor-0.1.0-1.x86_64.rpm` desde la [última versión](https://github.com/oscar503sv/envy/releases/latest) e instálalo:
+
+```sh
+sudo dnf install ./envy-editor-0.1.0-1.x86_64.rpm
+```
+
+Los paquetes nativos y el Flatpak usan el mismo ID de aplicación, así que instala solo uno. Para comprobar cualquier descarga, pon `SHA256SUMS` junto al archivo y ejecuta `sha256sum -c SHA256SUMS --ignore-missing`.
 
 ### Desde el código fuente
 
