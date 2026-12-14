@@ -95,7 +95,7 @@ Las cadenas fuente están en inglés. Los catálogos están en [`po/`](po/), y [
 
 ### Versiones
 
-Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del metainfo y la primera entrada de `CHANGELOG.md` deben coincidir; lo comprueba `tests/app_metadata.rs`. Actualiza también los nombres de archivo de los comandos de instalación de `README.md` y `README.es.md`. Después empuja una etiqueta `vX.Y.Z` sobre un commit de `main`. El [workflow Release](.github/workflows/release.yml) comprueba la etiqueta, construye todos los archivos, publica la release de GitHub con la sección del registro de cambios como notas y actualiza AUR:
+Antes de etiquetar, la versión de `Cargo.toml`, la primera `<release>` del metainfo y la primera entrada de `CHANGELOG.md` deben coincidir; lo comprueba `tests/app_metadata.rs`. Actualiza también la versión en todos los nombres de archivo de las instrucciones de instalación de `README.md` y `README.es.md`, tanto en el texto como en los comandos. Después empuja una etiqueta `vX.Y.Z` sobre un commit de `main`. El [workflow Release](.github/workflows/release.yml) comprueba la etiqueta, construye todos los archivos, publica la release de GitHub con la sección del registro de cambios como notas y actualiza AUR:
 
 | Archivo | Contenido |
 | ------- | --------- |

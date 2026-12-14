@@ -95,7 +95,7 @@ Source strings are in English. The catalogs are in [`po/`](po/), and [`po/README
 
 ### Releases
 
-Before tagging, the version in `Cargo.toml`, the first `<release>` of the metainfo and the first entry of `CHANGELOG.md` must match; `tests/app_metadata.rs` checks it. Also update the file names in the install commands of `README.md` and `README.es.md`. Then push a `vX.Y.Z` tag on a commit of `main`. The [Release workflow](.github/workflows/release.yml) checks the tag, builds every asset, publishes the GitHub release with the changelog section as its notes and updates the AUR:
+Before tagging, the version in `Cargo.toml`, the first `<release>` of the metainfo and the first entry of `CHANGELOG.md` must match; `tests/app_metadata.rs` checks it. Also update the version in every file name of the install instructions of `README.md` and `README.es.md`, both in the text and in the commands. Then push a `vX.Y.Z` tag on a commit of `main`. The [Release workflow](.github/workflows/release.yml) checks the tag, builds every asset, publishes the GitHub release with the changelog section as its notes and updates the AUR:
 
 | Asset | Contents |
 | ----- | -------- |
