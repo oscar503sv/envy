@@ -244,6 +244,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: built
       # The metadata for the AUR is rendered and uploaded before anything is built,
       # so code that runs during the build cannot change what gets pushed.
       - name: Render the PKGBUILDs from the published assets
@@ -251,6 +255,16 @@ jobs:
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
           curl -sSfL -o "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" "${base}/envy-editor-${VERSION}-x86_64.tar.gz"
+          # A tag push uploaded these assets in this run, so they must be the bytes
+          # that were built and tested here.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            for file in "envy-${VERSION}.tar.gz" "envy-editor-${VERSION}-x86_64.tar.gz"; do
+              if ! cmp -s "built/${file}" "/tmp/${file}"; then
+                echo "::error::The published ${file} is not the one this run built"
+                exit 1
+              fi
+            done
+          fi
           scripts/render-aur.sh "$VERSION" "/tmp/envy-${VERSION}.tar.gz" \
             "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur
           useradd -m builder
@@ -301,6 +315,21 @@ jobs:
           # Pinned from https://aur.archlinux.org (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          # The assets must still be the bytes the PKGBUILDs were rendered and tested with.
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          for pkg in envy-editor envy-editor-bin; do
+            url="$(sed -n 's/^[[:space:]]*source = \(.*::\)\{0,1\}//p' "aur-metadata/${pkg}/.SRCINFO" | head -n 1)"
+            expected="$(sed -n 's/^[[:space:]]*sha256sums = //p' "aur-metadata/${pkg}/.SRCINFO" | head -n 1)"
+            if [[ "$url" != "${base}/"* ]]; then
+              echo "::error::Unexpected source for ${pkg}"
+              exit 1
+            fi
+            actual="$(curl -sSfL "$url" | sha256sum | cut -d ' ' -f 1)"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::The published source of ${pkg} changed after it was tested"
+              exit 1
+            fi
+          done
           for pkg in envy-editor envy-editor-bin; do
             repo="${RUNNER_TEMP}/repo-${pkg}"
             git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "$repo"
