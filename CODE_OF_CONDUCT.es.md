@@ -63,7 +63,7 @@ Los administradores de la comunidad seguirán estas Guías de Impacto en la Comu
 
 ### 3. Expulsión temporal
 
-**Impacto en la Comunidad**: Una serie de incumplimientos de los estándares de la comunidad, incluyendo comportamiento inapropiado continuo.
+**Impacto en la Comunidad**: Un incumplimiento grave de los estándares de la comunidad, incluyendo comportamiento inapropiado continuo.
 
 **Consecuencia**: Una expulsión temporal de cualquier forma de interacción o comunicación pública con la comunidad durante un intervalo de tiempo especificado. No se permite interactuar de manera pública o privada con las personas involucradas, incluyendo interacciones no solicitadas con quienes se encuentran aplicando el Código de Conducta, durante este periodo. Incumplir estos términos puede conducir a una expulsión permanente.
 
