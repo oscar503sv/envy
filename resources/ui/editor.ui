@@ -7,9 +7,21 @@
     <child>
       <object class="GtkBox">
         <property name="spacing">6</property>
-        <property name="margin-start">12</property>
+        <property name="margin-start">16</property>
         <property name="margin-end">12</property>
-        <property name="margin-top">8</property>
+        <property name="margin-top">6</property>
+        <property name="margin-bottom">8</property>
+        <child>
+          <object class="GtkLabel" id="counter_label">
+            <property name="wrap">True</property>
+            <property name="wrap-mode">word-char</property>
+            <property name="xalign">0</property>
+            <property name="hexpand">True</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
         <child>
           <object class="GtkImage" id="status_icon">
             <property name="accessible-role">presentation</property>
@@ -17,9 +29,49 @@
         </child>
         <child>
           <object class="GtkLabel" id="status_label">
+            <property name="natural-wrap-mode">none</property>
             <property name="wrap">True</property>
             <property name="wrap-mode">word-char</property>
             <property name="xalign">0</property>
+            <style>
+              <class name="caption"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="orientation">vertical</property>
+            <property name="margin-start">6</property>
+            <property name="margin-top">8</property>
+            <property name="margin-bottom">8</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton">
+            <property name="icon-name">system-search-symbolic</property>
+            <property name="action-name">win.search</property>
+            <property name="tooltip-text" translatable="yes">Search Variables</property>
+            <style>
+              <class name="flat"/>
+              <class name="circular"/>
+            </style>
+            <accessibility>
+              <property name="label" translatable="yes">Search Variables</property>
+            </accessibility>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton">
+            <property name="icon-name">list-add-symbolic</property>
+            <property name="action-name">win.add-variable</property>
+            <property name="tooltip-text" translatable="yes">Add Variable…</property>
+            <style>
+              <class name="circular"/>
+              <class name="suggested-action"/>
+            </style>
+            <accessibility>
+              <property name="label" translatable="yes">Add Variable…</property>
+            </accessibility>
           </object>
         </child>
       </object>
@@ -98,24 +150,20 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel" id="counter_label">
-                    <property name="wrap">True</property>
-                    <property name="wrap-mode">word-char</property>
-                    <property name="xalign">0</property>
+                  <object class="GtkScrolledWindow" id="scrolled">
+                    <property name="overflow">hidden</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">12</property>
-                    <property name="margin-top">8</property>
-                    <property name="margin-bottom">8</property>
+                    <property name="margin-bottom">12</property>
                     <style>
-                      <class name="dim-label"/>
+                      <class name="card"/>
                     </style>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkScrolledWindow" id="scrolled">
                     <property name="vexpand">True</property>
                     <property name="child">
                       <object class="GtkListView" id="list_view">
+                        <style>
+                          <class name="envy-variables"/>
+                        </style>
                         <property name="show-separators">True</property>
                         <accessibility>
                           <property name="label" translatable="yes">Variables</property>

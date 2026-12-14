@@ -21,7 +21,7 @@ use crate::{
     domain::redact::Redacted,
     services::storage::{
         DiskVersion, DocumentStorage, FileIdentity, ParentDirectory, PostWriteFailure,
-        ReadSnapshot, ResourceRef, StorageCapabilities, StorageError, content_hash,
+        ReadSnapshot, ResourceRef, StorageCapabilities, StorageError, content_hash, hash_reader,
     },
 };
 
@@ -57,7 +57,9 @@ impl DocumentStorage for GioStorage {
     fn read(&self, resource: &ResourceRef) -> Result<ReadSnapshot, StorageError> {
         let (file, path) = resolve(resource)?;
         let info = query(&file, FILE_ATTRIBUTES)?;
-        read_snapshot(&file, &path, &info, None).map(|(snapshot, _)| snapshot)
+        let mut bytes = Vec::new();
+        let (version, _) = read_checked(&file, &path, &info, None, Some(&mut bytes))?;
+        Ok(ReadSnapshot::new(bytes, version))
     }
 
     /// Advisory only. The save repeats preflight, including the bounded read.
@@ -101,15 +103,12 @@ impl DocumentStorage for GioStorage {
             .ok_or(StorageError::PermissionsNotPreserved)?;
         let post_error = |reason| StorageError::PostWriteVerificationFailed { reason };
         let written_inode = prepared.replace(base, content)?;
-        let version = self
-            .read(resource)
-            .map_err(|error| {
-                post_error(match error {
-                    StorageError::TooLarge => PostWriteFailure::Content,
-                    _ => PostWriteFailure::Identity,
-                })
-            })?
-            .version;
+        let version = read_version(resource).map_err(|error| {
+            post_error(match error {
+                StorageError::TooLarge => PostWriteFailure::Content,
+                _ => PostWriteFailure::Identity,
+            })
+        })?;
         if version.hash.expose() != &content_hash(content) {
             return Err(post_error(PostWriteFailure::Content));
         }
@@ -183,9 +182,8 @@ fn preflight(
     let directory = pin_parent(parent, uid)?;
     let directory_metadata = directory.metadata().map_err(map_io)?;
 
-    let (snapshot, checked_base) =
-        read_snapshot(&file, &path, &info, Some(&directory)).map_err(missing_is_conflict)?;
-    let version = snapshot.version;
+    let (version, checked_base) =
+        read_checked(&file, &path, &info, Some(&directory), None).map_err(missing_is_conflict)?;
     let identity = version
         .identity
         .as_ref()
@@ -408,12 +406,19 @@ fn supplementary_group(gid: u32) -> bool {
         .is_some_and(|groups| groups.contains(&gid))
 }
 
-fn read_snapshot(
+fn read_version(resource: &ResourceRef) -> Result<DiskVersion, StorageError> {
+    let (file, path) = resolve(resource)?;
+    let info = query(&file, FILE_ATTRIBUTES)?;
+    read_checked(&file, &path, &info, None, None).map(|(version, _)| version)
+}
+
+fn read_checked(
     file: &gio::File,
     path: &Path,
     info: &FileInfo,
     prepared_parent: Option<&File>,
-) -> Result<(ReadSnapshot, Metadata), StorageError> {
+    output: Option<&mut Vec<u8>>,
+) -> Result<(DiskVersion, Metadata), StorageError> {
     let size = checked_size(info)?;
     let mut identity = file_identity(info, path, None, None);
     if info.has_attribute("access::can-read") && !info.boolean("access::can-read") {
@@ -452,12 +457,16 @@ fn read_snapshot(
     let parent = prepared_parent.or(opened_parent.as_ref());
     identity = file_identity(info, path, Some(&stream), parent);
 
-    let mut bytes = Vec::with_capacity(size as usize + 1);
-    (&mut stream)
-        .take(MAX_FILE_SIZE + 1)
-        .read_to_end(&mut bytes)
-        .map_err(map_io)?;
-    if bytes.len() as u64 > MAX_FILE_SIZE {
+    let mut bounded = (&mut stream).take(MAX_FILE_SIZE + 1);
+    let hash = if let Some(bytes) = output {
+        bytes.reserve_exact(size as usize + 1);
+        bounded.read_to_end(bytes).map_err(map_io)?;
+        content_hash(bytes)
+    } else {
+        hash_reader(&mut bounded).map_err(map_io)?
+    };
+    let bytes_read = MAX_FILE_SIZE + 1 - bounded.limit();
+    if bytes_read > MAX_FILE_SIZE {
         return Err(StorageError::TooLarge);
     }
 
@@ -467,7 +476,7 @@ fn read_snapshot(
     let current_identity = file_identity(&current, path, Some(&stream), parent);
     let after = stream.metadata().map_err(map_io)?;
     verify_descriptor(&after, &identity, size)?;
-    if bytes.len() as u64 != size
+    if bytes_read != size
         || before.modified().ok() != after.modified().ok()
         || (before.ctime(), before.ctime_nsec()) != (after.ctime(), after.ctime_nsec())
         || checked_size(&current).map_err(|_| StorageError::Conflict)? != size
@@ -478,13 +487,13 @@ fn read_snapshot(
     }
 
     let version = DiskVersion {
-        hash: Redacted::new(content_hash(&bytes)),
+        hash: Redacted::new(hash),
         etag: info.etag().map(|etag| Redacted::new(etag.into())),
         size,
         mtime: after.modified().ok(),
         identity: Some(identity),
     };
-    Ok((ReadSnapshot::new(bytes, version), after))
+    Ok((version, after))
 }
 
 fn resolve(resource: &ResourceRef) -> Result<(gio::File, PathBuf), StorageError> {

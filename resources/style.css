@@ -1,0 +1,18 @@
+/* Keep the value and its actions on one surface, including during selection. */
+.envy-variables,
+.envy-variables .envy-field {
+  background-color: transparent;
+}
+
+.envy-variables .envy-field > row {
+  border-radius: 8px;
+}
+
+.envy-variables .envy-field > row:focus-within {
+  background-color: alpha(@accent_bg_color, 0.08);
+}
+
+.envy-variables .envy-field .title {
+  opacity: 0.82;
+  font-weight: 600;
+}

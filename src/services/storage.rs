@@ -107,6 +107,21 @@ pub fn content_hash(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
+/// Verification only needs the digest, so keep the read buffer independent
+/// of the size of the file.
+pub(crate) fn hash_reader(mut reader: impl io::Read) -> io::Result<[u8; 32]> {
+    let mut digest = Sha256::new();
+    let mut buffer = [0_u8; 8192];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => return Ok(digest.finalize().into()),
+            Ok(count) => digest.update(buffer.get(..count).ok_or(io::ErrorKind::InvalidData)?),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 /// Observed baseline for strict comparison. The hash is for in-process
 /// comparison only. Never log, persist, or export it.
 #[derive(Clone, PartialEq, Eq)]

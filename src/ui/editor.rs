@@ -22,6 +22,10 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{CompositeTemplate, TemplateChild};
 
+#[path = "row_store.rs"]
+mod row_store;
+use row_store::RowStore;
+
 use super::assignment_row::{BoundValue, EditorRow, RowItem};
 use super::document_status::DocumentStatus;
 use super::key_search::{KeyQuery, match_summary};
@@ -245,10 +249,7 @@ mod imp {
         pub(super) close_search: TemplateChild<gtk::Button>,
         pub(super) is_focusing_search: Cell<bool>,
         pub(super) pre_search_focus: glib::WeakRef<gtk::Widget>,
-        pub(super) store: RefCell<Option<gio::ListStore>>,
-        pub(super) filter: RefCell<Option<gtk::CustomFilter>>,
-        pub(super) filter_model: RefCell<Option<gtk::FilterListModel>>,
-        pub(super) query: RefCell<Option<Rc<RefCell<KeyQuery>>>>,
+        pub(super) store: RefCell<Option<RowStore>>,
         pub(super) session: RefCell<Option<Rc<RefCell<DocumentSession>>>>,
         pub(super) is_read_only: Cell<bool>,
         pub(super) generation: Cell<u64>,
@@ -279,23 +280,8 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            let store = gio::ListStore::new::<RowItem>();
-            let query = Rc::new(RefCell::new(KeyQuery::default()));
-            *self.query.borrow_mut() = Some(Rc::clone(&query));
-
-            // Filtering only reads the rows already in memory: no query ever
-            // reaches storage, so there is nothing to debounce.
-            let filter = gtk::CustomFilter::new(move |object| {
-                let Some(item) = object.downcast_ref::<RowItem>() else {
-                    return false;
-                };
-                let mut is_match = false;
-                item.with_model(|model| is_match = query.borrow().matches(model));
-                is_match
-            });
-            let filter_model = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
-
-            let selection = gtk::SingleSelection::new(Some(filter_model.clone()));
+            let store: RowStore = glib::Object::new();
+            let selection = gtk::SingleSelection::new(Some(store.clone()));
             selection.set_autoselect(false);
             selection.set_can_unselect(true);
             self.list_view.set_model(Some(&selection));
@@ -335,12 +321,9 @@ mod imp {
             });
             self.list_view.set_factory(Some(&factory));
 
-            *self.store.borrow_mut() = Some(store);
-            *self.filter.borrow_mut() = Some(filter);
-            *self.filter_model.borrow_mut() = Some(filter_model.clone());
-
+            *self.store.borrow_mut() = Some(store.clone());
             let weak = self.obj().downgrade();
-            filter_model.connect_items_changed(move |_, _, _, _| {
+            store.connect_items_changed(move |_, _, _, _| {
                 if let Some(view) = weak.upgrade() {
                     view.update_search_counter();
                 }
@@ -467,7 +450,8 @@ impl EditorView {
             self.rebuild_rows(Some(document));
         }
 
-        let (label, icon) = match DocumentStatus::from_session(session) {
+        let status = DocumentStatus::from_session(session);
+        let (label, icon) = match status {
             DocumentStatus::Unchanged => (gettext("Unchanged"), "object-select-symbolic"),
             DocumentStatus::Modified => (gettext("Modified"), "document-edit-symbolic"),
             DocumentStatus::Conflict if is_protected => (
@@ -504,6 +488,13 @@ impl EditorView {
         };
         self.imp().status_label.set_text(&label);
         self.imp().status_icon.set_icon_name(Some(icon));
+        let tone = match status {
+            DocumentStatus::Unchanged => "success",
+            DocumentStatus::Modified => "accent",
+            DocumentStatus::Conflict | DocumentStatus::Unavailable => "warning",
+            DocumentStatus::ReadOnly => "dim-label",
+        };
+        self.imp().status_icon.set_css_classes(&[tone]);
         self.show_page(if is_protected { "protected" } else { "editor" });
     }
 
@@ -711,30 +702,10 @@ impl EditorView {
         let Some(store) = self.imp().store.borrow().clone() else {
             return;
         };
-        let Some(position) = (0..store.n_items()).find(|&position| {
-            store
-                .item(position)
-                .and_downcast::<RowItem>()
-                .and_then(|item| item.id())
-                == Some(edited_id)
-        }) else {
-            return;
-        };
-
         let had_focus = self.list_focus().is_some();
         let focused_id = self.focused_row().and_then(|row| row.id());
         let selected = self.selected_id();
-        // Only values change here, so the key's occurrence count and the summary stay valid.
-        let mut duplicate_count = 0;
-        if let Some(item) = store.item(position).and_downcast::<RowItem>() {
-            item.with_model(|model| duplicate_count = model.duplicate_count);
-        }
-        let updated = RowItem::from_model(&RowModel {
-            id: edited_id,
-            kind: row_kind(document, node),
-            duplicate_count,
-        });
-        store.splice(position, 1, &[updated]);
+        store.refresh_value(edited_id, row_kind(document, node));
         self.select_visible(selected);
 
         if had_focus {
@@ -770,16 +741,18 @@ impl EditorView {
         let models = document.map(rows).unwrap_or_default();
         // A draft typed over a value that has since changed (undo, paste,
         // removal) would overwrite that change when confirmed.
-        let values: HashMap<NodeId, &Redacted<String>> = models
-            .iter()
-            .filter_map(|model| match &model.kind {
-                RowKind::Assignment(assignment) => {
-                    assignment.value.as_ref().map(|value| (model.id, value))
-                }
-                _ => None,
-            })
-            .collect();
-        let has_stale_draft = {
+        let has_stale_draft = if self.imp().drafts.borrow().0.is_empty() {
+            false
+        } else {
+            let values: HashMap<NodeId, &Redacted<String>> = models
+                .iter()
+                .filter_map(|model| match &model.kind {
+                    RowKind::Assignment(assignment) => {
+                        assignment.value.as_ref().map(|value| (model.id, value))
+                    }
+                    _ => None,
+                })
+                .collect();
             let mut drafts = self.imp().drafts.borrow_mut();
             let before = drafts.0.len();
             drafts
@@ -787,7 +760,7 @@ impl EditorView {
                 .retain(|id, (bound, _)| values.get(id) == Some(&&bound.confirmed));
             drafts.0.len() != before
         };
-        self.apply_rows(&models);
+        self.apply_rows(models);
         if has_stale_draft {
             if let Some(window) = self.edit_window() {
                 window.refresh_draft_save_action();
@@ -848,7 +821,7 @@ impl EditorView {
     /// above it when possible, otherwise the one below.
     pub(super) fn adjacent_id(&self, id: NodeId) -> Option<NodeId> {
         let index = self.filtered_position(id)?;
-        let model = self.imp().filter_model.borrow();
+        let model = self.imp().store.borrow();
         let model = model.as_ref()?;
         index
             .checked_sub(1)
@@ -909,27 +882,13 @@ impl EditorView {
 
     #[cfg(test)]
     pub(super) fn test_first_row(&self) -> Option<EditorRow> {
-        let id = self
-            .imp()
-            .store
-            .borrow()
-            .as_ref()?
-            .item(0)
-            .and_downcast::<RowItem>()?
-            .id()?;
+        let id = self.imp().store.borrow().as_ref()?.source_id(0)?;
         self.realized_row(id)
     }
 
     #[cfg(test)]
     pub(super) fn test_row(&self, position: u32) -> Option<EditorRow> {
-        let id = self
-            .imp()
-            .store
-            .borrow()
-            .as_ref()?
-            .item(position)
-            .and_downcast::<RowItem>()?
-            .id()?;
+        let id = self.imp().store.borrow().as_ref()?.source_id(position)?;
         self.realized_row(id)
     }
 
@@ -1001,11 +960,8 @@ impl EditorView {
             self.discard_open_drafts();
         }
         let selected = self.selected_id();
-        if let Some(query) = self.imp().query.borrow().as_ref() {
-            *query.borrow_mut() = KeyQuery::new(text);
-        }
-        if let Some(filter) = self.imp().filter.borrow().as_ref() {
-            filter.changed(gtk::FilterChange::Different);
+        if let Some(store) = self.imp().store.borrow().as_ref() {
+            store.search(KeyQuery::new(text));
         }
         self.select_visible(selected);
         self.update_search_counter();
@@ -1014,10 +970,10 @@ impl EditorView {
     fn update_search_counter(&self) {
         let is_searching = self
             .imp()
-            .query
+            .store
             .borrow()
             .as_ref()
-            .is_some_and(|query| query.borrow().is_active());
+            .is_some_and(RowStore::is_searching);
         if !is_searching {
             self.imp().search_counter.set_visible(false);
             self.imp().search_counter.set_text("");
@@ -1026,7 +982,7 @@ impl EditorView {
 
         let matches = self
             .imp()
-            .filter_model
+            .store
             .borrow()
             .as_ref()
             .map_or(0, |model| model.n_items());
@@ -1064,7 +1020,7 @@ impl EditorView {
             .insert(id, is_hidden);
     }
 
-    fn apply_rows(&self, row_models: &[RowModel]) {
+    fn apply_rows(&self, row_models: Vec<RowModel>) {
         if !self.imp().expanded.borrow().is_empty()
             || !self.imp().value_visibility.borrow().is_empty()
         {
@@ -1083,11 +1039,10 @@ impl EditorView {
             &ngettext("Variable: {count}", "Variables: {count}", count)
                 .replace("{count}", &count.to_string()),
         );
-        self.update_duplicate_summary(duplicate_key_count(row_models));
+        self.update_duplicate_summary(duplicate_key_count(&row_models));
 
-        let items: Vec<RowItem> = row_models.iter().map(RowItem::from_model).collect();
         if let Some(store) = self.imp().store.borrow().as_ref() {
-            store.splice(0, store.n_items(), &items);
+            store.reset(row_models);
         }
     }
 
@@ -1109,21 +1064,14 @@ impl EditorView {
     }
 
     fn show_page(&self, name: &str) {
+        self.imp().counter_label.set_visible(name == "editor");
         self.imp().stack.set_visible_child_name(name);
     }
 
     /// Position of a node id inside the filtered model, which is what the list
     /// view and the selection index use.
     fn filtered_position(&self, id: NodeId) -> Option<u32> {
-        let filter_model = self.imp().filter_model.borrow();
-        let model = filter_model.as_ref()?;
-        (0..model.n_items()).find(|&position| {
-            model
-                .item(position)
-                .and_downcast::<RowItem>()
-                .and_then(|item| item.id())
-                == Some(id)
-        })
+        self.imp().store.borrow().as_ref()?.position(id)
     }
 
     /// Restores a selection by identity. A row the active query hides, or one
@@ -1156,7 +1104,7 @@ impl EditorView {
             return None;
         }
         self.imp()
-            .filter_model
+            .store
             .borrow()
             .as_ref()?
             .item(position)?
