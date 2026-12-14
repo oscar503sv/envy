@@ -1,4 +1,4 @@
-# Limitaciones conocidas de Envy 0.1.0
+# Limitaciones conocidas de Envy 0.1.1
 
 [English](LIMITATIONS.md) · **Español**
 

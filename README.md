@@ -31,29 +31,29 @@ All screenshots use a made-up project; none of the values are real.
 
 ### Flatpak bundle
 
-Download `envy-0.1.0.flatpak` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it. The bundle uses the GNOME runtime from Flathub:
+Download `envy-0.1.1.flatpak` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it. The bundle uses the GNOME runtime from Flathub:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./envy-0.1.0.flatpak
+flatpak install --user ./envy-0.1.1.flatpak
 ```
 
 A bundle does not update itself; install the next release the same way. A Flathub listing is planned.
 
 ### Debian and Ubuntu
 
-For Ubuntu 24.04, Debian 13 or newer, download `envy-editor_0.1.0_amd64.deb` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it:
+For Ubuntu 24.04, Debian 13 or newer, download `envy-editor_0.1.1_amd64.deb` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it:
 
 ```sh
-sudo apt install ./envy-editor_0.1.0_amd64.deb
+sudo apt install ./envy-editor_0.1.1_amd64.deb
 ```
 
 ### Fedora
 
-Download `envy-editor-0.1.0-1.x86_64.rpm` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it:
+Download `envy-editor-0.1.1-1.x86_64.rpm` from the [latest release](https://github.com/oscar503sv/envy/releases/latest) and install it:
 
 ```sh
-sudo dnf install ./envy-editor-0.1.0-1.x86_64.rpm
+sudo dnf install ./envy-editor-0.1.1-1.x86_64.rpm
 ```
 
 The native packages and the Flatpak use the same application ID, so install only one of them. To check any download, put `SHA256SUMS` next to it and run `sha256sum -c SHA256SUMS --ignore-missing`.
