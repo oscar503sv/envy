@@ -69,13 +69,10 @@ fn verify_created(
     uid: u32,
 ) -> Result<DiskVersion, StorageError> {
     let post_error = |reason| StorageError::PostWriteVerificationFailed { reason };
-    let version = GioStorage
-        .read(resource)
-        .map_err(|error| match error {
-            StorageError::TooLarge => post_error(PostWriteFailure::Content),
-            _ => IDENTITY_ERROR,
-        })?
-        .version;
+    let version = read_version(resource).map_err(|error| match error {
+        StorageError::TooLarge => post_error(PostWriteFailure::Content),
+        _ => IDENTITY_ERROR,
+    })?;
     let identity = version.identity.as_ref().ok_or(IDENTITY_ERROR)?;
     if identity.device_and_inode != Some(written_inode)
         || identity.nlink != Some(1)

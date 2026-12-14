@@ -65,6 +65,24 @@ struct Entry {
 
 impl Entry {
     fn replay(&self, document: &mut EnvDocument, is_redo: bool) -> Result<(), EditError> {
+        if let [change] = self.changes.as_slice() {
+            let snapshot = if is_redo {
+                &change.after
+            } else {
+                &change.before
+            };
+            let node = document
+                .node_mut(snapshot.id())
+                .ok_or(EditError::NodeNotFound)?;
+            let previous = std::mem::replace(node, snapshot.clone());
+            if let Err(error) = document.check_invariants() {
+                *document
+                    .node_mut(snapshot.id())
+                    .ok_or(EditError::NodeNotFound)? = previous;
+                return Err(EditError::Invariant(error));
+            }
+            return Ok(());
+        }
         let mut staged = document.clone();
         let positions = staged.node_positions();
         for change in &self.changes {
@@ -85,12 +103,85 @@ impl Entry {
     }
 }
 
+/// The immutable source supplies both unchanged ends of the saved byte stream.
+/// Only the span between the first and last changed nodes needs its own bytes.
+#[derive(Debug)]
+struct Checkpoint {
+    prefix_len: usize,
+    suffix_start: usize,
+    middle: Redacted<Vec<u8>>,
+}
+
+impl Checkpoint {
+    fn capture(document: &EnvDocument) -> Self {
+        let mut remaining = document.source();
+        let mut chunks = document.serialized_chunks();
+        while let Some(chunk) = chunks.clone().next() {
+            let Some(rest) = remaining.strip_prefix(chunk) else {
+                break;
+            };
+            remaining = rest;
+            chunks.next();
+        }
+        let prefix_len = document.source().len() - remaining.len();
+        while let Some(chunk) = chunks.clone().next_back() {
+            let Some(rest) = remaining.strip_suffix(chunk) else {
+                break;
+            };
+            remaining = rest;
+            chunks.next_back();
+        }
+        let mut middle = Vec::with_capacity(chunks.clone().map(<[u8]>::len).sum());
+        for chunk in chunks {
+            middle.extend_from_slice(chunk);
+        }
+        Self {
+            prefix_len,
+            suffix_start: prefix_len + remaining.len(),
+            middle: Redacted::new(middle),
+        }
+    }
+
+    fn matches(&self, document: &EnvDocument) -> bool {
+        let source = document.source();
+        let (Some(prefix), Some(suffix)) = (
+            source.get(..self.prefix_len),
+            source.get(self.suffix_start..),
+        ) else {
+            return false;
+        };
+        // Undo and reinsertion can produce identical bytes with different node boundaries.
+        let mut saved = [prefix, self.middle.expose().as_slice(), suffix]
+            .into_iter()
+            .filter(|part| !part.is_empty());
+        let mut remaining: &[u8] = &[];
+        for mut chunk in document.serialized_chunks() {
+            while !chunk.is_empty() {
+                if remaining.is_empty() {
+                    let Some(next) = saved.next() else {
+                        return false;
+                    };
+                    remaining = next;
+                }
+                let len = remaining.len().min(chunk.len());
+                let (head, tail) = chunk.split_at(len);
+                let Some(rest) = remaining.strip_prefix(head) else {
+                    return false;
+                };
+                remaining = rest;
+                chunk = tail;
+            }
+        }
+        remaining.is_empty() && saved.next().is_none()
+    }
+}
+
 /// Owns one document and exposes it through a shared reference so that every
 /// mutation passes through its history and replay cannot target another document.
 #[derive(Debug)]
 pub struct EditHistory {
     document: EnvDocument,
-    saved: Redacted<Vec<u8>>,
+    saved: Checkpoint,
     undo: VecDeque<Entry>,
     redo: VecDeque<Entry>,
 }
@@ -100,7 +191,7 @@ impl EditHistory {
     pub fn new(document: EnvDocument) -> Result<Self, InvariantViolation> {
         document.check_invariants()?;
         Ok(Self {
-            saved: Redacted::new(document.serialize()),
+            saved: Checkpoint::capture(&document),
             document,
             undo: VecDeque::new(),
             redo: VecDeque::new(),
@@ -112,12 +203,12 @@ impl EditHistory {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.document.serialize().as_slice() != self.saved.expose()
+        !self.saved.matches(&self.document)
     }
 
     /// Records the current bytes after the caller confirms a successful save.
     pub fn mark_saved(&mut self) {
-        self.saved = Redacted::new(self.document.serialize());
+        self.saved = Checkpoint::capture(&self.document);
     }
 
     pub fn can_undo(&self) -> bool {
@@ -129,7 +220,26 @@ impl EditHistory {
     }
 
     pub fn apply(&mut self, request: EditRequest<'_>) -> Result<Option<EditCommand>, EditError> {
-        self.apply_requests([request], false)
+        // set_value validates and rolls back on failure, and never touches a neighbor.
+        let EditRequest::SetValue { node_id, .. } = &request else {
+            return self.apply_requests([request], false);
+        };
+        let node_id = *node_id;
+        let before = self
+            .document
+            .node(node_id)
+            .ok_or(EditError::NodeNotFound)?
+            .clone();
+        let Some(command) = request.apply(&mut self.document)? else {
+            return Ok(None);
+        };
+        let after = self
+            .document
+            .node(node_id)
+            .ok_or(EditError::NodeNotFound)?
+            .clone();
+        self.record(vec![NodeChange { before, after }]);
+        Ok(Some(command))
     }
 
     /// Applies requests in order on a staged document, committing one history
@@ -205,16 +315,20 @@ impl EditHistory {
             })
             .collect::<Result<_, EditError>>()?;
         self.document = staged;
-        if self.undo.len() == MAX_UNDO_STEPS {
-            self.undo.pop_front();
-        }
-        self.undo.push_back(Entry { changes });
-        self.redo.clear();
+        self.record(changes);
         Ok(if is_batch {
             Some(EditCommand::Batch(commands))
         } else {
             commands.pop()
         })
+    }
+
+    fn record(&mut self, changes: Vec<NodeChange>) {
+        if self.undo.len() == MAX_UNDO_STEPS {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(Entry { changes });
+        self.redo.clear();
     }
 
     /// Returns whether a history entry was undone.
@@ -423,6 +537,96 @@ mod tests {
         assert!(history.can_redo());
         assert!(history.redo().unwrap());
         assert!(!history.is_dirty());
+    }
+
+    #[test]
+    fn saving_a_middle_edit_only_keeps_the_changed_line() {
+        let mut history = history(b"\xef\xbb\xbfA=1\r\nB=2\r\nC=3");
+        let Some(node) = history.document().nodes().get(1) else {
+            panic!("missing assignment");
+        };
+        let node_id = node.id();
+        history
+            .apply(EditRequest::SetValue {
+                node_id,
+                value: Redacted::new(SENTINEL),
+                policy: POLICY,
+            })
+            .unwrap();
+        history.mark_saved();
+        assert!(history.saved.middle.expose() == format!("B={SENTINEL}\r\n").as_bytes());
+        assert!(!history.is_dirty());
+        assert!(history.undo().unwrap() && history.is_dirty());
+        assert!(history.redo().unwrap() && !history.is_dirty());
+        history
+            .apply(EditRequest::RemoveAssignment { node_id })
+            .unwrap();
+        history.mark_saved();
+        assert!(history.saved.middle.expose().is_empty());
+        assert!(!history.is_dirty());
+        assert!(history.undo().unwrap() && history.is_dirty());
+        assert!(history.redo().unwrap() && !history.is_dirty());
+    }
+
+    #[test]
+    fn checkpoint_compares_bytes_across_different_chunk_boundaries() {
+        let history = history(b"A=1\r\nB=2");
+        let checkpoint = Checkpoint {
+            prefix_len: 2,
+            suffix_start: 7,
+            middle: Redacted::new(b"1\r\nB=".to_vec()),
+        };
+        assert!(checkpoint.matches(history.document()));
+        let shorter = Checkpoint {
+            middle: Redacted::new(b"1\nB=".to_vec()),
+            ..checkpoint
+        };
+        assert!(!shorter.matches(history.document()));
+    }
+
+    #[test]
+    fn checkpoint_tracks_preedited_bytes_and_prefix_changes() {
+        let mut original = history(b"\xef\xbb\xbfA=1\r\nB=2");
+        original.apply(insert("C")).unwrap();
+        let mut edited = EditHistory::new(original.document().clone()).unwrap();
+        assert!(!edited.is_dirty());
+        let Some(last) = edited.document().nodes().last() else {
+            panic!("expected an inserted node");
+        };
+        edited
+            .apply(EditRequest::RemoveAssignment { node_id: last.id() })
+            .unwrap();
+        assert!(edited.is_dirty());
+        edited.mark_saved();
+        assert!(!edited.is_dirty());
+        assert!(edited.undo().unwrap());
+        assert!(edited.is_dirty());
+        assert!(edited.redo().unwrap());
+        assert!(!edited.is_dirty());
+    }
+
+    #[test]
+    fn rejected_value_preserves_redo_and_checkpoint() {
+        let mut history = history(b"A=1\r\n");
+        let Some(first) = history.document().nodes().first() else {
+            panic!("expected an assignment");
+        };
+        let node_id = first.id();
+        let set = |value| EditRequest::SetValue {
+            node_id,
+            value: Redacted::new(value),
+            policy: POLICY,
+        };
+        history.apply(set(SENTINEL)).unwrap();
+        assert!(history.undo().unwrap());
+        assert!(matches!(
+            history.apply(set("\0")),
+            Err(EditError::Unrepresentable)
+        ));
+        assert!(!history.is_dirty());
+        assert!(!history.can_undo());
+        assert!(history.redo().unwrap());
+        assert!(history.is_dirty());
     }
 
     #[test]

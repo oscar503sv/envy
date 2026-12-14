@@ -4,16 +4,21 @@
   <requires lib="Adw" version="1.5"/>
   <template class="EnvyEditorRow" parent="GtkBox">
     <property name="orientation">horizontal</property>
+    <property name="margin-start">8</property>
+    <property name="margin-end">4</property>
+    <property name="margin-top">3</property>
+    <property name="margin-bottom">3</property>
     <child>
       <object class="GtkBox" id="content_box">
+        <property name="margin-end">4</property>
         <property name="orientation">vertical</property>
         <property name="hexpand">True</property>
         <child>
           <object class="GtkListBox" id="entry_list">
-            <property name="selection-mode">none</property>
             <style>
-              <class name="boxed-list"/>
+              <class name="envy-field"/>
             </style>
+            <property name="selection-mode">none</property>
             <child>
               <object class="AdwEntryRow" id="entry_row">
                 <property name="use-markup">False</property>
@@ -25,12 +30,15 @@
           <object class="GtkBox" id="text_box">
             <property name="orientation">vertical</property>
             <property name="spacing">2</property>
-            <property name="margin-start">12</property>
+            <property name="margin-start">8</property>
             <property name="margin-end">12</property>
             <property name="margin-top">8</property>
             <property name="margin-bottom">8</property>
             <child>
               <object class="GtkLabel" id="title_label">
+                <style>
+                  <class name="heading"/>
+                </style>
                 <property name="xalign">0</property>
                 <property name="selectable">True</property>
                 <property name="wrap">True</property>
@@ -44,6 +52,7 @@
                 <property name="xalign">0</property>
                 <property name="selectable">True</property>
                 <style>
+                  <class name="caption"/>
                   <class name="dim-label"/>
                 </style>
               </object>
@@ -56,7 +65,7 @@
             <property name="wrap">True</property>
             <property name="wrap-mode">word-char</property>
             <property name="xalign">0</property>
-            <property name="margin-start">12</property>
+            <property name="margin-start">8</property>
             <property name="margin-end">12</property>
             <style>
               <class name="caption"/>
@@ -72,6 +81,7 @@
         <property name="valign">center</property>
         <style>
           <class name="flat"/>
+          <class name="circular"/>
         </style>
       </object>
     </child>
@@ -81,9 +91,10 @@
         <property name="focus-on-click">False</property>
         <property name="tooltip-text" translatable="yes">Copy value</property>
         <property name="valign">center</property>
-        <property name="margin-end">6</property>
+        <property name="margin-end">4</property>
         <style>
           <class name="flat"/>
+          <class name="circular"/>
         </style>
         <accessibility>
           <property name="label" translatable="yes">Copy value</property>
@@ -95,9 +106,10 @@
         <property name="icon-name">user-trash-symbolic</property>
         <property name="tooltip-text" translatable="yes">Delete variable</property>
         <property name="valign">center</property>
-        <property name="margin-end">6</property>
+        <property name="margin-end">4</property>
         <style>
           <class name="flat"/>
+          <class name="circular"/>
         </style>
         <accessibility>
           <property name="label" translatable="yes">Delete variable</property>

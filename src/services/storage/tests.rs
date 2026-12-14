@@ -311,6 +311,24 @@ fn debug_hides_uri_content_etag_hash_and_label() {
 }
 
 #[test]
+fn streaming_hash_matches_exact_bytes_and_propagates_read_failures() {
+    use std::io::Read;
+    let bytes = SENTINEL.repeat(1024).into_bytes();
+    for length in [0, 1, 8191, 8192, 8193, bytes.len()] {
+        let input = &bytes[..length];
+        assert!(hash_reader(input).is_ok_and(|hash| hash == content_hash(input)));
+    }
+    struct Failed;
+    impl Read for Failed {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::Other.into())
+        }
+    }
+    let failure = io::repeat(0).take(3).chain(Failed);
+    assert!(hash_reader(failure).is_err());
+}
+
+#[test]
 fn content_hash_matches_sha256_known_vector() {
     assert!(
         content_hash(b"abc")

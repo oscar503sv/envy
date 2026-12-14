@@ -1,6 +1,6 @@
 //! Byte-preserving dotenv document model.
 
-use std::{collections::HashSet, ops::Range};
+use std::{ops::Range, sync::Arc};
 
 use super::{
     error::{LineNumber, NodeKindTag},
@@ -110,7 +110,7 @@ impl EnvNode {
 // Derived Debug is safe because all user data is wrapped in Redacted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvDocument {
-    source: Redacted<Vec<u8>>,
+    source: Redacted<Arc<Vec<u8>>>,
     bom: bool,
     nodes: Vec<EnvNode>,
     next_id: u64,
@@ -121,7 +121,7 @@ impl EnvDocument {
     pub fn new(source: Vec<u8>) -> Self {
         Self {
             bom: source.starts_with(UTF8_BOM),
-            source: Redacted::new(source),
+            source: Redacted::new(Arc::new(source)),
             nodes: Vec::new(),
             next_id: 0,
             unclosed_quote: None,
@@ -301,15 +301,19 @@ impl EnvDocument {
     /// (an invariant violation) contributes nothing.
     pub fn serialize(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.source().len());
-        if self.bom {
-            out.extend_from_slice(UTF8_BOM);
-        }
-        for node in self.nodes.iter().filter(|node| !node.removed) {
-            if let Some(bytes) = self.current_bytes(node) {
-                out.extend_from_slice(bytes);
-            }
+        for chunk in self.serialized_chunks() {
+            out.extend_from_slice(chunk);
         }
         out
+    }
+
+    pub(super) fn serialized_chunks(&self) -> impl DoubleEndedIterator<Item = &[u8]> + Clone {
+        self.bom.then_some(UTF8_BOM).into_iter().chain(
+            self.nodes
+                .iter()
+                .filter(|node| !node.removed)
+                .filter_map(|node| self.current_bytes(node)),
+        )
     }
 
     /// Checks the BOM first, then validates nodes in document order and checks
@@ -322,11 +326,11 @@ impl EnvDocument {
             return Err(BomMismatch);
         }
 
-        let mut ids = HashSet::new();
+        let mut reordered = None;
         let mut covered_until = self.body_start();
         // Only the last live node may lack a terminator (SYNTAX.md §4).
         let mut unterminated: Option<u64> = None;
-        for node in &self.nodes {
+        for (position, node) in self.nodes.iter().enumerate() {
             let node_id = node.id.get();
             if let NodeOrigin::Source(span) = node.origin() {
                 if source.get(span.clone()).is_none() {
@@ -363,8 +367,27 @@ impl EnvDocument {
                 }
             }
 
-            if !ids.insert(node.id) {
-                return Err(DuplicateId { node_id });
+            // IDs are dense even after removal: tombstones reserve their IDs.
+            // The ordered prefix is unique by construction. Only an insertion
+            // out of order needs a bitmap for the remaining IDs.
+            if node_id != position as u64 || reordered.is_some() {
+                let (first, bits) = reordered.get_or_insert_with(|| {
+                    (
+                        position,
+                        vec![0_u64; (self.nodes.len() - position).div_ceil(64)],
+                    )
+                });
+                let id = usize::try_from(node_id)
+                    .ok()
+                    .filter(|&id| id < self.nodes.len())
+                    .ok_or(UnknownId { node_id })?;
+                let offset = id.checked_sub(*first).ok_or(DuplicateId { node_id })?;
+                let word = bits.get_mut(offset / 64).ok_or(UnknownId { node_id })?;
+                let mask = 1_u64 << (offset % 64);
+                if *word & mask != 0 {
+                    return Err(DuplicateId { node_id });
+                }
+                *word |= mask;
             }
             let bytes = self
                 .current_bytes(node)
@@ -443,6 +466,8 @@ pub enum InvariantViolation {
     SpanOutOfBounds { node_id: u64 },
     #[error("source span for node {node_id} is empty")]
     EmptySourceSpan { node_id: u64 },
+    #[error("unallocated node id {node_id}")]
+    UnknownId { node_id: u64 },
     #[error("duplicate node id {node_id}")]
     DuplicateId { node_id: u64 },
     #[error("raw node {node_id} was edited")]
@@ -676,6 +701,56 @@ mod tests {
     }
 
     #[test]
+    fn staged_edits_share_only_the_immutable_source() {
+        let original = example(true);
+        let mut staged = original.clone();
+        assert!(std::ptr::eq(original.source(), staged.source()));
+        let Some(first) = staged.nodes.first_mut() else {
+            panic!("missing node")
+        };
+        first.set_removed(true);
+        assert!(original.serialize() == original.source());
+        assert!(staged.serialize() != original.source());
+    }
+
+    #[test]
+    fn reordered_ids_span_bitmap_words_and_include_tombstones() {
+        let mut doc = EnvDocument::new(Vec::new());
+        for position in 0..132 {
+            doc.insert_synthetic_node(
+                position,
+                vec![b'\n'],
+                NodeKind::Blank,
+                Some(LineTerminator::Lf),
+            );
+        }
+        let last =
+            doc.insert_synthetic_node(2, vec![b'\n'], NodeKind::Blank, Some(LineTerminator::Lf));
+        assert!(doc.check_invariants().is_ok());
+        let Some(node) = doc.nodes.last_mut() else {
+            panic!("missing node")
+        };
+        node.set_removed(true);
+        node.id = last;
+        assert!(
+            doc.check_invariants()
+                == Err(DuplicateId {
+                    node_id: last.get()
+                })
+        );
+    }
+
+    #[test]
+    fn rejects_unallocated_ids_without_sizing_the_bitmap_from_them() {
+        let mut doc = example(false);
+        let Some(node) = doc.nodes.first_mut() else {
+            panic!("missing node")
+        };
+        node.id = NodeId(u64::MAX);
+        assert!(doc.check_invariants() == Err(UnknownId { node_id: u64::MAX }));
+    }
+
+    #[test]
     fn detects_duplicate_id() {
         let mut doc = example(false);
         doc.nodes[4].id = doc.nodes[0].id;
@@ -781,6 +856,7 @@ mod tests {
             },
             SpanOutOfBounds { node_id: 0 },
             EmptySourceSpan { node_id: 0 },
+            UnknownId { node_id: 0 },
             DuplicateId { node_id: 0 },
             RawNodeEdited { node_id: 0 },
             TerminatorMismatch { node_id: 0 },
