@@ -203,10 +203,12 @@ jobs:
             exit 0
           fi
           gh release view "$TAG" --json assets --jq '.assets[].name' > ../existing
+          : > ../uploaded
           for file in *; do
             if ! grep -qxF -- "$file" ../existing; then
               gh release upload "$TAG" -- "$file"
               echo "$file" >> ../existing
+              echo "$file" >> ../uploaded
             fi
           done
           # Rebuild the checksum list from what is published, so a run that stopped
@@ -218,6 +220,13 @@ jobs:
             : > ../published/SHA256SUMS
           fi
           cp ../published/SHA256SUMS ../SHA256SUMS.before
+          # A file uploaded now may replace one that was removed by hand, so its old
+          # line, if any, is dropped and recomputed from the bytes just uploaded.
+          while read -r file; do
+            awk -v f="$file" '!($2 == f || $2 == "*" f)' ../published/SHA256SUMS > ../sums.tmp
+            mv ../sums.tmp ../published/SHA256SUMS
+            sha256sum -- "$file" >> ../published/SHA256SUMS
+          done < ../uploaded
           while read -r asset; do
             [[ "$asset" == SHA256SUMS ]] && continue
             if ! awk -v f="$asset" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }' ../published/SHA256SUMS; then
@@ -249,29 +258,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The PKGBUILDs point at the published assets, so those exact bytes are built,
-      # installed and started before the AUR can reference them.
-      - name: Build and test the PKGBUILDs against the published assets
+      # The metadata for the AUR is rendered and uploaded before anything is built,
+      # so code that runs during the build cannot change what gets pushed.
+      - name: Render the PKGBUILDs from the published assets
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
           curl -sSfL -o "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" "${base}/envy-editor-${VERSION}-x86_64.tar.gz"
           scripts/render-aur.sh "$VERSION" "/tmp/envy-${VERSION}.tar.gz" \
             "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur
-          cp "/tmp/envy-${VERSION}.tar.gz" /tmp/aur/envy-editor/
-          cp "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur/envy-editor-bin/
           useradd -m builder
-          chown -R builder: /tmp/aur
-          for pkg in envy-editor-bin envy-editor; do
-            su builder -c "cd /tmp/aur/${pkg} && makepkg --noconfirm --cleanbuild && makepkg --printsrcinfo > .SRCINFO"
-            pacman -U --noconfirm "/tmp/aur/${pkg}/${pkg}-${VERSION}-"*.pkg.tar.zst
-            envy --version
-            pacman -R --noconfirm "$pkg"
-          done
-          mkdir -p aur-metadata
           for pkg in envy-editor envy-editor-bin; do
             install -Dm644 "/tmp/aur/${pkg}/PKGBUILD" "aur-metadata/${pkg}/PKGBUILD"
-            install -Dm644 "/tmp/aur/${pkg}/.SRCINFO" "aur-metadata/${pkg}/.SRCINFO"
+            (cd "/tmp/aur/${pkg}" && su builder -c "makepkg --printsrcinfo") > "aur-metadata/${pkg}/.SRCINFO"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -279,6 +278,19 @@ jobs:
           path: aur-metadata/
           include-hidden-files: true
           if-no-files-found: error
+      # The PKGBUILDs point at the published assets, so those exact bytes are built,
+      # installed and started before the AUR can reference them.
+      - name: Build and test the PKGBUILDs against the published assets
+        run: |
+          cp "/tmp/envy-${VERSION}.tar.gz" /tmp/aur/envy-editor/
+          cp "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur/envy-editor-bin/
+          chown -R builder: /tmp/aur
+          for pkg in envy-editor-bin envy-editor; do
+            su builder -c "cd /tmp/aur/${pkg} && makepkg --noconfirm --cleanbuild"
+            pacman -U --noconfirm "/tmp/aur/${pkg}/${pkg}-${VERSION}-"*.pkg.tar.zst
+            su builder -c "envy --version"
+            pacman -R --noconfirm "$pkg"
+          done
 
   aur-push:
     name: Update the AUR packages
