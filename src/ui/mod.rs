@@ -10,6 +10,7 @@ mod document_status;
 pub(crate) mod editor;
 mod key_search;
 mod multiline_row;
+pub(crate) mod secondary_text;
 mod value_edit;
 pub(crate) mod window;
 pub(crate) mod workspace_refresh;

@@ -16,11 +16,3 @@
   opacity: 0.82;
   font-weight: 600;
 }
-
-/* libadwaita dims secondary text to 55 % opacity, which leaves caption-sized
-   text below the WCAG AA ratio of 4.5:1 in the light style. */
-.dim-label,
-.dimmed,
-label.subtitle {
-  opacity: 0.75;
-}
