@@ -32,7 +32,7 @@ Do **not** open a public issue for vulnerabilities, for example secret leaks in 
 2. Fork the repository and create a branch from `main` (for example `feat/paste-preview` or `fix/crlf-insert`).
 3. Keep each pull request focused on one change and reference the issue it addresses.
 4. Make sure every check below passes before requesting a review, and fill in the pull request template.
-5. Every change reaches `main` through a pull request. The two CI checks, `Formatting, Clippy and tests` and `Supply-chain checks`, must pass before it can be merged.
+5. Every change reaches `main` through a pull request. The two CI checks, `Formatting, Clippy and tests` and `Supply-chain checks`, and the automated CodeRabbit review must pass before it can be merged.
 
 ## Building and testing
 
