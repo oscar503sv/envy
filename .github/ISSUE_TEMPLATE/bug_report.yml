@@ -1,0 +1,70 @@
+name: Bug report
+description: Something in Envy does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. You can write in English or Spanish.
+
+        **Never paste real secrets.** Use synthetic values such as `EXAMPLE_TOKEN_123` in every field, log and screenshot. Security problems go through the [security policy](https://github.com/oscar503sv/envy/security/policy), not here.
+  - type: checkboxes
+    id: data-loss
+    attributes:
+      label: Data loss
+      description: These bugs have the highest priority.
+      options:
+        - label: Envy lost, corrupted or changed the contents of a file.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a .env file with …
+        2. Edit …
+        3. Save …
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal synthetic .env
+      description: If the bug involves parsing or saving, a small invented file that reproduces it. Mention line endings (LF or CRLF), BOM, quotes and file permissions when they matter.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Envy version
+      description: Run `flatpak run io.github.oscar503sv.Envy --version` for the Flatpak, or `cargo run --locked -- --version` when built from source.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options:
+        - Flatpak bundle
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and GNOME version
+      placeholder: Fedora 44, GNOME 51
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Check that they contain no real keys, values or private paths before attaching them.
