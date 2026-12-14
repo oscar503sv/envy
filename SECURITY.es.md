@@ -16,7 +16,7 @@ Solo la última versión publicada recibe correcciones de seguridad.
 
 **No** abras un issue, una discusión ni un pull request público para una vulnerabilidad.
 
-Repórtala en privado mediante el [reporte privado de vulnerabilidades de GitHub](https://github.com/oscar503sv/envy/security/advisories/new). Incluye:
+Repórtala en privado mediante el [reporte privado de vulnerabilidades de GitHub](https://github.com/oscar503sv/envy/security/advisories/new). Si no puedes usar GitHub, escribe a [hello@ozkkar.dev](mailto:hello@ozkkar.dev). Incluye:
 
 - la versión de Envy y cómo la instalaste (Flatpak o nativo);
 - tu distribución y versión de GNOME;

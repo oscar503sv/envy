@@ -41,7 +41,7 @@ Este código de conducta aplica tanto a espacios del proyecto como a espacios p�
 
 ## Aplicación
 
-Instancias de comportamiento abusivo, acosador o inaceptable de otro modo podrán ser reportadas a los administradores de la comunidad responsables del cumplimiento contactando en privado con el mantenedor, [@oscar503sv](https://github.com/oscar503sv). Para comentarios, issues o pull requests abusivos también puedes usar la opción [Report content](https://docs.github.com/es/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) de GitHub. Todas las quejas serán evaluadas e investigadas de una manera puntual y justa.
+Instancias de comportamiento abusivo, acosador o inaceptable de otro modo podrán ser reportadas a los administradores de la comunidad responsables del cumplimiento por correo a [hello@ozkkar.dev](mailto:hello@ozkkar.dev). Esta dirección llega en privado al mantenedor y sirve para incidentes tanto dentro como fuera de GitHub. Para comentarios, issues o pull requests abusivos también puedes usar la opción [Report content](https://docs.github.com/es/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) de GitHub. Todas las quejas serán evaluadas e investigadas de una manera puntual y justa.
 
 Todos los administradores de la comunidad están obligados a respetar la privacidad y la seguridad de quienes reporten incidentes.
 
