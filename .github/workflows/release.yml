@@ -1,0 +1,238 @@
+name: Release
+
+# Pushing a vX.Y.Z tag publishes a release. Running the workflow by hand with an
+# existing tag adds the assets that release is missing and never replaces one.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, for example v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  prepare:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: check
+        name: Check that the tag matches Cargo.toml and is on main
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::${TAG} is not a vX.Y.Z tag"
+            exit 1
+          fi
+          version="$(git show "refs/tags/${TAG}:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+          if [[ "v${version}" != "$TAG" ]]; then
+            echo "::error::Cargo.toml at ${TAG} has version ${version}"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/${TAG}^{commit}" origin/main; then
+            echo "::error::${TAG} is not on main"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux packages
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # The packaging scripts come from the workflow commit, the sources from the tag,
+      # so older releases can get packages that did not exist when they were tagged.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ env.TAG }}
+          path: src
+      - name: Install GLib, GTK and libadwaita development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libglib2.0-dev libgtk-4-dev libadwaita-1-dev gettext
+      - name: Install pinned Rust toolchain
+        working-directory: src
+        run: rustup toolchain install
+      - name: Install nfpm
+        run: |
+          tools/scripts/install-nfpm.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build the .deb, the .rpm and the binary tarball
+        working-directory: src
+        run: ../tools/scripts/build-packages.sh ../dist .
+      - name: Create the source tarball
+        working-directory: src
+        run: git archive --format=tar.gz --prefix="envy-${VERSION}/" -o "../dist/envy-${VERSION}.tar.gz" HEAD
+      - name: Install and start the packages on Ubuntu, Fedora and Arch Linux
+        run: tools/scripts/test-packages.sh dist "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dist/
+          if-no-files-found: error
+
+  flatpak:
+    name: Flatpak bundle
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ env.TAG }}
+      - name: Build the bundle
+        run: |
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --force-clean --install-deps-from=flathub --repo=../flatpak-repo \
+            ../flatpak-build packaging/flatpak/io.github.oscar503sv.Envy.json
+          mkdir -p ../dist
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            ../flatpak-repo "../dist/envy-${VERSION}.flatpak" io.github.oscar503sv.Envy
+          mv ../dist dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish the GitHub release
+    needs: [prepare, linux, flatpak]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release or add its missing assets
+        run: |
+          cd dist
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            sha256sum -- * > SHA256SUMS
+            # The release notes are the changelog section of this version.
+            awk -v v="$VERSION" '
+              $0 ~ "^## \\[" v "\\]" { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' ../CHANGELOG.md > ../notes.md
+            if [[ ! -s ../notes.md ]]; then
+              echo "::error::CHANGELOG.md has no section for ${VERSION}"
+              exit 1
+            fi
+            prerelease=()
+            [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$TAG" --verify-tag --title "Envy ${VERSION}" \
+              --notes-file ../notes.md "${prerelease[@]}" -- *
+            exit 0
+          fi
+          existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          gh release download "$TAG" --pattern SHA256SUMS --dir ../published
+          added=()
+          for file in *; do
+            if ! grep -qxF -- "$file" <<< "$existing"; then
+              added+=("$file")
+            fi
+          done
+          if [[ ${#added[@]} -eq 0 ]]; then
+            echo "The release already has every asset."
+            exit 0
+          fi
+          sha256sum -- "${added[@]}" >> ../published/SHA256SUMS
+          gh release upload "$TAG" -- "${added[@]}"
+          gh release upload "$TAG" --clobber ../published/SHA256SUMS
+
+  aur:
+    name: Update the AUR packages
+    needs: [prepare, publish]
+    if: ${{ !contains(needs.prepare.outputs.version, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: archlinux:latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - name: Install the tools
+        run: pacman -Syu --noconfirm --needed --disable-download-timeout base-devel git openssh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render the PKGBUILDs from the published assets
+        run: |
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          curl -sSfL -o "/tmp/envy-${VERSION}.tar.gz" "${base}/envy-${VERSION}.tar.gz"
+          curl -sSfL -o "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" "${base}/envy-editor-${VERSION}-x86_64.tar.gz"
+          scripts/render-aur.sh "$VERSION" "/tmp/envy-${VERSION}.tar.gz" \
+            "/tmp/envy-editor-${VERSION}-x86_64.tar.gz" /tmp/aur
+          useradd -m builder
+          chown -R builder: /tmp/aur
+          for pkg in envy-editor envy-editor-bin; do
+            su builder -c "cd /tmp/aur/${pkg} && makepkg --verifysource && makepkg --printsrcinfo > .SRCINFO"
+          done
+      - name: Push to the AUR
+        run: |
+          if [[ -z "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "::notice::AUR_SSH_PRIVATE_KEY is not set, so the AUR was not updated."
+            exit 0
+          fi
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # Pinned from https://aur.archlinux.org (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          for pkg in envy-editor envy-editor-bin; do
+            git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "/tmp/repo-${pkg}"
+            cp "/tmp/aur/${pkg}/PKGBUILD" "/tmp/aur/${pkg}/.SRCINFO" "/tmp/repo-${pkg}/"
+            cd "/tmp/repo-${pkg}"
+            git add PKGBUILD .SRCINFO
+            if git diff --cached --quiet; then
+              echo "${pkg} is already up to date."
+            else
+              git -c user.name="Oscar Aragon" -c user.email="hello@ozkkar.dev" \
+                commit -m "Update to ${VERSION}"
+              git push origin HEAD:master
+            fi
+            cd - >/dev/null
+          done

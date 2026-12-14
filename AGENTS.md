@@ -45,7 +45,8 @@ cargo test --locked --doc
 
 - No hagas commit, push, etiquetas ni releases sin permiso explícito del usuario.
 - Usa Conventional Commits, en inglés y sin líneas `Co-Authored-By`.
-- `main` está protegida: nadie hace push directo. Todo entra por una rama y un pull request, y solo se fusiona cuando los dos checks del CI (`Formatting, Clippy and tests` y `Supply-chain checks`) y la revisión de CodeRabbit están en verde. Atiende los hallazgos de CodeRabbit antes de fusionar: su check pasa aunque deje comentarios.
+- `main` está protegida: nadie hace push directo. Todo entra por una rama y un pull request, y solo se fusiona cuando los tres checks del CI (`Formatting, Clippy and tests`, `Supply-chain checks` y `Linux packages`) y la revisión de CodeRabbit están en verde. Atiende los hallazgos de CodeRabbit antes de fusionar: su check pasa aunque deje comentarios.
+- Las releases salen del workflow `release.yml` al empujar una etiqueta `vX.Y.Z` (ver «Releases» en `CONTRIBUTING.md`). Empujar una etiqueta también requiere permiso.
 - Flathub no acepta manifiestos generados con IA: el envío a Flathub lo hace el usuario sin agentes.
 
 ## Entorno
