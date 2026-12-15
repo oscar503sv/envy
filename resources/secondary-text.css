@@ -1,0 +1,18 @@
+/* Loaded only outside high contrast mode, see src/ui/secondary_text.rs. */
+.dim-label,
+.dimmed,
+label.subtitle {
+  opacity: 0.75;
+}
+
+/* Opacity multiplies down the widget tree. Dimmed text inside a dimmed row,
+   such as the folder path under a sidebar notice, keeps the row's opacity
+   instead of falling below the contrast ratio. */
+.dim-label .dim-label,
+.dim-label .dimmed,
+.dim-label label.subtitle,
+.dimmed .dim-label,
+.dimmed .dimmed,
+.dimmed label.subtitle {
+  opacity: 1;
+}

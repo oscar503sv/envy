@@ -12,6 +12,11 @@ All notable changes to Envy are documented in this file. The format is based on
 - Improved search responsiveness and grouped the variable count, document
   status, search and add actions in the editor toolbar.
 
+### Fixed
+
+- Raised the contrast of secondary text, such as variable names and captions,
+  to meet WCAG AA in the light style.
+
 ## [0.1.0] - 2026-12-12
 
 First release.

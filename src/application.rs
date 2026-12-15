@@ -181,7 +181,10 @@ pub(crate) fn new_with_stores(
         }
     });
     // GTK is only initialized once the application starts up.
-    app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
+    app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name(APP_ID);
+        crate::ui::secondary_text::install();
+    });
 
     let close_state = state.clone();
     app.connect_window_removed(move |app, _| {
