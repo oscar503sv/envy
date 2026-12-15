@@ -6,6 +6,8 @@ All notable changes to Envy are documented in this file. The format is based on
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Changed
 
 - Reduced memory use when editing, undoing, pasting and saving large files.
@@ -44,5 +46,6 @@ First release.
 - Keyboard access to the main actions, and status changes announced to screen
   readers.
 
-[Unreleased]: https://github.com/oscar503sv/envy/compare/v0.1.0...main
+[Unreleased]: https://github.com/oscar503sv/envy/compare/v0.1.1...main
+[0.1.1]: https://github.com/oscar503sv/envy/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/oscar503sv/envy/releases/tag/v0.1.0

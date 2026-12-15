@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "envy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "envy",
  "gettext-rs",

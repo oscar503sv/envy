@@ -47,22 +47,32 @@
   <screenshots>
     <screenshot type="default">
       <caption>Edit variables while formatting, comments and key order stay intact</caption>
-      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/editor.png</image>
+      <image type="source" width="1200" height="800">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/editor.png</image>
     </screenshot>
     <screenshot>
       <caption>Compare keys with .env.example without revealing any value</caption>
-      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/compare.png</image>
+      <image type="source" width="1200" height="800">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/compare.png</image>
     </screenshot>
     <screenshot>
       <caption>Search variables by key</caption>
-      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/search.png</image>
+      <image type="source" width="1200" height="800">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/search.png</image>
     </screenshot>
     <screenshot>
       <caption>Secret values stay hidden until you reveal them</caption>
-      <image type="source" width="1200" height="760">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/secrets-dark.png</image>
+      <image type="source" width="1200" height="800">https://raw.githubusercontent.com/oscar503sv/envy/main/data/screenshots/secrets-dark.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.1" date="2026-12-14">
+      <description>
+        <p>
+          Uses less memory when editing, undoing, pasting and saving large
+          files, and searches faster. The editor toolbar now groups the
+          variable count, document status, search and add actions, and
+          secondary text has higher contrast in the light style.
+        </p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-12">
       <description>
         <p>
